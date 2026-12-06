@@ -1,0 +1,18 @@
+# Binarios: se distribuyen en las releases, no en el repositorio
+*.exe
+ffmpeg/
+ffmpeg-*/
+# Generados
+dist/
+dist_*/
+build/
+*.spec
+instalador/salida/
+__pycache__/
+*.pyc
+.venv/
+vendor/yt-dlp/
+# Datos locales del usuario
+config.json
+error_log.txt
+temp/

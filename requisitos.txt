@@ -1,0 +1,7 @@
+# Obligatorio para escribir etiquetas y portadas en el audio
+mutagen>=1.47
+# Recomendado: recorte cuadrado de portadas
+Pillow>=10
+# Opcional: perfil "ahorro" pausa con batería baja
+psutil>=5.9
+# yt-dlp: se clona en vendor/yt-dlp con preparar_yt_dlp (o: pip install yt-dlp)

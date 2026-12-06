@@ -1,0 +1,6443 @@
+# -*- coding: utf-8 -*-
+"""
+YTLoader: Fast, Portable & Seamless Downloader (Música y Video)
+===============================================================
+Requisitos en la MISMA carpeta que este archivo:
+    - yt-dlp.exe               (obligatorio)
+    - ffmpeg.exe / ffprobe.exe (necesarios para convertir formatos)
+Opcional:
+    - Pillow (miniaturas de los enlaces + banner de inicio)
+    - banner.png / icon.ico / icon.png
+
+Novedades de esta versión:
+    - Panel unificado: cada enlace aparece en UNA sola tabla con miniatura,
+      título, sitio, duración, tamaño aproximado, formato, destino y estado.
+    - Soporte de TikTok (videos, enlaces cortos vm./vt. y perfiles) y de
+      cualquier sitio que yt-dlp entienda.
+    - El registro (log) vuelve como ventana aparte: Ver → Mostrar registro.
+    - Archivo → Actualizar yt-dlp (TikTok cambia a menudo y necesita versiones recientes).
+    - Plataformas: YouTube, TikTok, Facebook, Instagram, X/Twitter, Reddit, Twitch,
+      SoundCloud, Vimeo, Dailymotion y Bilibili (listas, colecciones y canales incluidos).
+    - Archivo → Sesión / cookies: usa tu propia sesión del navegador (o cookies.txt) para
+      contenido que exige iniciar sesión (Instagram, Facebook, X, historias...).
+    - Transmisiones en vivo: se marcan con 🔴 y se graban hasta que pulses Detener.
+    - Navegador integrado opcional (pip install tkinterweb) para explorar y capturar enlaces.
+    - YouTube necesita deno.exe junto a yt-dlp.exe (se avisa en el registro si falta).
+    - Música: la miniatura del video se incrusta como carátula (cuadrada) + título/artista,
+      pensado para reproductores como el iPod.
+    - Progreso real: porcentaje global, tamaño, velocidad y ETA (indeterminado si no se conocen los tamaños).
+    - Pausar / Reanudar (yt-dlp continúa desde el .part) y «Cancelar y borrar parciales».
+    - Cerrar con descargas: segundo plano (bandeja con pystray, o minimizada) · cancelar y cerrar · cancelar y borrar.
+    - Directos (.part → archivo validado con ffprobe) y diálogos estilo Windows XP al terminar.
+    - Sonidos opcionales (carpeta «sounds»; Ver → Sonidos).
+    - Ver → Tema: modo claro / oscuro (Ctrl+D). Ver → Estilo de interfaz: Clásico o JDownloader 2
+      (paquetes expandibles con tamaño, velocidad, ETA, descargado y progreso).
+    - Playlists como carpetas: se abren con doble clic, se desmarcan canciones, se mueven
+      entre carpetas o se sacan a la lista; también se pueden crear carpetas a mano.
+
+Estructura del código:
+    1. Rutas, constantes y utilidades de arranque
+    2. Pantalla de inicio, utilidades de archivos y formato
+    3. Lectura de datos del enlace (metadatos + miniatura)
+    4. Constructor de comandos y motor de descarga (hilo)
+    5. Interfaz: ventana de registro, tabla unificada, diálogos
+    6. Aplicación principal
+    7. Punto de entrada con captura global de errores
+"""
+from __future__ import annotations
+
+import io
+import itertools
+import json
+import locale
+import os
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import urllib.request
+import webbrowser
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlparse
+
+# ============================================================================
+# 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
+# ============================================================================
+APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
+APP_VERSION = "1.1.0"                 # ← sube este número en cada versión nueva
+GITHUB_REPO = "eltender1227/YTLoader-elTender1227"   # usuario/repositorio de GitHub
+
+
+def _resolve_app_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+APP_DIR = _resolve_app_dir()
+YTDLP = APP_DIR / "yt-dlp.exe"
+TEMP_DIR = APP_DIR / "temp"
+KIND_DIRS = {"music": TEMP_DIR / "Musica", "video": TEMP_DIR / "Videos"}
+CRASH_LOG = APP_DIR / "error_log.txt"
+CONFIG_FILE = APP_DIR / "config.json"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def _parse_version(text: str) -> tuple:
+    """'v1.2.3' -> (1, 2, 3). Ignora texto no numérico."""
+    nums = re.findall(r"\d+", str(text))
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
+def fetch_latest_release(repo: str = GITHUB_REPO, timeout: float = 10.0) -> dict:
+    """Consulta la última release publicada en GitHub. Lanza excepción si falla."""
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/releases/latest",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "YTLoader-updater"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    tag = str(data.get("tag_name") or "")
+    asset_url, asset_name, asset_sha = "", "", ""
+    exes = [a for a in data.get("assets", []) if str(a.get("name", "")).lower().endswith(".exe")]
+    # Primero los instaladores y, entre ellos, el de la misma arquitectura que este programa (x64 / x86)
+    arch, other = ("x64", "x86") if sys.maxsize > 2 ** 32 else ("x86", "x64")
+    exes.sort(key=lambda a: (0 if any(k in a["name"].lower() for k in ("setup", "install")) else 1,
+                             0 if arch in a["name"].lower() else 1 if other not in a["name"].lower() else 2))
+    if exes:
+        asset_url = exes[0].get("browser_download_url", "")
+        asset_name = exes[0].get("name", "")
+        digest = str(exes[0].get("digest") or "")
+        if digest.lower().startswith("sha256:"):
+            asset_sha = digest.split(":", 1)[1].lower()
+    return {"tag": tag, "version": _parse_version(tag), "notes": str(data.get("body") or "").strip(),
+            "page": data.get("html_url", f"https://github.com/{repo}/releases"),
+            "asset_url": asset_url, "asset_name": asset_name, "sha256": asset_sha}
+
+
+def write_crash_log(text: str) -> None:
+    """Guarda errores en un archivo (un .pyw no tiene consola)."""
+    try:
+        with CRASH_LOG.open("a", encoding="utf-8") as fh:
+            fh.write(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} =====\n{text}\n")
+    except Exception:
+        pass
+
+
+def fatal_error(message: str) -> None:
+    """Muestra un error grave sin depender de Tkinter."""
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(0, message, APP_TITLE, 0x10)
+    except Exception:
+        try:
+            print(message)
+        except Exception:
+            pass
+
+
+try:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, simpledialog, ttk
+except Exception:  # Tkinter ausente o roto
+    write_crash_log(traceback.format_exc())
+    fatal_error("No se pudo cargar Tkinter. Reinstala Python marcando la opción 'tcl/tk'.")
+    sys.exit(1)
+
+# Pillow es opcional: sin él no hay miniaturas ni banner, pero todo lo demás funciona.
+try:
+    from PIL import Image, ImageTk
+
+    PIL_OK = True
+except Exception:
+    Image = ImageTk = None
+    PIL_OK = False
+
+# Métricas reales de E/S del disco (opcional; nunca se simulan si falta psutil).
+try:
+    import psutil
+    PSUTIL_OK = True
+except Exception:
+    psutil = None
+    PSUTIL_OK = False
+
+# OpenCV y MoviePy para el editor de clips integrado
+try:
+    import cv2
+    CV2_OK = True
+except Exception:
+    cv2 = None
+    CV2_OK = False
+
+try:
+    from moviepy import VideoFileClip
+    MOVIEPY_OK = True
+except Exception:
+    VideoFileClip = None
+    MOVIEPY_OK = False
+
+# Motor ytl-mds (opcional): carpeta ytl_mds/ junto a este archivo y yt-dlp instalado como biblioteca.
+# Si falta, YTLoader sigue funcionando con el motor clásico (yt-dlp.exe).
+try:
+    if str(APP_DIR) not in sys.path:
+        sys.path.insert(0, str(APP_DIR))
+    from ytl_mds import MotorYTL, EstadoDescarga as MdsEstado
+    from ytl_mds.bloqueo import motivo_bloqueo
+    from ytl_mds.control import ControlTarea as MdsControl
+    from ytl_mds.descargadores import Cancelada as MdsCancelada
+    from ytl_mds.motor import Bloqueada as MdsBloqueada, _importar_yt_dlp as mds_importar_yt_dlp
+    MDS_OK, MDS_ERROR = True, ""
+except Exception as _exc:
+    MDS_OK, MDS_ERROR = False, f"{type(_exc).__name__}: {_exc}"
+
+    def motivo_bloqueo(url, info=None):  # sin ytl_mds no hay lista que consultar
+        return None
+
+# ----------------------------------------------------------------------------
+# Formatos y calidades
+# ----------------------------------------------------------------------------
+AUDIO_NATIVE = {
+    "mp3": "mp3", "wav": "wav", "flac": "flac", "m4a": "m4a", "aac": "aac",
+    "ogg": "vorbis", "opus": "opus", "alac": "alac",
+    "original": "best",
+}
+EXTRA_AUDIO = {
+    "aiff": (".aiff", ["-vn", "-c:a", "pcm_s16be"]),
+    "wma": (".wma", ["-vn", "-c:a", "wmav2", "-b:a", "192k"]),
+}
+AUDIO_FORMATS = tuple(AUDIO_NATIVE) + tuple(EXTRA_AUDIO)
+
+VIDEO_NATIVE = ("mp4", "mkv", "mov", "webm", "avi", "flv")
+EXTRA_VIDEO = {
+    "m4v": (".m4v", ["-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
+                     "-c:a", "aac", "-b:a", "192k", "-f", "ipod"]),
+    "wmv": (".wmv", ["-c:v", "wmv2", "-q:v", "3", "-pix_fmt", "yuv420p",
+                     "-c:a", "wmav2", "-b:a", "192k"]),
+    "mpg": (".mpg", ["-c:v", "mpeg2video", "-q:v", "3", "-pix_fmt", "yuv420p",
+                     "-c:a", "mp2", "-b:a", "192k"]),
+    "ts": (".ts", ["-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
+                   "-c:a", "aac", "-b:a", "192k", "-f", "mpegts"]),
+}
+VIDEO_FORMATS = VIDEO_NATIVE + tuple(EXTRA_VIDEO) + ("original",)
+
+# Formatos de audio donde yt-dlp sabe incrustar la miniatura como carátula.
+COVER_FORMATS = ("mp3", "m4a", "flac", "opus", "vorbis", "alac")
+# Recorta la miniatura a cuadrado al convertirla a JPG (si esta opción no aplica, queda sin recortar).
+COVER_PPA = "ThumbnailsConvertor+ffmpeg_o:-vf crop=\"'min(iw,ih)':'min(iw,ih)'\""
+MAX_FOLDER_ITEMS = 1000  # máximo de elementos que se cargan al abrir una playlist como carpeta
+
+AUDIO_QUALITIES = {"Máxima": "0", "320 kbps": "320K", "192 kbps": "192K", "128 kbps": "128K"}
+VIDEO_QUALITIES = {"Mejor disponible": 0, "4K experimental": 2160, "1080p": 1080, "720p": 720, "480p": 480,
+                   "360p": 360}
+QUALITY_4K = "4K experimental"  # 2160p: VP9/AV1 en YouTube (no hay H.264 a esa resolución)
+
+STATUS_PENDING = "⏳ Pendiente"
+STATUS_RUNNING = "⬇ Descargando"
+STATUS_OK = "✅ Completado"
+STATUS_ERROR = "❌ Error"
+STATUS_CANCELLED = "⏹ Cancelado"
+STATUS_PAUSED = "⏸ Pausado"
+
+URL_RE = re.compile(r"https?://[^\s,;]+")
+PROGRESS_RE = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
+MAX_LOG_LINES = 4000
+THUMB_SIZE = (96, 54)
+
+
+
+@dataclass(eq=False)
+class Job:
+    uid: int
+    url: str
+    kind: str  # "music" | "video"
+    fmt: str
+    quality: str
+    dest: str = ""  # "" = carpeta temporal; si no, ruta de la carpeta elegida
+    status: str = STATUS_PENDING
+    removed: bool = False
+    playlist: bool = False
+    live: bool = False  # transmisión en vivo (se detecta al leer el enlace)
+    pct: float = 0.0
+    # Datos leídos del enlace
+    meta_state: str = "loading"  # loading | ok | fail
+    title: str = ""
+    music_title: str = ""
+    site: str = ""
+    duration: float = 0.0
+    count: int = 0
+    size_music: int = 0
+    sizes_video: dict = field(default_factory=dict)
+    # Carátula y carpetas de playlist
+    cover: bool = True  # incrustar la miniatura como carátula (solo música)
+    subtitles: bool = False  # descargar subtítulos (solo video)
+    sub_langs: str = "es,en.*"
+    sub_format: str = "srt"  # srt | vtt
+    sub_mode: str = "external"  # external | embed | burn
+    audio_multistreams: bool = False  # descargar todas las pistas de audio (multiaudio en video)
+    audio_langs: str = "all"  # idiomas de audio a conservar
+    available_subs: list = field(default_factory=list)  # subtítulos detectados en el enlace
+    include: bool = True  # dentro de una carpeta: ¿se descarga?
+    folder: object = field(default=None, repr=False)  # Folder al que pertenece (None = fila suelta)
+    # Estadísticas de la descarga en curso (se leen de la salida de yt-dlp)
+    speed: float = 0.0  # bytes/s
+    eta: float = 0.0  # segundos
+    loaded: float = 0.0  # bytes descargados
+    total: float = 0.0  # bytes totales de la descarga actual
+    base_bytes: float = 0.0  # bytes de las corrientes ya terminadas (video + audio van por separado)
+    # Seguimiento de archivos, directos y errores
+    artifacts: list = field(default_factory=list)  # rutas que ESTA tarea escribe (se pueden borrar al cancelar)
+    preexisting: list = field(default_factory=list)  # rutas que ya existían: NUNCA se borran
+    rec_seconds: float = 0.0  # directo: tiempo grabado
+    rec_started: float = 0.0
+    validated: bool = False  # el archivo final se comprobó (ffprobe) y está completo
+    error_text: str = ""
+    blocked: str = ""  # motivo si ytl-mds rechazó el enlace (contenido para adultos)
+
+
+@dataclass(eq=False, repr=False)
+class Folder:
+    """Carpeta de playlist: agrupa canciones/videos y se descarga en una subcarpeta con su nombre."""
+
+    fid: int
+    name: str
+    kind: str
+    fmt: str
+    quality: str
+    dest: str = ""
+    cover: bool = True
+    site: str = ""
+    source_url: str = ""
+    children: list = field(default_factory=list)  # list[Job]
+    subtitles: bool = False
+    sub_langs: str = "es,en.*"
+    sub_format: str = "srt"
+    sub_mode: str = "external"
+    audio_multistreams: bool = False
+    audio_langs: str = "all"
+
+
+# ============================================================================
+# 2. PANTALLA DE INICIO, UTILIDADES DE ARCHIVOS Y FORMATO
+# ============================================================================
+def show_splash_screen(root: tk.Tk) -> None:
+    """Muestra exclusivamente la imagen del banner al iniciar."""
+    splash = tk.Toplevel(root)
+    splash.overrideredirect(True)
+    splash.configure(bg="#181818")
+
+    # Buscar la imagen
+    banner_path = None
+    for name in ("banner.png", "splash.png", "icon.png"):
+        path = APP_DIR / name
+        if path.is_file():
+            banner_path = path
+            break
+
+    if banner_path and PIL_OK:
+        try:
+            img = Image.open(banner_path)
+            img.thumbnail((600, 350), Image.Resampling.LANCZOS)
+            photo = ImageTk.PhotoImage(img)
+
+            lbl = tk.Label(splash, image=photo, bg="#181818", bd=0, highlightthickness=0)
+            lbl.image = photo
+            lbl.pack()
+
+            splash.update_idletasks()
+            w = photo.width()
+            h = photo.height()
+            x = (splash.winfo_screenwidth() - w) // 2
+            y = (splash.winfo_screenheight() - h) // 2
+            splash.geometry(f"{w}x{h}+{max(x, 0)}+{max(y, 0)}")
+        except Exception:
+            splash.destroy()
+            return
+    else:
+        splash.destroy()
+        return
+
+    splash.update()
+    time.sleep(2.0)
+    splash.destroy()
+
+
+def is_tiktok_url(url: str) -> bool:
+    return "tiktok.com" in url.lower()
+
+
+# Plataformas soportadas: clave -> (nombre mostrado, dominios)
+PLATFORMS = {
+    "youtube": ("YouTube", ("youtube.com", "youtu.be", "youtube-nocookie.com")),
+    "tiktok": ("TikTok", ("tiktok.com",)),
+    "facebook": ("Facebook", ("facebook.com", "fb.watch", "fb.com")),
+    "instagram": ("Instagram", ("instagram.com", "instagr.am")),
+    "twitter": ("X / Twitter", ("twitter.com", "x.com")),
+    "reddit": ("Reddit", ("reddit.com", "redd.it")),
+    "twitch": ("Twitch", ("twitch.tv",)),
+    "soundcloud": ("SoundCloud", ("soundcloud.com", "snd.sc")),
+    "vimeo": ("Vimeo", ("vimeo.com",)),
+    "dailymotion": ("Dailymotion", ("dailymotion.com", "dai.ly")),
+    "bilibili": ("Bilibili", ("bilibili.com", "b23.tv", "bilibili.tv")),
+}
+BROWSERS = ("firefox", "chrome", "edge", "brave", "opera", "vivaldi", "chromium")
+COOKIES: dict = {"mode": "none", "browser": "firefox", "file": ""}
+# Argumentos extra solo para YouTube. Está VACÍO a propósito: forzar el cliente «web_safari»
+# provocaba «Requested format is not available» en muchos videos.
+YOUTUBE_ARGS: list[str] = []
+
+
+def set_cookies(cfg) -> None:
+    """Carga la configuración de sesión (validando lo que venga del config.json)."""
+    COOKIES.update({"mode": "none", "browser": "firefox", "file": ""})
+    if isinstance(cfg, dict):
+        if cfg.get("mode") in ("none", "browser", "file"):
+            COOKIES["mode"] = cfg["mode"]
+        if cfg.get("browser") in BROWSERS:
+            COOKIES["browser"] = cfg["browser"]
+        if isinstance(cfg.get("file"), str):
+            COOKIES["file"] = cfg["file"]
+
+
+def cookie_args() -> list[str]:
+    """Argumentos de yt-dlp para usar TU sesión (navegador o cookies.txt), si la configuraste."""
+    if COOKIES.get("mode") == "browser" and COOKIES.get("browser") in BROWSERS:
+        return ["--cookies-from-browser", str(COOKIES["browser"])]
+    if COOKIES.get("mode") == "file":
+        path = str(COOKIES.get("file") or "")
+        if path and Path(path).is_file():
+            return ["--cookies", path]
+    return []
+
+
+def deno_found() -> bool:
+    """yt-dlp ≥ 2025.11 necesita un runtime de JavaScript (deno) para YouTube."""
+    return (APP_DIR / "deno.exe").is_file() or shutil.which("deno") is not None
+
+
+def _host(url: str) -> str:
+    try:
+        host = urlparse(url).netloc.lower()
+    except ValueError:
+        return ""
+    return host.rsplit("@", 1)[-1].split(":")[0]
+
+
+def platform_key(url: str) -> str:
+    host = _host(url)
+    for key, (_name, domains) in PLATFORMS.items():
+        if any(host == d or host.endswith("." + d) for d in domains):
+            return key
+    return ""
+
+
+def guess_site(url: str) -> str:
+    key = platform_key(url)
+    if key:
+        return PLATFORMS[key][0]
+    parts = [p for p in _host(url).split(".") if p]
+    if not parts:
+        return ""
+    name = parts[-2] if len(parts) >= 2 else parts[0]
+    if name in ("co", "com") and len(parts) >= 3:
+        name = parts[-3]
+    return name.capitalize()
+
+
+def is_playlist_url(url: str) -> bool:
+    """Heurística inicial por plataforma (luego los datos leídos del enlace la confirman)."""
+    try:
+        path = urlparse(url).path.lower()
+    except ValueError:
+        return False
+    parts = [p for p in path.split("/") if p]
+    if any(p in path for p in ("/playlist", "/collection/", "/series/", "/mix/")):
+        return True
+    key = platform_key(url)
+    if key == "youtube":  # canales: /@nombre, /channel/, /c/, /user/
+        return bool(parts) and (parts[0].startswith("@") or parts[0] in ("channel", "c", "user"))
+    if key == "tiktok":  # perfil: tiktok.com/@usuario
+        return len(parts) == 1 and parts[0].startswith("@")
+    if key == "instagram":  # perfil o historias de un usuario
+        if parts[:2] == ["stories", "highlights"]:
+            return True
+        if parts[:1] == ["stories"]:
+            return len(parts) == 2
+        return len(parts) == 1 and parts[0] not in ("reel", "reels", "p", "tv", "explore", "stories")
+    if key == "twitch":  # canal: /videos, /clips, /collections (twitch.tv/usuario = en vivo)
+        return len(parts) >= 2 and parts[-1] in ("videos", "clips", "collections")
+    if key == "soundcloud":  # /sets/ (listas y álbumes) o página de artista
+        if "sets" in parts:
+            return True
+        return len(parts) == 1 or (len(parts) == 2 and parts[1] in ("tracks", "albums", "reposts", "likes"))
+    if key == "vimeo":  # showcase/álbum/canal o portafolio de usuario
+        if parts[:1] and parts[0] in ("showcase", "album", "channels", "groups"):
+            return True
+        return (len(parts) == 1 and not parts[0].isdigit()) or (len(parts) >= 2 and parts[1] == "videos")
+    if key == "dailymotion":
+        return parts[:1] in (["playlist"], ["user"])
+    if key == "bilibili":  # listas/series; temporadas de bangumi (ss…) pero no episodios (ep…)
+        if any(p in parts for p in ("list", "medialist", "favlist", "lists", "series")):
+            return True
+        return parts[:2] == ["bangumi", "play"] and len(parts) >= 3 and parts[2].startswith("ss")
+    return False
+
+
+def failure_hints(url: str, detail: str = "") -> list[str]:
+    """Consejos concretos cuando falla la lectura o la descarga de un enlace."""
+    key = platform_key(url)
+    low = url.lower()
+    text = detail.lower()
+    if key == "tiktok" and "/shortdrama/" in low:
+        return ["Los minidramas de TikTok (/shortdrama/) no son compatibles con yt-dlp; actualizar no lo arregla."]
+    if key == "tiktok" and "/photo/" in low:
+        return ["Las publicaciones de fotos de TikTok no son compatibles con yt-dlp."]
+    if "requested format is not available" in text:
+        found = ["yt-dlp no obtuvo formatos para este enlace: prueba Archivo → Actualizar yt-dlp."]
+        if key == "youtube" and not deno_found():
+            found.append("YouTube necesita deno.exe en la misma carpeta que yt-dlp.exe.")
+        found.append("Si pasa con un video concreto, puede ser privado, con restricción de edad o de pago.")
+        return found
+    hints: list[str] = []
+    needs_login = key in ("instagram", "facebook", "twitter") or any(
+        w in text for w in ("login", "log in", "sign in", "cookies", "empty media response",
+                            "age-restricted", "confirm your age", "private"))
+    if needs_login:
+        hints.append("Puede exigir iniciar sesión: usa Archivo → Sesión / cookies… con tu propia cuenta.")
+    if key == "youtube":
+        if not deno_found():
+            hints.append("YouTube necesita deno.exe en la misma carpeta que yt-dlp.exe.")
+        hints.append("Prueba Archivo → Actualizar yt-dlp.")
+    elif key == "tiktok":
+        hints.append("TikTok cambia con frecuencia: prueba Archivo → Actualizar yt-dlp.")
+    elif key == "bilibili":
+        hints.append("Algunos videos de Bilibili tienen restricción regional o son de pago.")
+    elif key == "vimeo":
+        hints.append("Un video privado o con contraseña no se puede descargar.")
+    elif key == "twitch":
+        hints.append("Las retransmisiones solo para suscriptores o privadas exigen sesión.")
+    if not hints:
+        hints.append("Revisa el enlace y prueba Archivo → Actualizar yt-dlp.")
+    return hints
+
+
+def format_duration(seconds) -> str:
+    try:
+        total = int(float(seconds))
+    except (TypeError, ValueError):
+        return "—"
+    if total <= 0:
+        return "—"
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
+def format_size(num_bytes) -> str:
+    try:
+        size = float(num_bytes)
+    except (TypeError, ValueError):
+        return "—"
+    if size <= 0:
+        return "—"
+    if size < 1024:
+        return f"≈ {size:.0f} B"
+    for unit in ("KB", "MB", "GB"):
+        size /= 1024
+        if size < 1024 or unit == "GB":
+            return f"≈ {size:.1f} {unit}"
+    return "—"
+
+
+def status_text(job: Job) -> str:
+    if job.status == STATUS_RUNNING and job.live:
+        return f"🔴 Grabando {hms(job.rec_seconds)}"
+    if job.status == STATUS_RUNNING and job.pct > 0:
+        return f"{STATUS_RUNNING} {job.pct:.0f}%"
+    return job.status
+
+
+def open_folder(path: Path) -> None:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    except Exception:
+        write_crash_log(traceback.format_exc())
+
+
+# ── Formato estilo JDownloader 2 y lectura del progreso de yt-dlp ───────────
+_UNIT_BYTES = {"B": 1, "KIB": 1024, "MIB": 1024 ** 2, "GIB": 1024 ** 3, "TIB": 1024 ** 4,
+               "KB": 1024, "MB": 1024 ** 2, "GB": 1024 ** 3, "TB": 1024 ** 4}
+SIZE_RE = re.compile(r"\bof\s+~?\s*([\d.]+)\s*([KMGT]?i?B)\b")
+SPEED_RE = re.compile(r"\bat\s+([\d.]+)\s*([KMGT]?i?B)/s\b")
+ETA_RE = re.compile(r"\bETA\s+(\d+:\d{2}(?::\d{2})?)")
+
+
+def _scaled(num_bytes, decimals: int) -> tuple[str, str]:
+    """(número, unidad) en potencias de 1024: 591.396 / 'MiB'."""
+    try:
+        size = float(num_bytes)
+    except (TypeError, ValueError):
+        size = 0.0
+    units = ("B", "KiB", "MiB", "GiB", "TiB")
+    index = 0
+    while size >= 1024 and index < len(units) - 1:
+        size /= 1024
+        index += 1
+    return (f"{size:.0f}" if index == 0 else f"{size:.{decimals}f}"), units[index]
+
+
+def jd_size(num_bytes, decimals: int = 3) -> str:
+    """'591.396 MiB' (3 decimales como JDownloader; 2 para lo descargado)."""
+    number, unit = _scaled(num_bytes, decimals)
+    return f"{number} {unit}"
+
+
+def jd_speed(bytes_per_second) -> str:
+    """'360.12 KiB/s'."""
+    number, unit = _scaled(bytes_per_second, 2)
+    return f"{number} {unit}/s"
+
+
+def jd_eta(seconds) -> str:
+    """'23m:44s' · '1h:02m:44s' · '45s'."""
+    try:
+        total = max(int(seconds), 0)
+    except (TypeError, ValueError):
+        return ""
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}h:{minutes:02d}m:{secs:02d}s"
+    if minutes:
+        return f"{minutes}m:{secs:02d}s"
+    return f"{secs}s"
+
+
+def jd_bar(pct: float, width: int = 12) -> str:
+    """Barra de progreso estilo Windows Aero/Cristal con bloques lisos y porcentaje."""
+    pct = min(max(float(pct), 0.0), 100.0)
+    filled = round(pct / 100 * width)
+    # Bloque sólido ▰ y bloque vacío ▱ para un aspecto limpio y moderno
+    bar_str = "▰" * filled + "▱" * (width - filled)
+    return f"{bar_str}  {pct:.1f}%"
+
+
+def _to_bytes(value: str, unit: str) -> float:
+    try:
+        return float(value) * _UNIT_BYTES.get(unit.upper(), 1)
+    except ValueError:
+        return 0.0
+
+
+def read_progress_stats(line: str, pct: float, job: "Job") -> None:
+    """Extrae tamaño, velocidad y ETA de una línea «[download]  15.3% of 591.40MiB at 360KiB/s ETA 23:44»."""
+    size = SIZE_RE.search(line)
+    if size:
+        job.total = _to_bytes(size.group(1), size.group(2))
+        job.loaded = job.total * pct / 100
+    speed = SPEED_RE.search(line)
+    job.speed = _to_bytes(speed.group(1), speed.group(2)) if speed else 0.0
+    eta = ETA_RE.search(line)
+    seconds = 0
+    if eta:
+        for part in eta.group(1).split(":"):
+            seconds = seconds * 60 + int(part)
+    job.eta = float(seconds)
+
+
+# ── Servicios de plataforma: lo específico de cada sistema vive aquí ────────
+IS_WINDOWS = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
+
+
+class SoundPlayer:
+    """
+    Sonidos opcionales. Busca los .wav en la carpeta «sounds» junto al programa; si no existen o no se
+    pueden reproducir, no pasa nada. Windows: winsound (sin dependencias) · macOS: afplay · Linux: paplay/aplay.
+    """
+
+    FILES = {"startup": "startup.wav", "download_start": "download_start.wav", "download_done": "download_done.wav",
+             "live_done": "live_done.wav", "error": "error.wav", "cancel": "cancel.wav"}
+
+    def __init__(self, folder: Path, enabled: bool = True) -> None:
+        self.folder = folder
+        self.enabled = enabled
+
+    def play(self, event: str) -> bool:
+        """Reproduce sin bloquear. Devuelve True si se lanzó el sonido."""
+        name = self.FILES.get(event)
+        if not self.enabled or name is None:
+            return False
+        path = self.folder / name
+        if not path.is_file():
+            return False
+        try:
+            if IS_WINDOWS:
+                import winsound
+
+                winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+                return True
+            player = "afplay" if IS_MAC else next((p for p in ("paplay", "aplay", "play") if shutil.which(p)), None)
+            if player is None:
+                return False
+            subprocess.Popen([player, str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+            return True
+        except Exception:
+            return False
+
+
+def hms(seconds) -> str:
+    """'00:12:34' (para el tiempo grabado de un directo)."""
+    try:
+        total = max(int(seconds), 0)
+    except (TypeError, ValueError):
+        total = 0
+    return f"{total // 3600:02d}:{total % 3600 // 60:02d}:{total % 60:02d}"
+
+
+def job_estimated_bytes(job: "Job") -> float:
+    """Tamaño estimado por los metadatos (0 si no se conoce)."""
+    if job.meta_state != "ok" or job.playlist:
+        return 0.0
+    if job.kind == "music":
+        return float(job.size_music or 0)
+    return float(job.sizes_video.get(VIDEO_QUALITIES.get(job.quality, 0), 0) or 0)
+
+
+def job_total_bytes(job: "Job") -> float:
+    """Total de la tarea: lo mayor entre la estimación y lo que yt-dlp va informando (suma de video + audio)."""
+    return max(job_estimated_bytes(job), job.base_bytes + job.total)
+
+
+def job_loaded_bytes(job: "Job") -> float:
+    return job.base_bytes + job.loaded
+
+
+def find_ffprobe() -> str | None:
+    local = APP_DIR / ("ffprobe.exe" if IS_WINDOWS else "ffprobe")
+    if local.is_file():
+        return str(local)
+    return shutil.which("ffprobe")
+
+
+def validate_media_file(path: Path) -> tuple[bool, str]:
+    """¿El archivo está completo y se puede abrir? Con ffprobe se comprueba la duración; sin él, solo el tamaño."""
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return False, "el archivo no existe"
+    if size <= 0:
+        return False, "el archivo está vacío"
+    ffprobe = find_ffprobe()
+    if ffprobe is None:
+        return True, "solo se pudo comprobar el tamaño (no hay ffprobe)"
+    try:
+        out = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of",
+                              "default=nw=1:nk=1", str(path)], capture_output=True, text=True, timeout=60,
+                             stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        duration = float((out.stdout or "0").strip().splitlines()[0] or 0) if out.returncode == 0 else 0.0
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        duration = 0.0
+    if duration > 0:
+        return True, f"duración {hms(duration)}"
+    return False, "ffprobe no pudo leer la duración (archivo dañado o incompleto)"
+
+
+def real_size(files) -> int:
+    """Suma del tamaño REAL en disco (no estimaciones)."""
+    total = 0
+    for file in files:
+        try:
+            total += Path(file).stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+# ── Qué archivos escribe cada tarea (para cancelar/borrar sin tocar nada ajeno) ──
+DEST_RE = re.compile(r"^\[download\]\s+Destination:\s+(.+)$")
+MERGE_RE = re.compile(r'^\[Merger\]\s+Merging formats into\s+"(.+)"$')
+EXTRACT_RE = re.compile(r"^\[ExtractAudio\]\s+Destination:\s+(.+)$")
+EXISTS_RE = re.compile(r"^\[download\]\s+(.+?)\s+has already been downloaded")
+INTERMEDIATE_RE = re.compile(r"\.f\d+\.[A-Za-z0-9]{2,5}$")
+LIVE_RE = re.compile(r"\[download\]\s+([\d.]+)\s*([KMGT]?i?B)\s+at\s+(?:([\d.]+)\s*([KMGT]?i?B)/s|Unknown B/s)"
+                     r"(?:\s+\((\d+(?::\d{2}){1,2})\))?")
+
+
+def _register_path(job: "Job", path: str) -> None:
+    # Si el archivo YA existía antes de que yt-dlp lo toque, no es nuestro: nunca se borra.
+    own = (not os.path.exists(path)) or bool(INTERMEDIATE_RE.search(path))
+    target = job.artifacts if own else job.preexisting
+    if path not in target:
+        target.append(path)
+
+
+def track_artifacts(line: str, job: "Job") -> None:
+    match = DEST_RE.match(line)
+    if match:
+        job.base_bytes += job.loaded  # la corriente anterior (video/audio) ya terminó
+        job.loaded = job.total = 0.0
+        _register_path(job, match.group(1).strip())
+        return
+    match = MERGE_RE.match(line) or EXTRACT_RE.match(line)
+    if match:
+        _register_path(job, match.group(1).strip())
+        return
+    match = EXISTS_RE.match(line)
+    if match:
+        path = match.group(1).strip()
+        _register_path(job, path)
+        try:
+            job.base_bytes += os.path.getsize(path)
+        except OSError:
+            pass
+
+
+def read_live_stats(line: str, job: "Job") -> bool:
+    """Directo: «[download]  5.20MiB at 1.20MiB/s (00:00:04)» → tamaño grabado, velocidad y tiempo."""
+    match = LIVE_RE.search(line)
+    if not match:
+        return False
+    job.loaded = _to_bytes(match.group(1), match.group(2))
+    job.speed = _to_bytes(match.group(3), match.group(4)) if match.group(3) else 0.0
+    if match.group(5):
+        seconds = 0
+        for part in match.group(5).split(":"):
+            seconds = seconds * 60 + int(part)
+        job.rec_seconds = float(seconds)
+    elif job.rec_started:
+        job.rec_seconds = max(time.time() - job.rec_started, 0.0)
+    return True
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    try:
+        Path(os.path.normcase(os.path.abspath(path))).relative_to(os.path.normcase(os.path.abspath(folder)))
+        return True
+    except ValueError:
+        return False
+
+
+def discard_partial_files(job: "Job") -> list[Path]:
+    """
+    Borra SOLO lo que escribió esta tarea: .part / .ytdl / fragmentos / intermedios y el archivo que ella creó.
+    Nunca toca archivos que ya existían antes (job.preexisting) ni nada fuera de su carpeta de destino.
+    """
+    out_dir = job_out_dir(job)
+    keep = {os.path.normcase(os.path.abspath(p)) for p in job.preexisting}
+    candidates: list[str] = []
+    for raw in job.artifacts:
+        candidates += [raw, raw + ".part", raw + ".ytdl"]
+    removed: list[Path] = []
+
+    def delete(path: Path) -> None:
+        if os.path.normcase(os.path.abspath(path)) in keep or not _inside(path, out_dir):
+            return
+        try:
+            if path.is_file():
+                path.unlink()
+                removed.append(path)
+        except OSError:
+            pass
+
+    for raw in dict.fromkeys(candidates):
+        delete(Path(raw))
+    try:
+        listing = list(out_dir.iterdir()) if out_dir.is_dir() else []
+    except OSError:
+        listing = []
+    for raw in job.artifacts:  # fragmentos sueltos: «archivo.mp4.part-Frag12»
+        prefix = Path(raw).name + ".part-Frag"
+        for entry in listing:
+            if entry.name.startswith(prefix):
+                delete(entry)
+    job.artifacts.clear()
+    return removed
+
+
+def load_config() -> dict:
+    try:
+        data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_config(data: dict) -> None:
+    try:
+        CONFIG_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        write_crash_log(traceback.format_exc())
+
+
+def _known_folder(reg_name: str, fallback: str) -> Path:
+    """Carpeta de usuario (respeta redirecciones como OneDrive)."""
+    try:
+        import winreg
+
+        key_path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+            value, _ = winreg.QueryValueEx(key, reg_name)
+        return Path(os.path.expandvars(value))
+    except Exception:
+        return Path.home() / fallback
+
+
+def official_dirs() -> tuple[Path, Path]:
+    return _known_folder("My Music", "Music"), _known_folder("My Video", "Videos")
+
+
+def safe_dirname(name: str, fallback: str = "Lista") -> str:
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")
+    return cleaned[:80] or fallback
+
+
+def folder_out_dir(folder: Folder) -> Path:
+    base = Path(folder.dest) if folder.dest else KIND_DIRS[folder.kind]
+    return base / safe_dirname(folder.name)
+
+
+def job_out_dir(job: Job) -> Path:
+    base = Path(job.dest) if job.dest else KIND_DIRS[job.kind]
+    if job.folder is not None:
+        base = base / safe_dirname(job.folder.name)
+    return base
+
+
+def is_partial(path: Path) -> bool:
+    name = path.name.lower()
+    return name.endswith((".part", ".ytdl", ".temp")) or ".part-" in name
+
+
+def iter_temp_files() -> list[Path]:
+    if not TEMP_DIR.exists():
+        return []
+    return [p for p in TEMP_DIR.rglob("*") if p.is_file() and not is_partial(p)]
+
+
+def unique_path(dest: Path) -> Path:
+    if not dest.exists():
+        return dest
+    for n in itertools.count(1):
+        candidate = dest.with_name(f"{dest.stem} ({n}){dest.suffix}")
+        if not candidate.exists():
+            return candidate
+    return dest  # inalcanzable
+
+
+def purge_leftovers() -> None:
+    """Elimina restos parciales y carpetas vacías dentro de temp."""
+    if not TEMP_DIR.exists():
+        return
+    for p in list(TEMP_DIR.rglob("*")):
+        if p.is_file() and is_partial(p):
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    folders = sorted((p for p in TEMP_DIR.rglob("*") if p.is_dir()),
+                     key=lambda p: len(p.parts), reverse=True)
+    for folder in folders:
+        try:
+            folder.rmdir()  # solo si está vacía
+        except OSError:
+            pass
+
+
+def move_temp_files() -> tuple[int, list[str]]:
+    music_dir, video_dir = official_dirs()
+    targets = {"music": music_dir, "video": video_dir}
+    moved, errors = 0, []
+    for kind, src_root in KIND_DIRS.items():
+        if not src_root.exists():
+            continue
+        files = sorted(p for p in src_root.rglob("*") if p.is_file() and not is_partial(p))
+        for src in files:
+            dest = unique_path(targets[kind] / src.relative_to(src_root))
+            try:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dest))
+                moved += 1
+            except Exception as exc:
+                errors.append(f"{src.name}: {exc}")
+    purge_leftovers()
+    return moved, errors
+
+
+def delete_temp_files() -> None:
+    shutil.rmtree(TEMP_DIR, ignore_errors=True)
+
+
+def ffmpeg_path() -> str | None:
+    local = APP_DIR / "ffmpeg.exe"
+    if local.is_file():
+        return str(local)
+    return shutil.which("ffmpeg")
+
+
+def read_path_list(list_path: Path) -> list[Path]:
+    """Rutas finales que yt-dlp escribió con --print-to-file (solo las que existen)."""
+    try:
+        text = list_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    files: list[Path] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        path = Path(line)
+        if path not in files and path.is_file():
+            files.append(path)
+    return files
+
+
+def find_defender() -> Path | None:
+    candidates: list[Path] = []
+    platform_dir = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Microsoft" / "Windows Defender" / "Platform"
+    if platform_dir.is_dir():
+        versions = sorted(
+            (d for d in platform_dir.iterdir() if d.is_dir()),
+            key=lambda d: tuple(int(x) for x in re.findall(r"\d+", d.name)),
+            reverse=True,
+        )
+        candidates += [d / "MpCmdRun.exe" for d in versions]
+    candidates.append(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Windows Defender" / "MpCmdRun.exe")
+    for exe in candidates:
+        if exe.is_file():
+            return exe
+    return None
+
+
+def kill_process_tree(proc: subprocess.Popen) -> None:
+    """yt-dlp.exe lanza procesos hijos: se cierra todo el árbol."""
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=NO_WINDOW, timeout=15,
+            )
+        else:
+            proc.terminate()
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+# ============================================================================
+# 3. LECTURA DE DATOS DEL ENLACE (METADATOS + MINIATURA)
+# ============================================================================
+def _num(value) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _format_bytes(fmt: dict, duration: float) -> int:
+    """Tamaño de un formato: dato real, o estimado con la tasa de bits."""
+    size = _num(fmt.get("filesize")) or _num(fmt.get("filesize_approx"))
+    if size:
+        return int(size)
+    tbr = _num(fmt.get("tbr"))
+    if tbr and duration:
+        return int(tbr * 125 * duration)  # kbps → bytes/s = ×125
+    return 0
+
+
+def estimate_sizes(info: dict) -> tuple[int, dict]:
+    """(tamaño del mejor audio, {altura_máxima: tamaño de video+audio}) aproximados."""
+    duration = _num(info.get("duration"))
+    fmts = [f for f in (info.get("formats") or []) if isinstance(f, dict)]
+
+    def has_video(f: dict) -> bool:
+        return f.get("vcodec") not in (None, "none")
+
+    def has_audio(f: dict) -> bool:
+        return f.get("acodec") not in (None, "none")
+
+    audio_only = [f for f in fmts if has_audio(f) and not has_video(f)]
+    video_only = [f for f in fmts if has_video(f) and not has_audio(f)]
+    combined = [f for f in fmts if has_video(f) and has_audio(f)]
+    heights = set(VIDEO_QUALITIES.values())
+
+    if not (audio_only or video_only or combined):
+        top = _format_bytes(info, duration)
+        return top, {h: top for h in heights}
+
+    best_audio = max(audio_only, key=lambda f: _num(f.get("abr")) or _num(f.get("tbr")), default=None)
+    if best_audio is not None:
+        size_music = _format_bytes(best_audio, duration)
+    elif combined:
+        size_music = _format_bytes(max(combined, key=lambda f: _num(f.get("tbr"))), duration)
+    else:
+        size_music = 0
+
+    def rank(f: dict) -> tuple[float, float]:
+        return _num(f.get("height")), _num(f.get("tbr"))
+
+    sizes: dict = {}
+    for limit in heights:
+        v_ok = [f for f in video_only if not limit or _num(f.get("height")) <= limit]
+        c_ok = [f for f in combined if not limit or _num(f.get("height")) <= limit]
+        if v_ok:
+            total = _format_bytes(max(v_ok, key=rank), duration)
+            if best_audio is not None:
+                total += _format_bytes(best_audio, duration)
+            sizes[limit] = total
+        elif c_ok:
+            sizes[limit] = _format_bytes(max(c_ok, key=rank), duration)
+        elif video_only:  # nada ≤ límite: se usa la más pequeña disponible
+            total = _format_bytes(min(video_only, key=rank), duration)
+            if best_audio is not None:
+                total += _format_bytes(best_audio, duration)
+            sizes[limit] = total
+        elif combined:
+            sizes[limit] = _format_bytes(min(combined, key=rank), duration)
+        else:
+            sizes[limit] = 0
+    return size_music, sizes
+
+
+def pick_thumbnail(info: dict) -> str:
+    thumbs = [t for t in (info.get("thumbnails") or []) if isinstance(t, dict) and t.get("url")]
+    medium = [t for t in thumbs if 160 <= _num(t.get("width")) <= 800]
+    if medium:
+        return str(max(medium, key=lambda t: _num(t.get("width")))["url"])
+    if info.get("thumbnail"):
+        return str(info["thumbnail"])
+    return str(thumbs[-1]["url"]) if thumbs else ""
+
+
+def summarize_info(info: dict) -> dict:
+    """Reduce el JSON de yt-dlp a lo que muestra la tabla."""
+    entries = [e for e in (info.get("entries") or []) if isinstance(e, dict)]
+    playlist = info.get("_type") == "playlist" or bool(entries)
+    title = str(info.get("title") or info.get("id") or "")
+    live = bool(info.get("is_live")) or info.get("live_status") == "is_live"
+    meta: dict = {"title": title, "playlist": playlist, "thumb": pick_thumbnail(info), "live": live}
+    if playlist:
+        meta["count"] = int(_num(info.get("playlist_count")) or len(entries))
+        meta["duration"] = sum(_num(e.get("duration")) for e in entries)
+        meta["music_title"] = title
+        meta["size_music"] = 0
+        meta["sizes_video"] = {}
+        items, seen = [], set()
+        for entry in entries:
+            url = str(entry.get("url") or entry.get("webpage_url") or "")
+            if not url.startswith(("http://", "https://")) or url in seen:
+                continue
+            seen.add(url)
+            items.append({"url": url, "title": str(entry.get("title") or entry.get("id") or url),
+                          "duration": _num(entry.get("duration"))})
+            if len(items) >= MAX_FOLDER_ITEMS:
+                break
+        meta["items"] = items
+        meta["entry_count"] = len(entries)
+        if not meta["thumb"] and entries:
+            meta["thumb"] = pick_thumbnail(entries[0])
+    else:
+        meta["count"] = 1
+        meta["duration"] = _num(info.get("duration"))
+        meta["size_music"], meta["sizes_video"] = estimate_sizes(info)
+        artists = info.get("artists")
+        artist = info.get("artist") or (", ".join(map(str, artists)) if isinstance(artists, list) else "")
+        track = info.get("track")
+        if artist and track:
+            meta["music_title"] = f"{artist} – {track}"
+        else:
+            meta["music_title"] = str(track or title)
+
+        # Detectar subtítulos disponibles (manuales + automáticos)
+        subs_dict = info.get("subtitles") or {}
+        auto_dict = info.get("automatic_captions") or {}
+        combined_subs = sorted(list(set(list(subs_dict.keys()) + list(auto_dict.keys()))))
+        meta["available_subs"] = combined_subs
+    return meta
+
+
+def fetch_thumbnail(url: str):
+    """Descarga y reduce la miniatura. Devuelve una imagen PIL o None (nunca lanza)."""
+    if not (PIL_OK and url):
+        return None
+    try:
+        headers = {"User-Agent": "Mozilla/5.0"}
+        if is_tiktok_url(url):
+            headers["Referer"] = "https://www.tiktok.com/"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as resp:
+            data = resp.read(5_000_000)
+        image = Image.open(io.BytesIO(data))
+        image.load()
+        image = image.convert("RGB")
+        resample = getattr(Image, "Resampling", Image).LANCZOS
+        image.thumbnail(THUMB_SIZE, resample)
+        canvas = Image.new("RGB", THUMB_SIZE, (30, 30, 30))
+        canvas.paste(image, ((THUMB_SIZE[0] - image.width) // 2, (THUMB_SIZE[1] - image.height) // 2))
+        return canvas
+    except Exception:
+        return None
+
+
+class MetadataFetcher:
+    """Lee título, duración, tamaño y miniatura de cada enlace en segundo plano."""
+
+    def __init__(self, events: "queue.Queue[tuple]", workers: int = 3) -> None:
+        self.events = events
+        self.tasks: "queue.Queue[Job | None]" = queue.Queue()
+        self._procs: set[subprocess.Popen] = set()
+        self._lock = threading.Lock()
+        self._closing = False
+        self._threads = [threading.Thread(target=self._worker, daemon=True) for _ in range(workers)]
+        for thread in self._threads:
+            thread.start()
+
+    def enqueue(self, job: Job) -> None:
+        if job.blocked:  # enlace bloqueado: no se consulta nada del sitio
+            return
+        self.tasks.put(job)
+
+    def shutdown(self) -> None:
+        self._closing = True
+        for _ in self._threads:
+            self.tasks.put(None)
+        with self._lock:
+            procs = list(self._procs)
+        for proc in procs:
+            if proc.poll() is None:
+                kill_process_tree(proc)
+
+    def _log(self, text: str, tag: str | None = None) -> None:
+        self.events.put(("log", text, tag))
+
+    def _worker(self) -> None:
+        while True:
+            job = self.tasks.get()
+            if job is None or self._closing:
+                return
+            if job.removed:
+                continue
+            try:
+                self._process(job)
+            except Exception:
+                write_crash_log(traceback.format_exc())
+                self.events.put(("meta", job, None, None))
+
+    def _process(self, job: Job) -> None:
+        cmd = [str(YTDLP), "--dump-single-json", "--no-warnings", "--skip-download",
+               "--flat-playlist", "--ignore-no-formats-error", "--socket-timeout", "20",
+               *YOUTUBE_ARGS, *cookie_args()]
+        if not is_playlist_url(job.url):
+            cmd.append("--no-playlist")
+        cmd.append(job.url)
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        try:
+            proc = subprocess.Popen(
+                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding="utf-8", errors="replace", cwd=str(APP_DIR), env=env,
+                creationflags=NO_WINDOW,
+            )
+        except OSError as exc:
+            self._log(f"No se pudo ejecutar yt-dlp.exe: {exc}", "error")
+            self.events.put(("meta", job, None, None))
+            return
+
+        with self._lock:
+            self._procs.add(proc)
+        try:
+            try:
+                out, err = proc.communicate(timeout=120)
+            except subprocess.TimeoutExpired:
+                kill_process_tree(proc)
+                out, _ = proc.communicate()
+                err = "ERROR: tiempo de espera agotado (120 s)"
+        finally:
+            with self._lock:
+                self._procs.discard(proc)
+        if job.removed or self._closing:
+            return
+
+        info = None
+        if proc.returncode == 0 and out.strip():
+            try:
+                info = json.loads(out)
+            except ValueError:
+                info = None
+        if not isinstance(info, dict):
+            lines = [ln.strip() for ln in (err or "").splitlines() if ln.strip()]
+            detail = next((ln for ln in lines if ln.startswith("ERROR")), lines[-1] if lines else "sin detalles")
+            self._log(f"⚠ No se pudieron leer los datos de {job.url}\n   {detail[:300]}", "warn")
+            for hint in failure_hints(job.url, detail):
+                self._log("   💡 " + hint, "dim")
+            self.events.put(("meta", job, None, None))
+            return
+
+        meta = summarize_info(info)
+        image = fetch_thumbnail(meta.pop("thumb", ""))
+        self.events.put(("meta", job, meta, image))
+
+
+# ============================================================================
+# 4. CONSTRUCTOR DE COMANDOS Y MOTOR DE DESCARGA
+# ============================================================================
+def extra_spec(job: Job) -> tuple[str, list[str]] | None:
+    """Devuelve (extensión, argumentos ffmpeg) si el formato requiere conversión propia."""
+    table = EXTRA_AUDIO if job.kind == "music" else EXTRA_VIDEO
+    return table.get(job.fmt)
+
+
+def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) -> list[str]:
+    # Preferencia independiente: permite quitar el prefijo 001 - de los archivos de playlist.
+    # Se lee de la configuración existente para no alterar el motor ni las estructuras de Job.
+    numbering_enabled = bool(load_config().get("playlist_numbering", True))
+    if job.playlist and numbering_enabled:
+        template = "%(playlist_title|Lista)s/%(playlist_index)03d - %(title).120s.%(ext)s"
+    elif job.playlist:
+        template = "%(playlist_title|Lista)s/%(title).120s.%(ext)s"
+    else:
+        template = "%(title).120s.%(ext)s"
+    cmd = [
+        str(YTDLP), "--newline", "--no-colors", "--windows-filenames", "--ignore-errors",
+        "--retries", "5", "--fragment-retries", "5",
+        "--yes-playlist" if job.playlist else "--no-playlist",
+        "-P", str(out_dir), "-o", template,
+        # Ruta final de cada archivo (para convertir extras y para el escaneo).
+        "--print-to-file", "after_move:filepath", str(list_path),
+    ]
+    cmd += YOUTUBE_ARGS + cookie_args()
+    if job.live:
+        # En directo se conserva el .part (MPEG-TS, reproducible) para poder finalizarlo al detener.
+        cmd += ["--hls-use-mpegts"]
+    if (APP_DIR / "ffmpeg.exe").is_file():
+        cmd += ["--ffmpeg-location", str(APP_DIR)]
+
+    if job.kind == "music":
+        audio_fmt = "flac" if job.fmt in EXTRA_AUDIO else AUDIO_NATIVE.get(job.fmt, "mp3")
+        cmd += ["-f", "bestaudio/best", "-x", "--audio-format", audio_fmt]
+        if audio_fmt in ("mp3", "aac", "m4a", "opus", "vorbis"):
+            cmd += ["--audio-quality", AUDIO_QUALITIES.get(job.quality, "0")]
+        if cover and job.cover and audio_fmt in COVER_FORMATS and not job.live:
+            # Carátula = miniatura del video (JPG cuadrado) + título/artista en las etiquetas.
+            cmd += ["--embed-thumbnail", "--convert-thumbnails", "jpg", "--embed-metadata", "--ppa", COVER_PPA]
+    else:
+        height = VIDEO_QUALITIES.get(job.quality, 0)
+        multi = bool(getattr(job, "audio_multistreams", False))
+        a_langs = getattr(job, "audio_langs", "all").strip()
+
+        # Configuración del selector de flujo y multiaudio
+        if multi:
+            cmd += ["--audio-multistreams"]
+            if a_langs and a_langs != "all":
+                # Seleccionar audios específicos con mergeall
+                audio_sel = f"mergeall[vcodec=none][language^={a_langs}]"
+            else:
+                # Descargar TODAS las pistas de doblaje/audio disponibles
+                audio_sel = "mergeall[format_id~=251]/mergeall[format_id~=140]/mergeall[vcodec=none]"
+            if height:
+                selector = f"bv*[height<={height}]+{audio_sel}/bv*[height<={height}]+ba/b"
+            else:
+                selector = f"bv*+{audio_sel}/bv*+ba/b"
+        elif a_langs and a_langs != "all":
+            # Idioma de audio preferido específico (ej. es, en)
+            if height:
+                selector = f"bv*[height<={height}]+ba[language^={a_langs}]/bv*[height<={height}]+ba/b"
+            else:
+                selector = f"bv*+ba[language^={a_langs}]/bv*+ba/b"
+        elif job.live:
+            # Un solo flujo ya mezclado: así lo grabado queda reproducible aunque se detenga.
+            selector = f"b[height<={height}]/b/bv*+ba" if height else "b/bv*+ba"
+        elif height:
+            # Si el sitio no ofrece nada ≤ a esa altura (p. ej. TikTok), toma la más pequeña disponible.
+            selector = f"bv*[height<={height}]+ba/b[height<={height}]/wv*+wa/w"
+        else:
+            selector = "bv*+ba/b"
+        cmd += ["-f", selector]
+        if job.fmt in EXTRA_VIDEO or job.live:
+            cmd += ["--merge-output-format", "mkv"]  # intermedio; luego convierte ffmpeg
+        elif job.fmt == "original":
+            pass  # sin conversión: yt-dlp elige el contenedor
+        else:
+            merge = job.fmt if job.fmt in ("mp4", "mkv", "webm") else "mkv"
+            # Si se descargan múltiples audios, MKV o MP4 moderno sin -S limitante
+            if multi and job.fmt == "mp4":
+                cmd += ["--merge-output-format", "mp4"]
+            else:
+                # --recode-video garantiza el contenedor final exacto (conversión estricta).
+                cmd += ["--merge-output-format", merge, "--recode-video", job.fmt]
+                if job.fmt == "mp4" and not multi:
+                    # Prioriza H.264/AAC por compatibilidad (en MP4 limita el tope a ~1080p).
+                    cmd += ["-S", "vcodec:h264,res,acodec:aac"]
+        if job.subtitles:
+            langs = (job.sub_langs or "es,en.*").strip()
+            sub_fmt = job.sub_format if job.sub_format in ("srt", "vtt") else "srt"
+            # Incluye subtítulos humanos y automáticos cuando la plataforma los ofrece.
+            cmd += ["--write-subs", "--write-auto-subs", "--sub-langs", langs,
+                    "--sub-format", f"{sub_fmt}/best", "--convert-subs", sub_fmt]
+            if job.sub_mode == "embed":
+                cmd += ["--embed-subs"]
+            elif job.sub_mode == "burn":
+                # Se descargan externamente y FFmpeg los quemará después de validar el video.
+                cmd += ["--no-embed-subs"]
+    cmd.append(job.url)
+    return cmd
+
+
+class DownloadManager:
+    """Ejecuta las descargas en un hilo y comunica el progreso por una cola."""
+
+    def __init__(self, events: "queue.Queue[tuple]") -> None:
+        self.events = events
+        self.thread: threading.Thread | None = None
+        self.stop_event = threading.Event()
+        self._proc: subprocess.Popen | None = None
+        self._last_error = ""
+        self._thumb_issue = False
+        self._lock = threading.Lock()
+        self.pausing = False  # pausa (conserva parciales) en lugar de cancelación
+        self.finalize_live = True  # al detener un directo, finalizar lo grabado
+        self.batch: list[Job] = []  # tarea actual (para el progreso global)
+        self.last_batch: dict = {}  # resultado de la última tarea (lo lee la interfaz)
+        self._last_live_emit = 0.0
+
+    @property
+    def running(self) -> bool:
+        return self.thread is not None and self.thread.is_alive()
+
+    def emit(self, *event) -> None:
+        self.events.put(event)
+
+    def log(self, text: str, tag: str | None = None) -> None:
+        self.emit("log", text, tag)
+
+    def start(self, jobs: list[Job], scan: bool) -> None:
+        self.stop_event.clear()
+        self.pausing = False
+        self.finalize_live = True
+        self.batch = list(jobs)
+        self.last_batch = {}
+        self.thread = threading.Thread(target=self._run, args=(list(jobs), scan), daemon=True)
+        self.thread.start()
+
+    def pause(self) -> None:
+        """Detiene yt-dlp CONSERVANDO los .part; al reanudar, yt-dlp continúa desde ahí."""
+        self.pausing = True
+        self.stop(finalize_live=False)
+
+    def stop(self, finalize_live: bool = True) -> None:
+        self.finalize_live = finalize_live
+        self.stop_event.set()
+        with self._lock:
+            proc = self._proc
+        if proc is not None and proc.poll() is None:
+            kill_process_tree(proc)
+
+    def join(self, timeout: float | None = None) -> None:
+        if self.thread is not None:
+            self.thread.join(timeout)
+
+    # ------------------------------------------------------------------ hilo
+    def _run(self, jobs: list[Job], scan: bool) -> None:
+        ok = fail = 0
+        scan_state = "skipped"
+        total = len(jobs)
+        finished: list[tuple[Job, list[Path]]] = []
+        try:
+            for index, job in enumerate(jobs, start=1):
+                if self.stop_event.is_set():
+                    break
+                if job.removed:
+                    continue
+                self.emit("overall", index, total)
+                self.emit("status", job, STATUS_RUNNING)
+                self.emit("progress", 0.0, job)
+                result, files = self._download(job)
+                if files and result != "cancelled":
+                    finished.append((job, files))
+                if result == "ok":
+                    ok += 1
+                    self.emit("status", job, STATUS_OK)
+                    self.log(f"   📁 Guardado en: {job_out_dir(job)}", "ok")
+                elif result == "cancelled":
+                    self.emit("status", job, STATUS_PAUSED if self.pausing else STATUS_CANCELLED)
+                else:
+                    fail += 1
+                    job.error_text = self._last_error
+                    self.emit("status", job, STATUS_ERROR)
+            if scan and finished and not self.stop_event.is_set():
+                states = []
+                for target in self._scan_targets(finished):
+                    if self.stop_event.is_set():
+                        break
+                    states.append(self._scan(target))
+                for level in ("threat", "error", "clean", "skipped"):
+                    if level in states:
+                        scan_state = level
+                        break
+        except Exception:
+            fail += 1
+            text = traceback.format_exc()
+            write_crash_log(text)
+            self.log(text, "error")
+        finally:
+            self.last_batch = {"finished": finished, "ok": ok, "fail": fail, "paused": self.pausing,
+                               "cancelled": self.stop_event.is_set() and not self.pausing}
+            self.emit("batch_done", ok, fail, scan_state)
+
+    @staticmethod
+    def _scan_targets(finished: list[tuple[Job, list[Path]]]) -> list[Path]:
+        """Qué escanear: la carpeta temp completa, o solo lo descargado en carpetas propias."""
+        targets: list[Path] = []
+
+        def add(path: Path) -> None:
+            if path not in targets:
+                targets.append(path)
+
+        for job, files in finished:
+            if not job.dest:
+                add(TEMP_DIR)
+            elif job.playlist or job.folder is not None:
+                add(files[0].parent)
+            else:
+                for file in files:
+                    add(file)
+        return targets
+
+    def _download(self, job: Job) -> tuple[str, list[Path]]:
+        out_dir = job_out_dir(job)
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self.log(f"No se pudo usar la carpeta de destino {out_dir}: {exc}", "error")
+            return "error", []
+
+        fd, list_name = tempfile.mkstemp(prefix="ytdl_paths_", suffix=".txt")
+        os.close(fd)
+        list_path = Path(list_name)
+        try:
+            cmd = build_command(job, out_dir, list_path)
+            self.log(f"▶ {job.url}", "info")
+            self.log(f"   Formato: {job.fmt.upper()}   Destino: {out_dir}", "dim")
+            job.base_bytes = job.loaded = job.total = 0.0
+            job.error_text = ""
+            job.validated = False
+            if job.live:
+                job.rec_started = time.time()
+                job.rec_seconds = 0.0
+                self.log("   🔴 Transmisión en vivo: se graba hasta que termine o pulses ⏹ Detener "
+                         "(se conservará lo grabado).", "warn")
+            result = self._run_ytdlp(cmd, job)
+            if (result == "error" and self._thumb_issue and "--embed-thumbnail" in cmd
+                    and not self.stop_event.is_set()):
+                self.log("   ↻ No se pudo incrustar la carátula; reintentando sin ella…", "warn")
+                cmd = build_command(job, out_dir, list_path, cover=False)
+                result = self._run_ytdlp(cmd, job)
+            files = read_path_list(list_path)
+            if result == "cancelled" and job.live and self.finalize_live and not self.pausing:
+                files = self._finalize_live(job)  # el usuario detuvo el directo: cerrar y validar lo grabado
+                result = "ok" if files else "cancelled"
+            elif result == "ok" and files:
+                result, files = self._verify_outputs(job, files)
+            if result == "error":
+                for hint in failure_hints(job.url, self._last_error):
+                    self.log("   💡 " + hint, "dim")
+        finally:
+            try:
+                list_path.unlink()
+            except OSError:
+                pass
+
+        if result == "ok" and files and job.kind == "video" and job.subtitles and job.sub_mode == "burn":
+            files = self._burn_subtitles(job, files)
+        if result != "cancelled" and files and extra_spec(job) is not None:
+            self.emit("statusbar", f"Convirtiendo a {job.fmt.upper()}…")
+            files = self._convert_extras(job, files)
+        return result, files
+
+    def _burn_subtitles(self, job: Job, files: list[Path]) -> list[Path]:
+        """Quema una pista SRT/VTT disponible conservando el original si FFmpeg falla."""
+        ffmpeg = ffmpeg_path()
+        if not ffmpeg:
+            self.log("⚠ Se pidió quemar subtítulos, pero falta FFmpeg; se conserva el video original.", "warn")
+            return files
+        result = []
+        for video in files:
+            if not video.is_file() or video.suffix.lower() not in (".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi"):
+                result.append(video)
+                continue
+            candidates = []
+            for ext in ("srt", "vtt", "ass", "lrc"):
+                candidates.extend(sorted(video.parent.glob(video.stem + f".*.{ext}")))
+                exact = video.with_suffix("." + ext)
+                if exact.is_file():
+                    candidates.append(exact)
+            subtitle = next((q for q in candidates if q.is_file() and q.stat().st_size > 0), None)
+            if subtitle is None:
+                self.log(f"⚠ No se encontró un archivo de subtítulos para quemar en {video.name}; se conserva sin cambios.", "warn")
+                result.append(video)
+                continue
+            temp_out = video.with_name(video.stem + ".ytl-burn" + video.suffix)
+            # Escapado del nombre para el filtro subtitles de FFmpeg en Windows y rutas con espacios.
+            filter_path = str(subtitle.resolve()).replace("\\", "/").replace(":", r"\:").replace("'", r"\'")
+            cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video),
+                   "-vf", f"subtitles='{filter_path}'", "-c:v", "libx264", "-preset", "medium",
+                   "-crf", "20", "-c:a", "copy", str(temp_out)]
+            self.log(f"🎞 Quemando subtítulos ({subtitle.name}) en {video.name}…", "info")
+            try:
+                proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      timeout=3600, creationflags=NO_WINDOW, cwd=str(APP_DIR))
+                if proc.returncode == 0 and temp_out.is_file() and temp_out.stat().st_size > 0:
+                    os.replace(temp_out, video)
+                    self.log(f"✔ Subtítulos quemados en {video.name}.", "ok")
+                else:
+                    detail = proc.stderr.decode("utf-8", "replace")[-700:] if proc.stderr else "FFmpeg no generó salida"
+                    self.log(f"⚠ No se pudieron quemar los subtítulos; se conserva el original. {detail}", "warn")
+                    try: temp_out.unlink(missing_ok=True)
+                    except OSError: pass
+            except Exception as exc:
+                self.log(f"⚠ Falló la integración de subtítulos; se conserva el original: {exc}", "warn")
+                try: temp_out.unlink(missing_ok=True)
+                except OSError: pass
+            result.append(video)
+        return result
+
+    def _verify_outputs(self, job: Job, files: list[Path]) -> tuple[str, list[Path]]:
+        """Nunca se da por completa una descarga con archivos ausentes, vacíos o con su .part pendiente."""
+        bad = []
+        for file in files:
+            try:
+                if file.stat().st_size <= 0 or Path(str(file) + ".part").exists():
+                    bad.append(file)
+            except OSError:
+                bad.append(file)
+        if bad:
+            self._last_error = "ERROR: archivo incompleto o vacío: " + ", ".join(p.name for p in bad)
+            self.log("   ⚠ " + self._last_error.replace("ERROR: ", ""), "error")
+            return "error", [f for f in files if f not in bad]
+        if job.live:
+            valid, detail = validate_media_file(files[0])
+            if not valid:
+                self._last_error = f"ERROR: la grabación no es válida ({detail})"
+                self.log("   ⚠ " + self._last_error.replace("ERROR: ", ""), "error")
+                return "error", []
+            job.validated = True
+            self.log(f"   ✔ Grabación validada ({detail}).", "ok")
+        return "ok", files
+
+    def _finalize_live(self, job: Job) -> list[Path]:
+        """Directo detenido por el usuario: convierte el .part (MPEG-TS) en archivo final y lo valida."""
+        parts = []
+        for raw in job.artifacts:
+            for candidate in (Path(raw + ".part"), Path(raw) if raw.endswith(".part") else None):
+                if candidate is not None and candidate.is_file() and candidate.stat().st_size > 0:
+                    parts.append(candidate)
+        if not parts:
+            self.log("   ⚠ No hay nada grabado que conservar.", "warn")
+            return []
+        part = max(parts, key=lambda p: p.stat().st_size)
+        base = Path(str(part)[:-5]) if part.name.endswith(".part") else part
+        final = unique_path(base.with_suffix(".ts"))
+        try:
+            os.replace(part, final)
+        except OSError as exc:
+            self.log(f"   ⚠ No se pudo finalizar la grabación: {exc}", "error")
+            return []
+        valid, detail = validate_media_file(final)
+        if not valid:
+            self.log(f"   ⚠ La grabación finalizada no es válida ({detail}); se conserva en: {final}", "error")
+            return []
+        job.artifacts.append(str(final))
+        job.validated = True
+        self.log(f"   ✔ Grabación finalizada y validada ({detail}): {final.name}", "ok")
+        return [final]
+
+    def _run_ytdlp(self, cmd: list[str], job: Job) -> str:
+        self._last_error = ""
+        self._thumb_issue = False
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        try:
+            proc = subprocess.Popen(
+                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace", bufsize=1,
+                cwd=str(APP_DIR), env=env, creationflags=NO_WINDOW,
+            )
+        except OSError as exc:
+            self.log(f"No se pudo ejecutar yt-dlp.exe: {exc}", "error")
+            return "error"
+
+        with self._lock:
+            self._proc = proc
+        try:
+            assert proc.stdout is not None
+            for raw in proc.stdout:
+                line = raw.rstrip()
+                if not line:
+                    continue
+                track_artifacts(line, job)
+                if line.startswith(("ERROR", "WARNING")):
+                    low = line.lower()
+                    if line.startswith("ERROR"):
+                        self._last_error = line
+                    if "thumbnail" in low or "postprocessing" in low or "embed" in low:
+                        self._thumb_issue = True
+                match = PROGRESS_RE.search(line)
+                if match:
+                    pct = float(match.group(1))
+                    read_progress_stats(line, pct, job)
+                    self.emit("progress", pct, job)
+                    if pct < 100:
+                        continue  # no inundar el registro con cada porcentaje
+                elif job.live and read_live_stats(line, job):
+                    now = time.monotonic()
+                    if now - self._last_live_emit >= 1.0:
+                        self._last_live_emit = now
+                        self.emit("live", job)
+                    continue
+                tag = "error" if line.startswith("ERROR") else "warn" if line.startswith("WARNING") else None
+                self.log(line, tag)
+            proc.wait()
+        finally:
+            with self._lock:
+                self._proc = None
+
+        if self.stop_event.is_set():
+            return "cancelled"
+        return "ok" if proc.returncode == 0 else "error"
+
+    # -------------------------------------------------- conversión con ffmpeg
+    def _convert_extras(self, job: Job, files: list[Path]) -> list[Path]:
+        spec = extra_spec(job)
+        if spec is None:
+            return files
+        extension, args = spec
+        ffmpeg = ffmpeg_path()
+        if ffmpeg is None:
+            self.log("⚠ No se encontró ffmpeg.exe: se conserva el archivo sin convertir.", "warn")
+            return files
+
+        result: list[Path] = []
+        for src in files:
+            if self.stop_event.is_set() or not src.is_file():
+                if src.is_file():
+                    result.append(src)
+                continue
+            dest = unique_path(src.with_suffix(extension))
+            self.log(f"🔄 Convirtiendo a {job.fmt.upper()}: {src.name}", "info")
+            cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), *args, str(dest)]
+            if self._run_ffmpeg(cmd) and dest.is_file():
+                try:
+                    src.unlink()
+                except OSError:
+                    pass
+                result.append(dest)
+            else:
+                self.log(f"⚠ No se pudo convertir {src.name}; se conserva el original.", "warn")
+                try:
+                    dest.unlink()
+                except OSError:
+                    pass
+                result.append(src)
+        return result
+
+    def _run_ffmpeg(self, cmd: list[str]) -> bool:
+        try:
+            proc = subprocess.Popen(
+                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
+            )
+        except OSError as exc:
+            self.log(f"No se pudo ejecutar ffmpeg: {exc}", "error")
+            return False
+        with self._lock:
+            self._proc = proc
+        try:
+            output, _ = proc.communicate()
+        finally:
+            with self._lock:
+                self._proc = None
+        for line in (output or "").splitlines()[-6:]:
+            if line.strip():
+                self.log("   " + line.strip(), "dim")
+        return proc.returncode == 0 and not self.stop_event.is_set()
+
+    # ---------------------------------------------------------- Defender
+    def _scan(self, target: Path) -> str:
+        exe = find_defender()
+        if exe is None:
+            self.log("🛡 Windows Defender (MpCmdRun.exe) no encontrado: se omite el escaneo.", "warn")
+            return "skipped"
+        self.log(f"🛡 Escaneando con Windows Defender: {target}", "info")
+        self.emit("statusbar", "Escaneando con Windows Defender…")
+        cmd = [str(exe), "-Scan", "-ScanType", "3", "-File", str(target)]
+        try:
+            result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True,
+                                    timeout=3600, creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            self.log("⚠ El escaneo excedió el tiempo máximo (60 min).", "warn")
+            return "error"
+        except OSError as exc:
+            self.log(f"⚠ No se pudo ejecutar Defender: {exc}", "warn")
+            return "error"
+
+        try:
+            output = result.stdout.decode(locale.getpreferredencoding(False), errors="replace")
+        except Exception:
+            output = result.stdout.decode("utf-8", errors="replace")
+        for line in output.splitlines():
+            if line.strip():
+                self.log("   " + line.strip(), "dim")
+
+        if result.returncode == 0:
+            self.log("✅ Escaneo finalizado: no se detectaron amenazas.", "ok")
+            return "clean"
+        if result.returncode == 2:
+            self.log("🚨 Defender detectó amenazas. Revisa el historial de protección.", "error")
+            return "threat"
+        self.log(f"⚠ El escaneo terminó con código {result.returncode}.", "warn")
+        return "error"
+
+
+# ── Motor ytl-mds ────────────────────────────────────────────────────────────
+ENGINES = {"classic": "Clásico (yt-dlp.exe)", "ytl-mds": "ytl-mds (experimental)"}
+MDS_TEMP_DIR = TEMP_DIR / "_ytl-mds"  # parciales de ytl-mds (una carpeta por enlace para poder reanudar)
+MDS_AUDIO = ("m4a", "mp3", "flac", "opus", "wav")
+MDS_VIDEO = ("mp4", "mkv", "webm")
+
+
+def mds_available() -> tuple[bool, str]:
+    """¿Se puede usar ytl-mds? Devuelve (sí/no, motivo si no)."""
+    if not MDS_OK:
+        return False, f"No se pudo cargar la carpeta ytl_mds ({MDS_ERROR})."
+    try:
+        mds_importar_yt_dlp()
+    except Exception as exc:
+        return False, str(exc)
+    return True, ""
+
+
+def mds_check(job: Job) -> str:
+    """Motivo por el que ytl-mds NO cubre esta tarea ('' si la cubre). Lo no cubierto va al motor clásico."""
+    if job.live:
+        return "transmisión en directo"
+    if job.playlist:
+        return "lista completa en un solo elemento"
+    if COOKIES.get("mode") != "none":
+        return "sesión / cookies configuradas"
+    if job.kind == "music":
+        if job.fmt not in MDS_AUDIO:
+            return f"formato {job.fmt.upper()}"
+        if not job.cover:
+            return "carátula desactivada"
+        return ""
+    if job.fmt not in MDS_VIDEO:
+        return f"formato {job.fmt.upper()}"
+    if job.subtitles:
+        return "subtítulos"
+    if job.audio_multistreams or (job.audio_langs or "all").strip() != "all":
+        return "multiaudio / idioma de audio"
+    return ""
+
+
+def mds_task_dir(url: str) -> Path:
+    """Misma carpeta que usa MotorYTL para los parciales de un enlace."""
+    import hashlib
+    return MDS_TEMP_DIR / ("tarea_" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:12])
+
+
+def mds_discard_partials(job: Job) -> list[Path]:
+    """Borra la carpeta temporal de ytl-mds de esta tarea (solo dentro de temp/_ytl-mds)."""
+    folder = mds_task_dir(job.url)
+    if not folder.is_dir() or not _inside(folder, MDS_TEMP_DIR):
+        return []
+    removed = [p for p in folder.rglob("*") if p.is_file()]
+    shutil.rmtree(folder, ignore_errors=True)
+    try:
+        MDS_TEMP_DIR.rmdir()  # solo si quedó vacía
+    except OSError:
+        pass
+    return removed
+
+
+class YtlMdsManager(DownloadManager):
+    """
+    Mismo ciclo que DownloadManager (cola secuencial, estados, escaneo, pausa = detener conservando parciales),
+    pero cada tarea se descarga con ytl-mds. Lo que ytl-mds no cubre se delega al motor clásico.
+    """
+
+    def __init__(self, events: "queue.Queue[tuple]") -> None:
+        super().__init__(events)
+        self._control = None
+        # yt-dlp como biblioteca busca deno/ffmpeg en el PATH: la carpeta del programa va primero
+        if str(APP_DIR).lower() not in os.environ.get("PATH", "").lower().split(os.pathsep):
+            os.environ["PATH"] = str(APP_DIR) + os.pathsep + os.environ.get("PATH", "")
+
+    def stop(self, finalize_live: bool = True) -> None:
+        super().stop(finalize_live)
+        with self._lock:
+            control = self._control
+        if control is not None:
+            control.cancelar()
+
+    def _download(self, job: Job) -> tuple[str, list[Path]]:
+        motivo = motivo_bloqueo(job.url)
+        if motivo:
+            job.blocked = motivo
+            self._last_error = f"ERROR: {motivo}"
+            self.log(f"🚫 Enlace rechazado: {motivo}. YTLoader no descarga contenido para adultos.", "error")
+            return "error", []
+        razon = mds_check(job)
+        if razon:
+            self.log(f"↪ ytl-mds no cubre esta descarga ({razon}): se usa el motor clásico.", "warn")
+            return super()._download(job)
+
+        base = Path(job.dest) if job.dest else KIND_DIRS[job.kind]
+        folder = job.folder
+        album = folder.name if folder is not None else None
+        pista = folder.children.index(job) + 1 if folder is not None and job in folder.children else None
+        if job.kind == "music":
+            modo, calidad = "musica", AUDIO_QUALITIES.get(job.quality, "0")
+        else:
+            modo, calidad = "video", str(VIDEO_QUALITIES.get(job.quality, 0) or "mejor")
+        ffmpeg = ffmpeg_path()
+        control = MdsControl()
+        with self._lock:
+            self._control = control
+        if self.stop_event.is_set():
+            control.cancelar()
+        job.base_bytes = job.loaded = job.total = 0.0
+        job.error_text = ""
+        job.validated = False
+        temp = str(mds_task_dir(job.url))
+        if temp not in job.artifacts:
+            job.artifacts.append(temp)  # así «Cancelar y borrar parciales» sabe que hay algo que borrar
+        self.log(f"▶ {job.url}", "info")
+        self.log(f"   Motor: ytl-mds   Formato: {job.fmt.upper()}   Destino: {job_out_dir(job)}", "dim")
+        try:
+            motor = MotorYTL(str(base), str(MDS_TEMP_DIR), perfil="equilibrado",
+                             al_evento=lambda e: self._on_mds_event(e, job),
+                             carpeta_ffmpeg=str(Path(ffmpeg).parent) if ffmpeg else None)
+            final = motor.descargar(job.url, modo=modo, formato=job.fmt, calidad=calidad, id_tarea=job.uid,
+                                    control=control, album=album, numero_pista=pista,
+                                    subcarpeta=safe_dirname(folder.name) if folder is not None else None)
+        except MdsCancelada:
+            return "cancelled", []
+        except MdsBloqueada as exc:
+            job.blocked = str(exc)
+            self._last_error = f"ERROR: {exc}"
+            self.log(f"🚫 Enlace rechazado: {exc}. YTLoader no descarga contenido para adultos.", "error")
+            return "error", []
+        except Exception as exc:
+            if self.stop_event.is_set():
+                return "cancelled", []
+            self._last_error = f"ERROR: {exc}"
+            self.log(f"   ⚠ ytl-mds: {exc}", "error")
+            for hint in failure_hints(job.url, str(exc)):
+                self.log("   💡 " + hint, "dim")
+            return "error", []
+        finally:
+            with self._lock:
+                self._control = None
+        job.validated = True
+        return "ok", [Path(final)]
+
+    def _on_mds_event(self, e, job: Job) -> None:
+        """Traduce los eventos de ytl-mds (hilo de descarga) a los de la interfaz."""
+        if e.estado is not getattr(self, "_fase", None):  # la barra de estado solo cambia al cambiar de fase
+            self._fase = e.estado
+            if e.estado is MdsEstado.DESCARGANDO:
+                self.emit("statusbar", "ytl-mds: descargando…")
+        if e.estado is MdsEstado.DESCARGANDO:
+            if e.total:
+                loaded = float(e.descargado or 0)
+                if loaded < job.loaded:  # empezó otra corriente (video y audio se bajan por separado)
+                    job.base_bytes += job.loaded
+                job.total, job.loaded = float(e.total), loaded
+                job.speed, job.eta = float(e.velocidad or 0), float(e.eta or 0)
+                self.emit("progress", min(loaded / job.total * 100, 100.0), job)
+            if e.mensaje:
+                self.log("   " + e.mensaje, "warn")
+        elif e.estado in (MdsEstado.RESOLVIENDO, MdsEstado.VERIFICANDO, MdsEstado.UNIENDO, MdsEstado.ESCANEANDO):
+            self.emit("statusbar", f"ytl-mds: {e.estado.value}…")
+            if e.mensaje:
+                self.log("   ℹ " + e.mensaje, "dim")
+        elif e.estado is MdsEstado.REINTENTANDO:
+            self.log("   ↻ ytl-mds: reintentando…" + (f" {e.mensaje}" if e.mensaje else ""), "warn")
+        elif e.estado is MdsEstado.COMPLETADO and e.ruta:
+            self.log(f"   ✔ {Path(e.ruta).name}", "ok")
+
+
+# ============================================================================
+# 5. INTERFAZ: VENTANA DE REGISTRO, TABLA UNIFICADA Y DIÁLOGOS
+# ============================================================================
+# ═══════════════════════════════════════════════════════════════════════════
+# TEMAS: modo claro / oscuro
+# ═══════════════════════════════════════════════════════════════════════════
+@dataclass(frozen=True)
+class Palette:
+    """Variables de color de un tema (formato #RRGGBB)."""
+
+    name: str
+    bg: str  # fondo de la ventana
+    surface: str  # tablas y paneles
+    surface_alt: str  # pestañas inactivas, surcos
+    fg: str  # texto principal
+    fg_muted: str  # texto secundario
+    border: str
+    button_bg: str
+    button_fg: str
+    button_hover: str
+    button_active: str
+    accent: str  # color de marca
+    accent_fg: str  # texto sobre el acento
+    entry_bg: str
+    entry_fg: str
+    select_bg: str
+    select_fg: str
+    ok: str
+    warn: str
+    error: str
+    info: str
+
+
+DARK = Palette(
+    name="dark", bg="#1e1e1e", surface="#252526", surface_alt="#2d2d30", fg="#e6e6e6", fg_muted="#a0a4ab",
+    border="#3c3c3c", button_bg="#333337", button_fg="#f0f0f0", button_hover="#3e3e42", button_active="#4a4a4f",
+    accent="#2bd4a5", accent_fg="#0b1220", entry_bg="#2b2b2b", entry_fg="#f0f0f0", select_bg="#264f78",
+    select_fg="#ffffff", ok="#4ec27a", warn="#e5c07b", error="#f47067", info="#58a6ff",
+)
+LIGHT = Palette(
+    name="light", bg="#f0f0f0", surface="#ffffff", surface_alt="#e8e8e8", fg="#1b1b1b", fg_muted="#555a60",
+    border="#c8c8c8", button_bg="#e1e1e1", button_fg="#1b1b1b", button_hover="#d4d4d4", button_active="#c6c6c6",
+    accent="#0a7a5e", accent_fg="#ffffff", entry_bg="#ffffff", entry_fg="#1b1b1b", select_bg="#cce4f7",
+    select_fg="#000000", ok="#1a7f37", warn="#8a5a00", error="#c62828", info="#0b5cad",
+)
+# Temas adicionales integrados en el propio archivo; no requieren descargas.
+AERO = Palette(
+    name="aero", bg="#dceef8", surface="#f3fbff", surface_alt="#c4e4f5", fg="#12334a", fg_muted="#456b80",
+    border="#8bbbd5", button_bg="#d8effb", button_fg="#12334a", button_hover="#b7e2f8", button_active="#8fcde9",
+    accent="#168ac0", accent_fg="#ffffff", entry_bg="#ffffff", entry_fg="#12334a", select_bg="#79c9ee",
+    select_fg="#082b40", ok="#23834b", warn="#9b6500", error="#bd3434", info="#087bb5",
+)
+METRO = Palette(
+    name="metro", bg="#f3f5f7", surface="#ffffff", surface_alt="#e3e9ee", fg="#17212b", fg_muted="#52616e",
+    border="#c4d0d9", button_bg="#e4edf3", button_fg="#17212b", button_hover="#cce8f7", button_active="#a9d9f0",
+    accent="#0078d4", accent_fg="#ffffff", entry_bg="#ffffff", entry_fg="#17212b", select_bg="#00a4ef",
+    select_fg="#ffffff", ok="#107c10", warn="#ca5010", error="#d13438", info="#0078d4",
+)
+MAC_GLASS = Palette(
+    name="macglass", bg="#e9ebef", surface="#f7f8fa", surface_alt="#dfe2e8", fg="#24262a", fg_muted="#656b75",
+    border="#c5c9d1", button_bg="#e1e4e9", button_fg="#24262a", button_hover="#d0d5de", button_active="#bcc3ce",
+    accent="#3478f6", accent_fg="#ffffff", entry_bg="#ffffff", entry_fg="#24262a", select_bg="#3478f6",
+    select_fg="#ffffff", ok="#248a50", warn="#a86b00", error="#c43c35", info="#3478f6",
+)
+PALETTES = {"light": LIGHT, "dark": DARK, "aero": AERO, "metro": METRO, "macglass": MAC_GLASS}
+
+
+def _hex_to_colorref(hex_color: str) -> int:
+    """#RRGGBB  →  0x00BBGGRR (formato COLORREF de Windows: little-endian RGB)."""
+    h = hex_color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return (b << 16) | (g << 8) | r
+
+
+def _get_hwnd(window) -> int | None:
+    """HWND real de la ventana Tk (el padre del ID de Tk en Windows)."""
+    try:
+        import ctypes
+
+        window.update_idletasks()
+        return ctypes.windll.user32.GetParent(window.winfo_id())
+    except Exception:
+        return None
+
+
+def _set_dwm(hwnd: int, attribute: int, colorref: int) -> bool:
+    try:
+        import ctypes
+
+        v = ctypes.c_int(colorref)
+        return ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(v), ctypes.sizeof(v)) == 0
+    except Exception:
+        return False
+
+
+def apply_titlebar_theme(window, palette: "Palette") -> None:
+    """
+    Aplica el tema a la barra de título NATIVA de Windows 11/10 mediante APIs DWM.
+
+    Atributos usados (todos documentados por Microsoft):
+      · DWMWA_USE_IMMERSIVE_DARK_MODE (19/20) → modo claro/oscuro del sistema.
+      · DWMWA_CAPTION_COLOR           (35)    → color de fondo de la barra (Win 11 22000+).
+      · DWMWA_TEXT_COLOR              (36)    → color del texto del título (Win 11 22000+).
+      · DWMWA_BORDER_COLOR            (34)    → color del borde de la ventana (Win 11 22000+).
+
+    La barra de título NATIVA se conserva íntegra: botones min/max/cerrar,
+    snap de Windows 11, integración con la barra de tareas, redimensionado y
+    atajos de sistema siguen funcionando exactamente igual que antes.
+
+    En Windows 10 solo funciona el modo claro/oscuro (35/36/34 devuelven error
+    sin efecto visible). En Linux/macOS la función no hace nada.
+
+    Resultado visual por tema:
+      · light    → barra gris claro del sistema, texto oscuro, borde verde teal.
+      · dark     → barra muy oscura (#1e1e1e), texto claro, borde verde (#2bd4a5).
+      · aero     → barra azul cielo (#dceef8), texto azul oscuro, borde #168ac0.
+      · metro    → barra blanca fría (#f3f5f7), texto casi negro, borde azul #0078d4.
+      · macglass → barra gris plata (#e9ebef), texto oscuro, borde azul #3478f6.
+
+    Limitación honesta: NO es una barra personalizada con canvas/overrideredirect.
+    Es la barra nativa de Windows pintada con los colores de la paleta. No podemos
+    cambiar la forma, los iconos de los botones ni añadir widgets dentro de la barra.
+    A cambio, todo el comportamiento nativo (snap, barra de tareas, foco…) es perfecto.
+    """
+    if sys.platform != "win32":
+        return
+    hwnd = _get_hwnd(window)
+    if hwnd is None:
+        return
+    # Modo oscuro/claro (todos los temas excepto light son oscuros o de color, no "white")
+    dark_mode = 1 if palette.name != "light" else 0
+    try:
+        import ctypes
+
+        v = ctypes.c_int(dark_mode)
+        for attr in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v)) == 0:
+                break
+    except Exception:
+        pass
+    # Color de la barra de título, texto y borde (Win 11 22000+; sin efecto en Win 10)
+    _set_dwm(hwnd, 35, _hex_to_colorref(palette.bg))      # DWMWA_CAPTION_COLOR
+    _set_dwm(hwnd, 36, _hex_to_colorref(palette.fg))      # DWMWA_TEXT_COLOR
+    _set_dwm(hwnd, 34, _hex_to_colorref(palette.accent))  # DWMWA_BORDER_COLOR
+
+
+def _dark_titlebar(window, dark: bool) -> None:
+    """Compat: solo modo oscuro/claro para Toplevel secundarios que no necesitan color completo."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        hwnd = _get_hwnd(window)
+        if hwnd is None:
+            return
+        value = ctypes.c_int(1 if dark else 0)
+        for attribute in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value),
+                                                          ctypes.sizeof(value)) == 0:
+                break
+    except Exception:
+        pass
+
+
+class ThemeManager:
+    """
+    Aplica una paleta a toda la interfaz y permite alternar claro/oscuro en caliente.
+    · Claro  → tema nativo de Windows de siempre («vista»).
+    · Temas personalizados → motor «clam» para que los colores se apliquen de verdad.
+    Además recolorea los widgets tk clásicos y avisa a la App para repintar las tablas.
+    """
+
+    def __init__(self, root: tk.Tk, mode: str, on_palette=None) -> None:
+        self.root = root
+        self.mode = mode if mode in PALETTES else "light"
+        self.on_palette = on_palette
+        self._native_theme = ttk.Style(root).theme_use()
+
+    @property
+    def palette(self) -> Palette:
+        return PALETTES[self.mode]
+
+    def aplicar(self, mode: str | None = None) -> None:
+        if mode is not None:
+            if mode not in PALETTES:
+                raise ValueError(f"Modo de tema desconocido: {mode!r}")
+            self.mode = mode
+        try:
+            self.root.configure(bg=self.palette.bg)
+        except tk.TclError:
+            pass
+        self._configure_ttk()
+        self._register_options()
+        self._walk(self.root)
+        for child in self._children(self.root):
+            if self._class(child) == "Toplevel":
+                _dark_titlebar(child, self.mode == "dark")
+        apply_titlebar_theme(self.root, self.palette)
+        if self.on_palette is not None:
+            self.on_palette(self.palette)
+
+    # ── ttk ────────────────────────────────────────────────────────────────
+    def _configure_ttk(self) -> None:
+        p = self.palette
+        style = ttk.Style(self.root)
+        # Los temas personalizados necesitan un motor ttk que permita colorear.
+        # El tema nativo de Windows ignora gran parte de estos colores.
+        # Por eso solo el modo claro usa el tema nativo; los demas usan clam.
+        try:
+            style.theme_use(self._native_theme if self.mode == "light" else "clam")
+        except tk.TclError:
+            try:
+                style.theme_use("clam")
+            except tk.TclError:
+                pass
+        if self.mode != "light" or style.theme_use() == "clam":
+            self._paint_ttk(style, p)
+        # Alturas de fila: se definen por tema, así que hay que repetirlas tras cada cambio.
+        style.configure("Treeview", rowheight=24)
+        style.configure("Media.Treeview", rowheight=THUMB_SIZE[1] + 10)
+        style.configure("JD.Treeview", rowheight=24)
+
+    @staticmethod
+    def _paint_ttk(style: ttk.Style, p: Palette) -> None:
+        style.configure(".", background=p.bg, foreground=p.fg, fieldbackground=p.entry_bg, bordercolor=p.border,
+                        lightcolor=p.border, darkcolor=p.border, troughcolor=p.surface_alt,
+                        focuscolor=p.accent, insertcolor=p.entry_fg)
+        style.configure("TFrame", background=p.bg)
+        style.configure("TLabel", background=p.bg, foreground=p.fg)
+        style.configure("TLabelframe", background=p.bg, bordercolor=p.border)
+        style.configure("TLabelframe.Label", background=p.bg, foreground=p.fg_muted)
+        style.configure("TButton", background=p.button_bg, foreground=p.button_fg, bordercolor=p.border,
+                        focusthickness=1, padding=(10, 4))
+        style.map("TButton", background=[("pressed", p.button_active), ("active", p.button_hover),
+                                         ("disabled", p.surface_alt)], foreground=[("disabled", p.fg_muted)])
+        for name in ("TCheckbutton", "TRadiobutton"):
+            style.configure(name, background=p.bg, foreground=p.fg, indicatorbackground=p.entry_bg,
+                            indicatorforeground=p.accent)
+            style.map(name, background=[("active", p.bg)], indicatorbackground=[("selected", p.accent)])
+        style.configure("TEntry", fieldbackground=p.entry_bg, foreground=p.entry_fg, insertcolor=p.entry_fg)
+        style.configure("TCombobox", fieldbackground=p.entry_bg, background=p.button_bg, foreground=p.entry_fg,
+                        arrowcolor=p.fg, selectbackground=p.select_bg, selectforeground=p.select_fg)
+        style.map("TCombobox", fieldbackground=[("readonly", p.entry_bg)], foreground=[("readonly", p.entry_fg)])
+        style.configure("TNotebook", background=p.bg, bordercolor=p.border)
+        style.configure("TNotebook.Tab", background=p.surface_alt, foreground=p.fg_muted, padding=(12, 5))
+        style.map("TNotebook.Tab", background=[("selected", p.surface)], foreground=[("selected", p.fg)])
+        style.configure("Treeview", background=p.surface, fieldbackground=p.surface, foreground=p.fg,
+                        bordercolor=p.border)
+        style.map("Treeview", background=[("selected", p.select_bg)], foreground=[("selected", p.select_fg)])
+        style.configure("Treeview.Heading", background=p.button_bg, foreground=p.button_fg, relief="flat")
+        style.map("Treeview.Heading", background=[("active", p.button_hover)])
+        style.configure("TScrollbar", background=p.button_bg, troughcolor=p.surface_alt, bordercolor=p.border,
+                        arrowcolor=p.fg)
+        style.map("TScrollbar", background=[("active", p.button_hover)])
+        # Barra de progreso estilo Windows Aero / Gel Cristal (verde esmeralda brillante con relieve)
+        aero_green = "#10b981" if p.name == "dark" else "#059669"
+        style.configure("Horizontal.TProgressbar", background=aero_green, troughcolor=p.surface_alt,
+                        bordercolor=p.border, lightcolor="#34d399", darkcolor="#047857",
+                        thickness=18)
+        style.configure("Aero.Horizontal.TProgressbar", background="#10b981", troughcolor="#e5e7eb",
+                        bordercolor="#9ca3af", lightcolor="#6ee7b7", darkcolor="#059669",
+                        thickness=18)
+        style.configure("TPanedwindow", background=p.bg)
+        style.configure("TSeparator", background=p.border)
+
+    # ── tk clásico ─────────────────────────────────────────────────────────
+    def _register_options(self) -> None:
+        """option_add: los widgets tk que se creen DESPUÉS (diálogos, menús…) ya nacen con la paleta."""
+        p = self.palette
+        add = self.root.option_add
+        for pattern, value in (
+                ("*Toplevel.background", p.bg), ("*Frame.background", p.bg),
+                ("*Label.background", p.bg), ("*Label.foreground", p.fg),
+                ("*Menu.background", p.surface), ("*Menu.foreground", p.fg),
+                ("*Menu.activeBackground", p.select_bg), ("*Menu.activeForeground", p.select_fg),
+                ("*Listbox.background", p.entry_bg), ("*Listbox.foreground", p.entry_fg),
+                ("*Listbox.selectBackground", p.select_bg), ("*Listbox.selectForeground", p.select_fg),
+                ("*TCombobox*Listbox.background", p.entry_bg), ("*TCombobox*Listbox.foreground", p.entry_fg),
+                ("*TCombobox*Listbox.selectBackground", p.select_bg),
+                ("*TCombobox*Listbox.selectForeground", p.select_fg)):
+            add(pattern, value)
+
+    def _options_for(self, widget_class: str) -> dict:
+        p = self.palette
+        if widget_class in ("Tk", "Toplevel", "Frame", "Canvas"):
+            return {"bg": p.bg}
+        if widget_class in ("Label", "Labelframe"):
+            return {"bg": p.bg, "fg": p.fg}
+        if widget_class == "Listbox":
+            return {"bg": p.entry_bg, "fg": p.entry_fg, "selectbackground": p.select_bg,
+                    "selectforeground": p.select_fg, "highlightbackground": p.border}
+        if widget_class == "Menu":
+            return {"bg": p.surface, "fg": p.fg, "activebackground": p.select_bg, "activeforeground": p.select_fg}
+        return {}
+
+    @staticmethod
+    def _class(widget) -> str:
+        try:
+            return widget.winfo_class()
+        except tk.TclError:
+            return ""
+
+    @staticmethod
+    def _children(widget) -> list:
+        try:
+            return list(widget.winfo_children())
+        except tk.TclError:
+            return []
+
+    def _walk(self, widget) -> None:
+        """Recolorea el widget y sus descendientes (los ttk, clase «T…», se tematizan con Style)."""
+        if getattr(widget, "ytl_fixed", False):  # p. ej. el registro, que conserva su aspecto de consola
+            return
+        widget_class = self._class(widget)
+        if widget_class in ("Tk", "Toplevel") or (widget_class and not widget_class.startswith("T")):
+            for option, value in self._options_for(widget_class).items():
+                try:
+                    widget.configure(**{option: value})
+                except tk.TclError:
+                    pass
+        for child in self._children(widget):
+            self._walk(child)
+
+
+class LogWindow:
+    """Registro en vivo en una ventana independiente (se oculta, no se destruye)."""
+
+    def __init__(self, root: tk.Tk, on_visibility) -> None:
+        self.root = root
+        self.on_visibility = on_visibility
+        self.visible = False
+        self._placed = False
+
+        self.top = tk.Toplevel(root)
+        self.top.title(f"{APP_TITLE} — Registro")
+        self.top.geometry("820x440")
+        self.top.minsize(520, 260)
+        self.top.protocol("WM_DELETE_WINDOW", self.hide)
+
+        header = ttk.Frame(self.top, padding=(8, 8, 8, 4))
+        header.pack(fill="x")
+        ttk.Label(header, text="📜 Registro en vivo", font=("Segoe UI", 10, "bold")).pack(side="left")
+        ttk.Button(header, text="Limpiar", command=self.clear).pack(side="right")
+        ttk.Button(header, text="Guardar…", command=self.save).pack(side="right", padx=(0, 6))
+        ttk.Button(header, text="Copiar todo", command=self.copy_all).pack(side="right", padx=(0, 6))
+
+        body = ttk.Frame(self.top, padding=(8, 0, 8, 8))
+        body.pack(fill="both", expand=True)
+        self.text = tk.Text(body, wrap="word", state="disabled", bg="#1e1e1e", fg="#d4d4d4",
+                            font=("Consolas", 9), relief="flat", padx=6, pady=6)
+        scroll = ttk.Scrollbar(body, orient="vertical", command=self.text.yview)
+        self.text.configure(yscrollcommand=scroll.set)
+        self.text.ytl_fixed = True  # el registro conserva su aspecto de consola en ambos temas
+        self.text.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        for tag, color in (("info", "#4fc1ff"), ("ok", "#6a9955"), ("warn", "#e5c07b"),
+                           ("error", "#f44747"), ("dim", "#808080")):
+            self.text.tag_configure(tag, foreground=color)
+        self.top.withdraw()
+        # Al mostrarse por primera vez aplica el tema de barra de título.
+        self.top.bind("<Map>", lambda _e: apply_titlebar_theme(
+            self.top, PALETTES.get(getattr(self.top, "_palette_name", "light"), LIGHT)))
+
+    def write(self, message: str, tag: str | None = None) -> None:
+        stamp = datetime.now().strftime("%H:%M:%S")
+        self.text.configure(state="normal")
+        self.text.insert("end", f"[{stamp}] {message}\n", (tag,) if tag else ())
+        lines = int(self.text.index("end-1c").split(".")[0])
+        if lines > MAX_LOG_LINES:
+            self.text.delete("1.0", f"{lines - MAX_LOG_LINES}.0")
+        self.text.see("end")
+        self.text.configure(state="disabled")
+
+    def clear(self) -> None:
+        self.text.configure(state="normal")
+        self.text.delete("1.0", "end")
+        self.text.configure(state="disabled")
+
+    def copy_all(self) -> None:
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.text.get("1.0", "end-1c"))
+
+    def save(self) -> None:
+        path = filedialog.asksaveasfilename(parent=self.top, defaultextension=".txt",
+                                            initialfile="ytloader_registro.txt",
+                                            filetypes=[("Texto", "*.txt"), ("Todos", "*.*")])
+        if not path:
+            return
+        try:
+            Path(path).write_text(self.text.get("1.0", "end-1c"), encoding="utf-8")
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo guardar el registro:\n{exc}", parent=self.top)
+
+    def show(self) -> None:
+        if not self._placed:
+            try:
+                x = self.root.winfo_rootx() + 70
+                y = self.root.winfo_rooty() + 70
+                self.top.geometry(f"820x440+{max(x, 0)}+{max(y, 0)}")
+            except tk.TclError:
+                pass
+            self._placed = True
+        self.top.deiconify()
+        self.top.lift()
+        self.visible = True
+        self.on_visibility(True)
+
+    def hide(self) -> None:
+        self.top.withdraw()
+        self.visible = False
+        self.on_visibility(False)
+
+    def toggle(self) -> None:
+        if self.visible:
+            self.hide()
+        else:
+            self.show()
+
+
+def pick_folder(parent, folders: list) -> tuple[str, object]:
+    """Diálogo modal. Devuelve ('folder', Folder) | ('new', None) | ('cancel', None)."""
+    result: dict = {"action": "cancel", "folder": None}
+    win = tk.Toplevel(parent)
+    win.title("Mover a carpeta")
+    win.resizable(False, False)
+    win.transient(parent)
+
+    frame = ttk.Frame(win, padding=14)
+    frame.pack()
+    ttk.Label(frame, text="Elige la carpeta de playlist de destino:").pack(anchor="w")
+    listbox = tk.Listbox(frame, height=min(10, max(3, len(folders))), width=52, exportselection=False)
+    for folder in folders:
+        listbox.insert("end", f"📁 {folder.name}  ({len(folder.children)})")
+    if folders:
+        listbox.selection_set(0)
+    listbox.pack(fill="x", pady=(6, 10))
+
+    def finish(action: str) -> None:
+        if action == "folder":
+            picked = listbox.curselection()
+            if not picked:
+                return
+            result["folder"] = folders[picked[0]]
+        result["action"] = action
+        win.destroy()
+
+    row = ttk.Frame(frame)
+    row.pack(fill="x")
+    ttk.Button(row, text="Mover aquí", command=lambda: finish("folder")).pack(side="left")
+    ttk.Button(row, text="➕ Nueva carpeta…", command=lambda: finish("new")).pack(side="left", padx=6)
+    ttk.Button(row, text="Cancelar", command=lambda: finish("cancel")).pack(side="right")
+    listbox.bind("<Double-1>", lambda _e: finish("folder"))
+    win.protocol("WM_DELETE_WINDOW", lambda: finish("cancel"))
+
+    win.update_idletasks()
+    try:
+        x = parent.winfo_rootx() + 120
+        y = parent.winfo_rooty() + 120
+        win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+    except tk.TclError:
+        pass
+    win.grab_set()
+    win.wait_window()
+    return result["action"], result["folder"]
+
+
+class MediaTab(ttk.Frame):
+    """Pestaña (Música o Video): enlaces + tabla unificada con carpetas de playlist."""
+
+    COLUMNS = ("title", "site", "dur", "size", "fmt", "dest", "status")
+    CONTENT_COLUMNS = ("sel", "title", "dur", "status")
+
+    def __init__(self, master, app: "App", kind: str, saved: dict) -> None:
+        super().__init__(master, padding=8)
+        self.app = app
+        self.kind = kind
+        self.photos: dict[int, object] = {}         # miniaturas de filas sueltas (evita que Tk las pierda)
+        self.folder_photos: dict[int, object] = {}  # miniaturas de carpetas
+        self.current_folder: Folder | None = None   # carpeta abierta en el panel inferior
+        is_music = kind == "music"
+        formats = AUDIO_FORMATS if is_music else VIDEO_FORMATS
+        qualities = AUDIO_QUALITIES if is_music else VIDEO_QUALITIES
+
+        fmt, quality = saved.get("fmt"), saved.get("quality")
+        path, mode = saved.get("path"), saved.get("mode")
+        default_dir = official_dirs()[0 if is_music else 1]
+
+        width, height = THUMB_SIZE
+        self.placeholder = tk.PhotoImage(master=self, width=width, height=height)
+        self.placeholder.put("#2a2a2a", to=(0, 0, width, height))
+        self.folder_icon = tk.PhotoImage(master=self, width=width, height=height)
+        self.folder_icon.put("#2a2a2a", to=(0, 0, width, height))
+        self.folder_icon.put("#e3b341", to=(14, 16, width - 14, height - 8))  # cuerpo de la carpeta
+        self.folder_icon.put("#c99a2e", to=(14, 10, 40, 17))                  # pestaña
+
+        self.url_var = tk.StringVar()
+        self.fmt_var = tk.StringVar(value=fmt if fmt in formats else formats[0])
+        self.quality_var = tk.StringVar(value=quality if quality in qualities else next(iter(qualities)))
+        self.cover_var = tk.BooleanVar(value=bool(saved.get("cover", True)))
+        self.subtitles_var = tk.BooleanVar(value=bool(saved.get("subtitles", False)))
+        self.sub_langs_var = tk.StringVar(value=str(saved.get("sub_langs", "es,en.*")))
+        self.sub_format_var = tk.StringVar(value=saved.get("sub_format", "srt") if saved.get("sub_format", "srt") in ("srt", "vtt") else "srt")
+        self.sub_mode_var = tk.StringVar(value=saved.get("sub_mode", "external") if saved.get("sub_mode", "external") in ("external", "embed", "burn") else "external")
+        self.multiaudio_var = tk.BooleanVar(value=bool(saved.get("audio_multistreams", False)))
+        self.audio_langs_var = tk.StringVar(value=str(saved.get("audio_langs", "all")))
+        self.detected_subs: list[str] = []
+        self.dest_mode_var = tk.StringVar(value=mode if mode in ("temp", "custom") else "temp")
+        self.dest_path_var = tk.StringVar(value=path if isinstance(path, str) and path else str(default_dir))
+        self._build()
+        # Escribir una ruta a mano activa automáticamente «carpeta propia».
+        self.dest_path_var.trace_add("write", lambda *_: self.dest_mode_var.set("custom"))
+
+    # ------------------------------------------------------------ construcción
+    def _build(self) -> None:
+        is_music = self.kind == "music"
+
+        top = ttk.LabelFrame(self, text="Agregar enlace (YouTube, TikTok, Facebook, Instagram, X, Reddit, Twitch, SoundCloud, Vimeo…)", padding=8)
+        top.pack(fill="x")
+        self.entry = ttk.Entry(top, textvariable=self.url_var)
+        self.entry.grid(row=0, column=0, sticky="ew")
+        self.entry.bind("<Return>", lambda _e: self.add_links())
+        ttk.Button(top, text="📋 Pegar", command=self.paste_clipboard).grid(row=0, column=1, padx=(6, 0))
+        ttk.Button(top, text="➕ Agregar", command=self.add_links).grid(row=0, column=2, padx=(6, 0))
+        ttk.Button(top, text="🌐 Navegador", command=self.app.open_browser).grid(row=0, column=3, padx=(6, 0))
+        top.columnconfigure(0, weight=1)
+
+        middle = ttk.Frame(self)
+        middle.pack(fill="x", pady=(8, 0))
+        middle.columnconfigure(1, weight=1)
+
+        opts = ttk.LabelFrame(middle, text="Conversión", padding=8)
+        opts.grid(row=0, column=0, sticky="nsw")
+        ttk.Label(opts, text="Formato:").grid(row=0, column=0, sticky="w")
+        ttk.Combobox(opts, textvariable=self.fmt_var, state="readonly", width=10,
+                     values=AUDIO_FORMATS if is_music else VIDEO_FORMATS).grid(row=0, column=1, padx=(4, 12))
+        ttk.Label(opts, text="Calidad:").grid(row=0, column=2, sticky="w")
+        ttk.Combobox(opts, textvariable=self.quality_var, state="readonly", width=16,
+                     values=list(AUDIO_QUALITIES if is_music else VIDEO_QUALITIES)).grid(row=0, column=3, padx=4)
+        if is_music:
+            ttk.Checkbutton(opts, text="🖼 Incrustar la miniatura como carátula (ideal para iPod)",
+                            variable=self.cover_var).grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
+
+        dest = ttk.LabelFrame(middle, text="Destino de la descarga", padding=8)
+        dest.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        ttk.Radiobutton(dest, text="📦 Carpeta temporal (al cerrar decido si moverlos o borrarlos)",
+                        variable=self.dest_mode_var, value="temp").grid(row=0, column=0, columnspan=3, sticky="w")
+        row = ttk.Frame(dest)
+        row.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 0))
+        row.columnconfigure(1, weight=1)
+        ttk.Radiobutton(row, text="📁 Guardar en:", variable=self.dest_mode_var,
+                        value="custom").grid(row=0, column=0, sticky="w")
+        self.dest_entry = ttk.Entry(row, textvariable=self.dest_path_var)
+        self.dest_entry.grid(row=0, column=1, sticky="ew", padx=(6, 0))
+        ttk.Button(row, text="Examinar…", command=self.browse_dest).grid(row=0, column=2, padx=(6, 0))
+        ttk.Button(row, text="🎵 Mi Música" if is_music else "🎬 Mis Videos",
+                   command=self.use_official_dir).grid(row=0, column=3, padx=(6, 0))
+        dest.columnconfigure(0, weight=1)
+
+        subs = ttk.LabelFrame(self, text="Subtítulos y Audio Multilenguaje (solo video; opcional)", padding=(8, 5))
+        subs.pack(fill="x", pady=(6, 0))
+        self.sub_check = ttk.Checkbutton(subs, text="Descargar subtítulos disponibles", variable=self.subtitles_var,
+                                         state="normal" if not is_music else "disabled")
+        self.sub_check.grid(row=0, column=0, sticky="w")
+        ttk.Label(subs, text="Idiomas:").grid(row=0, column=1, padx=(10, 3), sticky="e")
+        self.sub_lang_entry = ttk.Entry(subs, textvariable=self.sub_langs_var, width=14,
+                                        state="normal" if not is_music else "disabled")
+        self.sub_lang_entry.grid(row=0, column=2, sticky="w")
+        self.sub_picker_btn = ttk.Button(subs, text="▼ Elegir", width=7, command=self.open_sub_picker,
+                                         state="normal" if not is_music else "disabled")
+        self.sub_picker_btn.grid(row=0, column=3, padx=(3, 8), sticky="w")
+
+        ttk.Label(subs, text="Formato:").grid(row=0, column=4, padx=(6, 3), sticky="e")
+        self.sub_format_combo = ttk.Combobox(subs, textvariable=self.sub_format_var, values=("srt", "vtt"),
+                                             state="readonly" if not is_music else "disabled", width=6)
+        self.sub_format_combo.grid(row=0, column=5, sticky="w")
+        ttk.Label(subs, text="Salida:").grid(row=0, column=6, padx=(8, 3), sticky="e")
+        self.sub_mode_combo = ttk.Combobox(subs, textvariable=self.sub_mode_var, state="readonly" if not is_music else "disabled",
+                                           values=("Archivo externo", "Pista seleccionable", "Quemar en video"), width=18)
+        self.sub_mode_combo.grid(row=0, column=7, sticky="w")
+        self.sub_mode_combo.current({"external": 0, "embed": 1, "burn": 2}.get(self.sub_mode_var.get(), 0))
+        self.sub_mode_combo.bind("<<ComboboxSelected>>", self._sub_mode_changed)
+
+        # Fila 1: Multiaudio
+        self.multi_check = ttk.Checkbutton(subs, text="🎵 Conservar pistas multiaudio (todos los idiomas de doblaje)",
+                                           variable=self.multiaudio_var, state="normal" if not is_music else "disabled")
+        self.multi_check.grid(row=1, column=0, columnspan=5, sticky="w", pady=(4, 0))
+        subs.columnconfigure(8, weight=1)
+
+        # Tabla principal (arriba) + contenido de la carpeta abierta (abajo, aparece al abrir una carpeta)
+        self.paned = ttk.PanedWindow(self, orient="vertical")
+        self.paned.pack(fill="both", expand=True, pady=(8, 0))
+        box = ttk.LabelFrame(
+            self.paned, padding=4,
+            text="Descargas  (doble clic en una carpeta 📁 para ver su contenido · clic derecho: más opciones)")
+        self.paned.add(box, weight=3)
+        self.tree = ttk.Treeview(box, columns=self.COLUMNS, show="tree headings", selectmode="extended",
+                                 style="Media.Treeview")
+        self.tree.heading("#0", text="Miniatura")
+        self.tree.column("#0", width=THUMB_SIZE[0] + 16, minwidth=THUMB_SIZE[0] + 16, stretch=False, anchor="center")
+        spec = (
+            ("title", "Título", 320, "w", True),
+            ("site", "Sitio", 80, "w", False),
+            ("dur", "Duración", 70, "center", False),
+            ("size", "Tamaño aprox.", 100, "center", False),
+            ("fmt", "Formato", 110, "w", False),
+            ("dest", "Destino", 90, "w", False),
+            ("status", "Estado", 130, "w", False),
+        )
+        for name, text, width, anchor, stretch in spec:
+            self.tree.heading(name, text=text)
+            self.tree.column(name, width=width, anchor=anchor, stretch=stretch, minwidth=50)
+        for tag, color in (("ok", "#1a7f37"), ("error", "#c62828"), ("running", "#0b5cad"), ("loading", "#777777")):
+            self.tree.tag_configure(tag, foreground=color)
+        vscroll = ttk.Scrollbar(box, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=vscroll.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        vscroll.pack(side="right", fill="y")
+
+        self.menu = tk.Menu(self, tearoff=0)  # se reconstruye en cada clic derecho
+        self.tree.bind("<Button-3>", self._on_right_click)
+        self.tree.bind("<Double-1>", self._on_double_click)
+        self.tree.bind("<Return>", lambda _e: self.open_selected_folder())
+        self.tree.bind("<Delete>", lambda _e: self.remove_selected())
+        self.tree.bind("<Control-a>", self._select_all_event)
+        self.tree.bind("<Control-A>", self._select_all_event)
+
+        self._build_contents()
+
+        buttons = ttk.Frame(self)
+        buttons.pack(fill="x", pady=(8, 0))
+        ttk.Button(buttons, text="☑ Seleccionar todo", command=self.select_all).pack(side="left")
+        ttk.Button(buttons, text="📁 Nueva carpeta", command=self.new_folder).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text="🗑 Quitar seleccionados", command=self.remove_selected).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text="🧹 Quitar completados",
+                   command=lambda: self.app.clear_completed(self.kind)).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text="▶ Descargar selección", command=self.download_selected).pack(side="right")
+
+    def _build_contents(self) -> None:
+        """Panel inferior con las canciones/videos de la carpeta abierta (no se muestra hasta abrirla)."""
+        self.contents = ttk.LabelFrame(self.paned, padding=4, text="📁 Carpeta")
+        body = ttk.Frame(self.contents)
+        body.pack(fill="both", expand=True)
+        self.contents_tree = ttk.Treeview(body, columns=self.CONTENT_COLUMNS, show="headings",
+                                          selectmode="extended", height=7)
+        for name, text, width, anchor, stretch in (
+                ("sel", "Incluir", 60, "center", False),
+                ("title", "Canción / video", 460, "w", True),
+                ("dur", "Duración", 80, "center", False),
+                ("status", "Estado", 130, "w", False)):
+            self.contents_tree.heading(name, text=text)
+            self.contents_tree.column(name, width=width, anchor=anchor, stretch=stretch, minwidth=50)
+        for tag, color in (("ok", "#1a7f37"), ("error", "#c62828"), ("running", "#0b5cad"), ("off", "#999999")):
+            self.contents_tree.tag_configure(tag, foreground=color)
+        cscroll = ttk.Scrollbar(body, orient="vertical", command=self.contents_tree.yview)
+        self.contents_tree.configure(yscrollcommand=cscroll.set)
+        self.contents_tree.pack(side="left", fill="both", expand=True)
+        cscroll.pack(side="right", fill="y")
+        self.contents_tree.bind("<Button-1>", self._on_contents_click)
+        self.contents_tree.bind("<Button-3>", self._on_contents_right_click)
+        self.contents_tree.bind("<Control-a>", self._contents_select_all_event)
+        self.contents_tree.bind("<Control-A>", self._contents_select_all_event)
+
+        bar = ttk.Frame(self.contents)
+        bar.pack(fill="x", pady=(6, 0))
+        ttk.Button(bar, text="☑ Todas", command=lambda: self.contents_set_all(True)).pack(side="left")
+        ttk.Button(bar, text="☐ Ninguna", command=lambda: self.contents_set_all(False)).pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="⤴ Sacar de la carpeta", command=self.contents_take_out).pack(side="left", padx=(12, 0))
+        ttk.Button(bar, text="➡ Mover a otra carpeta…", command=self.contents_move).pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="❌ Quitar", command=self.contents_remove).pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="✖ Cerrar", command=self.close_folder_panel).pack(side="right")
+        ttk.Button(bar, text="▶ Descargar marcadas", command=self.contents_download).pack(side="right", padx=(0, 6))
+
+    # ------------------------------------------------------------ filas sueltas
+    @staticmethod
+    def _dest_label(dest: str) -> str:
+        if dest:
+            return Path(dest).name or dest
+        return "Temporal"
+
+    def _title_text(self, job: Job) -> str:
+        if job.meta_state == "loading":
+            return "⏳ Leyendo datos del enlace…"
+        if job.meta_state == "fail":
+            return f"⚠ Sin datos · {job.url}"
+        base = job.music_title if (job.kind == "music" and job.music_title) else job.title
+        base = base or job.url
+        if job.live:
+            base = f"🔴 EN VIVO · {base}"
+        if job.playlist:
+            return f"📃 {base}  ·  {job.count} elementos" if job.count else f"📃 {base}"
+        return base
+
+    def _size_text(self, job: Job) -> str:
+        if job.playlist or job.meta_state != "ok":
+            return "—"
+        if job.kind == "music":
+            return format_size(job.size_music)
+        return format_size(job.sizes_video.get(VIDEO_QUALITIES.get(job.quality, 0), 0))
+
+    def _row_values(self, job: Job) -> tuple:
+        return (self._title_text(job), job.site or "—", format_duration(job.duration), self._size_text(job),
+                f"{job.fmt.upper()} · {job.quality}", self._dest_label(job.dest), status_text(job))
+
+    def _row_tags(self, job: Job) -> tuple:
+        if job.status == STATUS_OK:
+            return ("ok",)
+        if job.status in (STATUS_ERROR, STATUS_CANCELLED) or job.meta_state == "fail":
+            return ("error",)
+        if job.status == STATUS_RUNNING:
+            return ("running",)
+        if job.meta_state == "loading":
+            return ("loading",)
+        return ()
+
+    def add_job_row(self, job: Job) -> None:
+        iid = str(job.uid)
+        self.tree.insert("", "end", iid=iid, image=self.placeholder, values=self._row_values(job),
+                         tags=self._row_tags(job))
+        self.tree.see(iid)
+
+    def refresh_job(self, job: Job) -> None:
+        if job.folder is None:
+            iid = str(job.uid)
+            if self.tree.exists(iid):
+                self.tree.item(iid, values=self._row_values(job), tags=self._row_tags(job))
+            return
+        folder = job.folder
+        fiid = self._fiid(folder)
+        if self.tree.exists(fiid):
+            self.tree.item(fiid, values=self._folder_values(folder), tags=self._folder_tags(folder))
+        if self.current_folder is folder:
+            iid = str(job.uid)
+            if self.contents_tree.exists(iid):
+                self.contents_tree.item(iid, values=self._content_values(job), tags=self._content_tags(job))
+            self._update_contents_title()
+
+    def set_thumbnail(self, job: Job, photo) -> None:
+        if job.folder is not None:
+            return
+        iid = str(job.uid)
+        if self.tree.exists(iid):
+            self.photos[job.uid] = photo
+            self.tree.item(iid, image=photo)
+
+    def remove_job_row(self, uid: int) -> None:
+        iid = str(uid)
+        if self.tree.exists(iid):
+            self.tree.delete(iid)
+        self.photos.pop(uid, None)
+
+    # ------------------------------------------------------------ filas de carpeta
+    @staticmethod
+    def _fiid(folder: Folder) -> str:
+        return f"f{folder.fid}"
+
+    def _folder_values(self, folder: Folder) -> tuple:
+        total = len(folder.children)
+        marked = sum(1 for j in folder.children if j.include)
+        if total:
+            title = f"📁 {folder.name}  ·  {marked}/{total} marcadas"
+        else:
+            title = f"📁 {folder.name}  ·  vacía (usa «Mover a carpeta…»)"
+        duration = sum(j.duration for j in folder.children if j.include)
+        return (title, folder.site or "—", format_duration(duration), "—",
+                f"{folder.fmt.upper()} · {folder.quality}", self._dest_label(folder.dest),
+                self._folder_status(folder))
+
+    @staticmethod
+    def _folder_status(folder: Folder) -> str:
+        if not folder.children:
+            return "—"
+        marked = [j for j in folder.children if j.include]
+        if not marked:
+            return "☐ nada marcado"
+        done = sum(1 for j in marked if j.status == STATUS_OK)
+        errors = sum(1 for j in marked if j.status in (STATUS_ERROR, STATUS_CANCELLED))
+        if any(j.status == STATUS_RUNNING for j in folder.children):
+            return f"{STATUS_RUNNING} {done}/{len(marked)}"
+        if any(j.status == STATUS_PAUSED for j in marked):
+            return f"{STATUS_PAUSED} {done}/{len(marked)}"
+        if done == len(marked):
+            return STATUS_OK
+        if errors:
+            return f"❌ {errors} con error · {done}/{len(marked)}"
+        return f"{done}/{len(marked)} listas" if done else STATUS_PENDING
+
+    @staticmethod
+    def _folder_tags(folder: Folder) -> tuple:
+        marked = [j for j in folder.children if j.include]
+        if any(j.status == STATUS_RUNNING for j in folder.children):
+            return ("running",)
+        if marked and all(j.status == STATUS_OK for j in marked):
+            return ("ok",)
+        if any(j.status in (STATUS_ERROR, STATUS_CANCELLED) for j in marked):
+            return ("error",)
+        return ()
+
+    def add_folder_row(self, folder: Folder) -> None:
+        iid = self._fiid(folder)
+        self.tree.insert("", "end", iid=iid, image=self.folder_icon, values=self._folder_values(folder),
+                         tags=self._folder_tags(folder))
+        self.tree.see(iid)
+
+    def refresh_folder(self, folder: Folder) -> None:
+        """Actualiza la fila de la carpeta y, si está abierta, reconstruye su contenido."""
+        iid = self._fiid(folder)
+        if self.tree.exists(iid):
+            self.tree.item(iid, values=self._folder_values(folder), tags=self._folder_tags(folder))
+        if self.current_folder is folder:
+            self._fill_contents(folder)
+
+    def set_folder_thumbnail(self, folder: Folder, photo) -> None:
+        iid = self._fiid(folder)
+        if self.tree.exists(iid):
+            self.folder_photos[folder.fid] = photo
+            self.tree.item(iid, image=photo)
+
+    def remove_folder_row(self, folder: Folder) -> None:
+        iid = self._fiid(folder)
+        if self.tree.exists(iid):
+            self.tree.delete(iid)
+        self.folder_photos.pop(folder.fid, None)
+        if self.current_folder is folder:
+            self.close_folder_panel()
+
+    # ------------------------------------------------------------ panel de contenido
+    def _content_values(self, job: Job) -> tuple:
+        title = job.music_title if (job.kind == "music" and job.music_title) else job.title
+        return ("☑" if job.include else "☐", title or job.url, format_duration(job.duration), status_text(job))
+
+    @staticmethod
+    def _content_tags(job: Job) -> tuple:
+        if not job.include:
+            return ("off",)
+        if job.status == STATUS_OK:
+            return ("ok",)
+        if job.status in (STATUS_ERROR, STATUS_CANCELLED):
+            return ("error",)
+        if job.status == STATUS_RUNNING:
+            return ("running",)
+        return ()
+
+    def _update_contents_title(self) -> None:
+        folder = self.current_folder
+        if folder is None:
+            return
+        marked = sum(1 for j in folder.children if j.include)
+        self.contents.configure(
+            text=f"📁 {folder.name} — {marked} de {len(folder.children)} marcadas (clic en ☑ para incluir o excluir)")
+
+    def _fill_contents(self, folder: Folder) -> None:
+        children = self.contents_tree.get_children()
+        if children:
+            self.contents_tree.delete(*children)
+        for job in folder.children:
+            self.contents_tree.insert("", "end", iid=str(job.uid), values=self._content_values(job),
+                                      tags=self._content_tags(job))
+        self._update_contents_title()
+
+    def open_folder_panel(self, folder: Folder) -> None:
+        self.current_folder = folder
+        self._fill_contents(folder)
+        if str(self.contents) not in [str(p) for p in self.paned.panes()]:
+            self.paned.add(self.contents, weight=2)
+
+    def close_folder_panel(self) -> None:
+        self.current_folder = None
+        try:
+            self.paned.forget(self.contents)
+        except tk.TclError:
+            pass
+
+    def _selected_children(self) -> list[Job]:
+        return [self.app.jobs[int(i)] for i in self.contents_tree.selection() if int(i) in self.app.jobs]
+
+    def _on_contents_click(self, event):
+        """Clic en la columna «Incluir»: marca o desmarca esa canción."""
+        if self.contents_tree.identify_region(event.x, event.y) != "cell":
+            return None
+        row = self.contents_tree.identify_row(event.y)
+        if row and self.contents_tree.identify_column(event.x) == "#1":
+            job = self.app.jobs.get(int(row))
+            if job is not None and job.folder is not None:
+                job.include = not job.include
+                self.refresh_job(job)
+            return "break"
+        return None
+
+    def _contents_select_all_event(self, _event) -> str:
+        self.contents_tree.selection_set(self.contents_tree.get_children())
+        return "break"
+
+    def _on_contents_right_click(self, event) -> None:
+        row = self.contents_tree.identify_row(event.y)
+        if row and row not in self.contents_tree.selection():
+            self.contents_tree.selection_set(row)
+        if not self.contents_tree.selection():
+            return
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(label="➡ Mover a otra carpeta…", command=self.contents_move)
+        menu.add_command(label="⤴ Sacar de la carpeta", command=self.contents_take_out)
+        menu.add_command(label="🔗 Copiar enlace", command=self._contents_copy_link)
+        menu.add_separator()
+        menu.add_command(label="❌ Quitar de la lista", command=self.contents_remove)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def _contents_copy_link(self) -> None:
+        jobs = self._selected_children()
+        if jobs:
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(job.url for job in jobs))
+
+    def contents_set_all(self, value: bool) -> None:
+        folder = self.current_folder
+        if folder is None:
+            return
+        for job in folder.children:
+            job.include = value
+        self.refresh_folder(folder)
+
+    def contents_take_out(self) -> None:
+        jobs = self._selected_children()
+        if not jobs:
+            messagebox.showinfo(APP_TITLE, "Selecciona una o más canciones del panel de abajo.")
+            return
+        self.app.move_jobs(jobs, None)
+
+    def contents_move(self) -> None:
+        jobs = self._selected_children()
+        if not jobs:
+            messagebox.showinfo(APP_TITLE, "Selecciona una o más canciones del panel de abajo.")
+            return
+        target = self._ask_target_folder(exclude=self.current_folder)
+        if target is not None:
+            self.app.move_jobs(jobs, target)
+
+    def contents_remove(self) -> None:
+        jobs = self._selected_children()
+        if jobs:
+            self.app.remove_jobs(self.kind, [job.uid for job in jobs])
+
+    def contents_download(self) -> None:
+        folder = self.current_folder
+        if folder is not None:
+            self.app.start_downloads([job for job in folder.children if job.include])
+
+    # ------------------------------------------------------------ carpetas de playlist
+    def _create_folder_dialog(self, default: str = "") -> Folder | None:
+        name = simpledialog.askstring(APP_TITLE, "Nombre de la carpeta de playlist:", initialvalue=default,
+                                      parent=self.winfo_toplevel())
+        if name is None or not name.strip():
+            return None
+        dest = self._resolve_dest()
+        if dest is None:
+            return None
+        return self.app.add_folder(self.kind, name.strip(), self.fmt_var.get(), self.quality_var.get(), dest,
+                                   cover=self.cover_var.get())
+
+    def _ask_target_folder(self, exclude: Folder | None = None) -> Folder | None:
+        folders = [f for f in self.app.folders.values() if f.kind == self.kind and f is not exclude]
+        action, folder = pick_folder(self.winfo_toplevel(), folders)
+        if action == "folder":
+            return folder  # type: ignore[return-value]
+        if action == "new":
+            return self._create_folder_dialog()
+        return None
+
+    def new_folder(self) -> None:
+        folder = self._create_folder_dialog()
+        if folder is not None:
+            self.tree.selection_set(self._fiid(folder))
+            self.open_folder_panel(folder)
+
+    def folder_from_selection(self) -> None:
+        jobs = self.selected_jobs()
+        if not jobs:
+            return
+        folder = self._create_folder_dialog("Nueva carpeta")
+        if folder is not None:
+            self.app.move_jobs(jobs, folder)
+            self.open_folder_panel(folder)
+
+    def move_selected_to_folder(self) -> None:
+        jobs = self.selected_jobs()
+        if not jobs:
+            return
+        target = self._ask_target_folder()
+        if target is not None:
+            self.app.move_jobs(jobs, target)
+
+    def rename_selected_folder(self) -> None:
+        _jobs, folders = self.selected_rows()
+        if len(folders) != 1:
+            return
+        folder = folders[0]
+        name = simpledialog.askstring(APP_TITLE, "Nuevo nombre de la carpeta:", initialvalue=folder.name,
+                                      parent=self.winfo_toplevel())
+        if name and name.strip():
+            folder.name = name.strip()
+            self.refresh_folder(folder)
+
+    def open_selected_folder(self) -> None:
+        _jobs, folders = self.selected_rows()
+        if len(folders) == 1:
+            self.open_folder_panel(folders[0])
+
+    def _on_double_click(self, event) -> None:
+        row = self.tree.identify_row(event.y)
+        if row.startswith("f") and int(row[1:]) in self.app.folders:
+            self.open_folder_panel(self.app.folders[int(row[1:])])
+
+    # ----------------------------------------------------------------- selección
+    def selected_rows(self) -> tuple[list[Job], list[Folder]]:
+        jobs: list[Job] = []
+        folders: list[Folder] = []
+        for iid in sorted(self.tree.selection(), key=self.tree.index):
+            if iid.startswith("f"):
+                folder = self.app.folders.get(int(iid[1:]))
+                if folder is not None:
+                    folders.append(folder)
+            else:
+                job = self.app.jobs.get(int(iid))
+                if job is not None:
+                    jobs.append(job)
+        return jobs, folders
+
+    def selected_jobs(self) -> list[Job]:
+        """Solo las filas sueltas seleccionadas (sin carpetas)."""
+        return self.selected_rows()[0]
+
+    def selected_download_jobs(self) -> list[Job]:
+        jobs, folders = self.selected_rows()
+        result = list(jobs)
+        for folder in folders:
+            result.extend(job for job in folder.children if job.include)
+        return result
+
+    # ----------------------------------------------------------------- destino
+    def browse_dest(self) -> None:
+        initial = self.dest_path_var.get().strip()
+        if not (initial and Path(initial).is_dir()):
+            initial = str(official_dirs()[0 if self.kind == "music" else 1])
+        chosen = filedialog.askdirectory(parent=self.winfo_toplevel(), initialdir=initial,
+                                         title="Elige la carpeta de destino")
+        if chosen:
+            self.dest_path_var.set(os.path.normpath(chosen))
+            self.dest_mode_var.set("custom")
+
+    def use_official_dir(self) -> None:
+        self.dest_path_var.set(str(official_dirs()[0 if self.kind == "music" else 1]))
+        self.dest_mode_var.set("custom")
+
+    def _resolve_dest(self) -> str | None:
+        """'' = temporal · ruta = carpeta propia validada · None = inválida (ya avisó)."""
+        if self.dest_mode_var.get() == "temp":
+            return ""
+        raw = self.dest_path_var.get().strip().strip('"')
+        if not raw:
+            messagebox.showwarning(APP_TITLE, "Escribe o elige la carpeta de destino.")
+            return None
+        path = Path(os.path.normpath(os.path.expandvars(os.path.expanduser(raw))))
+        if not path.is_absolute():
+            messagebox.showwarning(APP_TITLE, "Usa una ruta completa, por ejemplo:\nC:\\Users\\tu_usuario\\Music")
+            return None
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            probe = path / ".escritura_prueba"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"No se puede escribir en esa carpeta:\n{path}\n\n{exc}")
+            return None
+        self.dest_path_var.set(str(path))
+        self.dest_mode_var.set("custom")
+        return str(path)
+
+    def _sub_mode_changed(self, _event=None) -> None:
+        choices = {"Archivo externo": "external", "Pista seleccionable": "embed", "Quemar en video": "burn"}
+        self.sub_mode_var.set(choices.get(self.sub_mode_combo.get(), "external"))
+
+    def export_settings(self) -> dict:
+        return {
+            "mode": self.dest_mode_var.get(),
+            "path": self.dest_path_var.get().strip(),
+            "fmt": self.fmt_var.get(),
+            "quality": self.quality_var.get(),
+            "cover": bool(self.cover_var.get()),
+            "subtitles": bool(self.subtitles_var.get()) if self.kind == "video" else False,
+            "sub_langs": self.sub_langs_var.get().strip() or "es,en.*",
+            "sub_format": self.sub_format_var.get(),
+            "sub_mode": self.sub_mode_var.get(),
+            "audio_multistreams": bool(self.multiaudio_var.get()) if self.kind == "video" else False,
+            "audio_langs": self.audio_langs_var.get().strip() or "all",
+        }
+
+    def update_detected_subs(self, subs: list[str]) -> None:
+        """Actualiza la lista de subtítulos detectados para el selector interactivo."""
+        self.detected_subs = subs
+
+    def open_sub_picker(self) -> None:
+        """Abre un diálogo desplegable para seleccionar múltiples idiomas con casillas."""
+        win = tk.Toplevel(self)
+        win.title("Seleccionar Idiomas de Subtítulos")
+        win.geometry("340x400")
+        win.transient(self.winfo_toplevel())
+        win.grab_set()
+
+        # Barra de título oscura si aplica
+        if hasattr(self.app, "theme") and hasattr(self.app.theme, "palette"):
+            apply_titlebar_theme(win, self.app.theme.palette)
+
+        common_langs = [
+            ("es", "Español"),
+            ("en", "Inglés (English)"),
+            ("pt", "Portugués"),
+            ("fr", "Francés"),
+            ("de", "Alemán"),
+            ("it", "Italiano"),
+            ("ja", "Japonés"),
+            ("ko", "Coreano"),
+            ("zh", "Chino"),
+            ("ru", "Ruso"),
+            ("ar", "Árabe"),
+            ("all", "Todos los idiomas disponibles"),
+        ]
+
+        # Añadir subtítulos detectados del último enlace analizado si no están ya
+        all_options = dict(common_langs)
+        for code in getattr(self, "detected_subs", []):
+            if code not in all_options:
+                all_options[code] = f"Detectado: {code}"
+
+        current_codes = [c.strip() for c in self.sub_langs_var.get().split(",") if c.strip()]
+        var_map = {}
+
+        ttk.Label(win, text="Marca los idiomas que deseas descargar:", font=("Segoe UI", 9, "bold")).pack(padx=12, pady=(10, 6), anchor="w")
+
+        frame_scroll = ttk.Frame(win)
+        frame_scroll.pack(fill="both", expand=True, padx=12, pady=4)
+
+        canvas = tk.Canvas(frame_scroll, borderwidth=0, highlightthickness=0)
+        vbar = ttk.Scrollbar(frame_scroll, orient="vertical", command=canvas.yview)
+        inner = ttk.Frame(canvas)
+        inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.configure(yscrollcommand=vbar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        vbar.pack(side="right", fill="y")
+
+        for code, label in all_options.items():
+            is_active = (code in current_codes or ("es,en.*" in self.sub_langs_var.get() and code in ("es", "en")))
+            v = tk.BooleanVar(value=is_active)
+            var_map[code] = v
+            ttk.Checkbutton(inner, text=f"{label}  ({code})", variable=v).pack(fill="x", pady=2, anchor="w")
+
+        def _guardar():
+            selected = [c for c, v in var_map.items() if v.get()]
+            if not selected:
+                selected = ["es", "en.*"]
+            self.sub_langs_var.set(",".join(selected))
+            self.subtitles_var.set(True)
+            win.destroy()
+
+        btn_frame = ttk.Frame(win)
+        btn_frame.pack(fill="x", padx=12, pady=10)
+        ttk.Button(btn_frame, text="✓ Aplicar selección", command=_guardar).pack(side="right")
+        ttk.Button(btn_frame, text="Cancelar", command=win.destroy).pack(side="right", padx=(0, 6))
+
+    # ---------------------------------------------------------------- acciones
+    def paste_clipboard(self) -> None:
+        try:
+            text = self.clipboard_get()
+        except tk.TclError:
+            return
+        self.url_var.set(text.strip())
+        self.add_links()
+
+    def add_links(self) -> None:
+        urls = URL_RE.findall(self.url_var.get())
+        if not urls:
+            messagebox.showwarning(APP_TITLE, "Ingresa un enlace válido que empiece con http:// o https://")
+            return
+        dest = self._resolve_dest()
+        if dest is None:
+            return
+        added = duplicated = 0
+        for url in urls:
+            if self.app.has_job(self.kind, url):
+                duplicated += 1
+                continue
+            job = self.app.add_job(self.kind, url, self.fmt_var.get(), self.quality_var.get(), dest,
+                                   cover=self.cover_var.get(),
+                                   subtitles=bool(self.subtitles_var.get()) if self.kind == "video" else False,
+                                   sub_langs=self.sub_langs_var.get().strip() or "es,en.*",
+                                   sub_format=self.sub_format_var.get(), sub_mode=self.sub_mode_var.get(),
+                                   audio_multistreams=bool(self.multiaudio_var.get()) if self.kind == "video" else False,
+                                   audio_langs=self.audio_langs_var.get().strip() or "all")
+            self.app.fetcher.enqueue(job)
+            added += 1
+        self.url_var.set("")
+        self.entry.focus_set()
+        self.app.save_settings()
+        extra = f" ({duplicated} repetido(s) omitido(s))" if duplicated else ""
+        where = dest if dest else "carpeta temporal"
+        self.app.log(f"{added} enlace(s) agregado(s) a {self._kind_label()} → {where}{extra}", "info")
+
+    def remove_selected(self) -> None:
+        jobs, folders = self.selected_rows()
+        if jobs:
+            self.app.remove_jobs(self.kind, [job.uid for job in jobs])
+        for folder in folders:
+            self.app.remove_folder(folder)
+
+    def select_all(self) -> None:
+        self.tree.selection_set(self.tree.get_children())
+
+    def _select_all_event(self, _event) -> str:
+        self.select_all()
+        return "break"
+
+    def download_selected(self) -> None:
+        jobs = self.selected_download_jobs()
+        if not jobs:
+            messagebox.showinfo(APP_TITLE, "Selecciona uno o más elementos (o carpetas) de la tabla.")
+            return
+        self.app.start_downloads(jobs)
+
+    def retry_meta_selected(self) -> None:
+        for job in self.selected_jobs():
+            if job.meta_state == "loading":
+                continue
+            job.meta_state = "loading"
+            self.refresh_job(job)
+            self.app.fetcher.enqueue(job)
+
+    def apply_options_selected(self) -> None:
+        jobs, folders = self.selected_rows()
+        targets = [j for j in jobs if j.status not in (STATUS_RUNNING, STATUS_OK)]
+        for folder in folders:
+            targets.extend(j for j in folder.children if j.status not in (STATUS_RUNNING, STATUS_OK))
+        if not targets and not folders:
+            return
+        dest = self._resolve_dest()
+        if dest is None:
+            return
+        fmt, quality, cover = self.fmt_var.get(), self.quality_var.get(), self.cover_var.get()
+        for folder in folders:
+            folder.fmt, folder.quality, folder.dest, folder.cover = fmt, quality, dest, cover
+        for job in targets:
+            job.fmt, job.quality, job.dest, job.cover = fmt, quality, dest, cover
+            self.refresh_job(job)
+        for folder in folders:
+            self.refresh_folder(folder)
+        self.app.save_settings()
+
+    def open_dest_selected(self) -> None:
+        jobs, folders = self.selected_rows()
+        if jobs:
+            open_folder(job_out_dir(jobs[0]))
+        elif folders:
+            open_folder(folder_out_dir(folders[0]))
+
+    def copy_link_selected(self) -> None:
+        jobs, folders = self.selected_rows()
+        links = [job.url for job in jobs] + [f.source_url for f in folders if f.source_url]
+        if links:
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(links))
+
+    def apply_palette(self, p: Palette) -> None:
+        """Repinta los colores de estado de las tablas según el tema."""
+        for tag, color in (("ok", p.ok), ("error", p.error), ("running", p.info), ("loading", p.fg_muted)):
+            self.tree.tag_configure(tag, foreground=color)
+        for tag, color in (("ok", p.ok), ("error", p.error), ("running", p.info), ("off", p.fg_muted)):
+            self.contents_tree.tag_configure(tag, foreground=color)
+
+    # ----------------------------------------------------------------- helpers
+    def _kind_label(self) -> str:
+        return "música" if self.kind == "music" else "video"
+
+    def _on_right_click(self, event) -> None:
+        row = self.tree.identify_row(event.y)
+        if row and row not in self.tree.selection():
+            self.tree.selection_set(row)
+        jobs, folders = self.selected_rows()
+        if not jobs and not folders:
+            return
+        menu = tk.Menu(self, tearoff=0)
+        self.menu = menu
+        if len(folders) == 1 and not jobs:
+            menu.add_command(label="📂 Abrir carpeta (ver y editar su contenido)", command=self.open_selected_folder)
+            menu.add_command(label="✏ Renombrar carpeta…", command=self.rename_selected_folder)
+        menu.add_command(label="▶ Descargar selección", command=self.download_selected)
+        if jobs:
+            menu.add_separator()
+            menu.add_command(label="📁 Crear carpeta con la selección…", command=self.folder_from_selection)
+            if any(f.kind == self.kind for f in self.app.folders.values()):
+                menu.add_command(label="➡ Mover a carpeta…", command=self.move_selected_to_folder)
+            menu.add_command(label="🔄 Reintentar lectura de datos", command=self.retry_meta_selected)
+        menu.add_command(label="⚙ Aplicar formato y destino actuales", command=self.apply_options_selected)
+        menu.add_command(label="📂 Abrir carpeta de destino", command=self.open_dest_selected)
+        menu.add_command(label="🔗 Copiar enlace", command=self.copy_link_selected)
+        if jobs:
+            menu.add_command(label="✂ Recortar / escuchar desde URL…", command=self.clip_selected)
+        menu.add_separator()
+        menu.add_command(label="❌ Eliminar de la lista", command=self.remove_selected)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def clip_selected(self) -> None:
+        jobs = self.selected_jobs()
+        video_path = ""
+        source_url = ""
+        job_kind = "video"
+        if jobs:
+            job = jobs[0]
+            source_url = job.url
+            job_kind = job.kind
+            for art in reversed(job.artifacts):
+                p = Path(art)
+                if p.is_file() and p.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi", ".mp3", ".m4a", ".ogg", ".opus"):
+                    video_path = str(p)
+                    break
+            if not video_path:
+                out_d = job_out_dir(job)
+                if out_d.is_dir():
+                    for f in sorted(out_d.glob("*"), key=lambda x: x.stat().st_mtime, reverse=True):
+                        if f.is_file() and f.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi", ".mp3", ".m4a", ".ogg", ".opus"):
+                            video_path = str(f)
+                            break
+        self.app.open_clip_editor(video_path, source_url=source_url, kind=job_kind)
+
+
+class JDownloaderView(ttk.Frame):
+    """
+    Vista estilo JDownloader 2: barra de herramientas, árbol de paquetes (carpetas) con tamaño, estado,
+    velocidad, ETA, descargado, progreso y destino, y un panel «Añadir enlaces» debajo.
+    Muestra Música y Video en una sola lista. Comparte los datos (jobs/folders) con la vista clásica y
+    reutiliza los ajustes de formato/destino de las pestañas, así que ambas estilos están siempre sincronizados.
+    """
+
+    COLUMNS = ("size", "site", "status", "speed", "eta", "loaded", "progress", "dest")
+
+    def __init__(self, master, app: "App") -> None:
+        super().__init__(master, padding=0)
+        self.app = app
+        self.kind_var = tk.StringVar(value="music")
+        self.url_var = tk.StringVar()
+        self.speed_var = tk.StringVar(value="⬇ 0 B/s")
+        self.menu = tk.Menu(self, tearoff=0)  # se reconstruye en cada clic derecho
+        self._build()
+        self._bind_kind()
+
+    # ------------------------------------------------------------ construcción
+    def _build(self) -> None:
+        bar = ttk.Frame(self, padding=(0, 0, 0, 6))
+        bar.pack(fill="x")
+        self.start_btn = ttk.Button(bar, text="▶ Iniciar descargas", command=lambda: self.app.start_downloads(None))
+        self.start_btn.pack(side="left")
+        self.stop_btn = ttk.Button(bar, text="⏹ Detener", command=self.app.stop_downloads, state="disabled")
+        self.stop_btn.pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="⏸ Pausar", command=self.app.pause_downloads).pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="▶ Reanudar", command=self.app.resume_downloads).pack(side="left", padx=(6, 0))
+        ttk.Separator(bar, orient="vertical").pack(side="left", fill="y", padx=10)
+        ttk.Button(bar, text="📁 Nuevo paquete", command=self.new_package).pack(side="left")
+        ttk.Button(bar, text="🗑 Quitar", command=self.remove_selected).pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="🧹 Limpiar completados", command=self.clear_completed).pack(side="left", padx=(6, 0))
+        ttk.Button(bar, text="🌐 Navegador", command=self.app.open_browser).pack(side="left", padx=(6, 0))
+        ttk.Label(bar, textvariable=self.speed_var, width=16, anchor="e").pack(side="right")
+
+        box = ttk.Frame(self)
+        box.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(box, columns=self.COLUMNS, show="tree headings", selectmode="extended",
+                                 style="JD.Treeview")
+        self.tree.heading("#0", text="Nombre")
+        self.tree.column("#0", width=360, minwidth=220, stretch=True)
+        spec = (
+            ("size", "Tamaño", 95, "e"), ("site", "Sitio", 95, "w"), ("status", "Estado", 115, "w"),
+            ("speed", "Velocidad", 100, "e"), ("eta", "ETA", 80, "e"), ("loaded", "Descargado", 95, "e"),
+            ("progress", "Progreso", 170, "w"), ("dest", "Destino", 220, "w"),
+        )
+        for name, text, width, anchor in spec:
+            self.tree.heading(name, text=text)
+            self.tree.column(name, width=width, anchor=anchor, stretch=False, minwidth=50)
+        vscroll = ttk.Scrollbar(box, orient="vertical", command=self.tree.yview)
+        hscroll = ttk.Scrollbar(box, orient="horizontal", command=self.tree.xview)
+        self._native_bars: dict[str, ttk.Progressbar] = {}
+        def _on_scroll(*args):
+            vscroll.set(*args)
+            self._sync_native_bars()
+        def _on_hscroll(*args):
+            hscroll.set(*args)
+            self._sync_native_bars()
+        self.tree.configure(yscrollcommand=_on_scroll, xscrollcommand=_on_hscroll)
+        self.tree.bind("<Configure>", lambda _e: self._sync_native_bars())
+        self.tree.bind("<<TreeviewOpen>>", lambda _e: self._sync_native_bars())
+        self.tree.bind("<<TreeviewClose>>", lambda _e: self._sync_native_bars())
+        hscroll.pack(side="bottom", fill="x")
+        self.tree.pack(side="left", fill="both", expand=True)
+        vscroll.pack(side="right", fill="y")
+        self.tree.bind("<Button-3>", self._on_right_click)
+        self.tree.bind("<Delete>", lambda _e: self.remove_selected())
+        self.tree.bind("<Control-a>", self._select_all_event)
+        self.tree.bind("<Control-A>", self._select_all_event)
+
+        panel = ttk.LabelFrame(self, text="Añadir enlaces", padding=8)
+        panel.pack(fill="x", pady=(8, 0))
+        row1 = ttk.Frame(panel)
+        row1.pack(fill="x")
+        self.entry = ttk.Entry(row1, textvariable=self.url_var)
+        self.entry.pack(side="left", fill="x", expand=True)
+        self.entry.bind("<Return>", lambda _e: self.add_links())
+        ttk.Button(row1, text="📋 Pegar", command=self.paste_clipboard).pack(side="left", padx=(6, 0))
+        ttk.Button(row1, text="➕ Añadir", command=self.add_links).pack(side="left", padx=(6, 0))
+
+        row2 = ttk.Frame(panel)
+        row2.pack(fill="x", pady=(8, 0))
+        ttk.Radiobutton(row2, text="🎵 Música", variable=self.kind_var, value="music",
+                        command=self._bind_kind).pack(side="left")
+        ttk.Radiobutton(row2, text="🎬 Video", variable=self.kind_var, value="video",
+                        command=self._bind_kind).pack(side="left", padx=(8, 14))
+        ttk.Label(row2, text="Formato:").pack(side="left")
+        self.fmt_combo = ttk.Combobox(row2, state="readonly", width=9)
+        self.fmt_combo.pack(side="left", padx=(4, 10))
+        ttk.Label(row2, text="Calidad:").pack(side="left")
+        self.quality_combo = ttk.Combobox(row2, state="readonly", width=15)
+        self.quality_combo.pack(side="left", padx=(4, 10))
+        self.cover_check = ttk.Checkbutton(row2, text="🖼 Carátula")
+        self.cover_check.pack(side="left")
+
+        row3 = ttk.Frame(panel)
+        row3.pack(fill="x", pady=(8, 0))
+        self.temp_radio = ttk.Radiobutton(row3, text="📦 Temporal", value="temp")
+        self.temp_radio.pack(side="left")
+        self.custom_radio = ttk.Radiobutton(row3, text="📁 Guardar en:", value="custom")
+        self.custom_radio.pack(side="left", padx=(10, 0))
+        self.dest_entry = ttk.Entry(row3)
+        self.dest_entry.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        ttk.Button(row3, text="Examinar…", command=self.browse_dest).pack(side="left", padx=(6, 0))
+
+        row4 = ttk.Frame(panel)
+        row4.pack(fill="x", pady=(7, 0))
+        self.sub_check = ttk.Checkbutton(row4, text="Subtítulos", command=lambda: None)
+        self.sub_check.pack(side="left")
+        self.sub_lang_entry = ttk.Entry(row4, width=13)
+        self.sub_lang_entry.pack(side="left", padx=(4, 4))
+        self.sub_picker_btn = ttk.Button(row4, text="▼", width=3, command=self.open_sub_picker)
+        self.sub_picker_btn.pack(side="left", padx=(0, 6))
+        ttk.Label(row4, text="Idioma(s)").pack(side="left")
+        self.sub_format_combo = ttk.Combobox(row4, state="readonly", values=("srt", "vtt"), width=5)
+        self.sub_format_combo.pack(side="left", padx=(8, 4))
+        self.sub_mode_combo = ttk.Combobox(row4, state="readonly",
+                                           values=("Archivo externo", "Pista seleccionable", "Quemar en video"), width=19)
+        self.sub_mode_combo.pack(side="left")
+        self.sub_mode_combo.bind("<<ComboboxSelected>>", self._sub_mode_changed)
+
+        row5 = ttk.Frame(panel)
+        row5.pack(fill="x", pady=(4, 0))
+        self.multi_check = ttk.Checkbutton(row5, text="🎵 Multiaudio (todas las pistas de doblaje)")
+        self.multi_check.pack(side="left")
+
+    # ------------------------------------------------- ajustes de la pestaña activa
+    def _tab(self) -> "MediaTab":
+        return self.app.tabs[self.kind_var.get()]
+
+    def _bind_kind(self) -> None:
+        """Enlaza los controles con las variables de la pestaña elegida (única fuente de verdad)."""
+        tab = self.app.tabs.get(self.kind_var.get())
+        if tab is None:
+            return
+        is_music = self.kind_var.get() == "music"
+        self.fmt_combo.configure(textvariable=tab.fmt_var, values=list(AUDIO_FORMATS if is_music else VIDEO_FORMATS))
+        self.quality_combo.configure(textvariable=tab.quality_var,
+                                     values=list(AUDIO_QUALITIES if is_music else VIDEO_QUALITIES))
+        self.cover_check.configure(variable=tab.cover_var, state="normal" if is_music else "disabled")
+        self.sub_check.configure(variable=tab.subtitles_var, state="disabled" if is_music else "normal")
+        self.sub_lang_entry.configure(textvariable=tab.sub_langs_var, state="disabled" if is_music else "normal")
+        self.sub_picker_btn.configure(state="disabled" if is_music else "normal")
+        self.multi_check.configure(variable=getattr(tab, "multiaudio_var", None), state="disabled" if is_music else "normal")
+        self.sub_format_combo.configure(textvariable=tab.sub_format_var, state="disabled" if is_music else "readonly")
+        self.sub_mode_combo.configure(textvariable=None, state="disabled" if is_music else "readonly")
+        self.sub_mode_combo.current({"external": 0, "embed": 1, "burn": 2}.get(tab.sub_mode_var.get(), 0))
+        self.temp_radio.configure(variable=tab.dest_mode_var)
+        self.custom_radio.configure(variable=tab.dest_mode_var)
+        self.dest_entry.configure(textvariable=tab.dest_path_var)
+
+    def open_sub_picker(self) -> None:
+        self._tab().open_sub_picker()
+
+    def _sub_mode_changed(self, _event=None) -> None:
+        choices = {"Archivo externo": "external", "Pista seleccionable": "embed", "Quemar en video": "burn"}
+        self._tab().sub_mode_var.set(choices.get(self.sub_mode_combo.get(), "external"))
+
+    def browse_dest(self) -> None:
+        self._tab().browse_dest()
+
+    def paste_clipboard(self) -> None:
+        self._tab().paste_clipboard()
+
+    def add_links(self) -> None:
+        tab = self._tab()
+        tab.url_var.set(self.url_var.get().strip())
+        tab.add_links()
+        if not tab.url_var.get():  # la pestaña vacía su entrada cuando agregó algo
+            self.url_var.set("")
+
+    def set_busy(self, busy: bool) -> None:
+        self.start_btn.configure(state="disabled" if busy else "normal")
+        self.stop_btn.configure(state="normal" if busy else "disabled")
+
+    # ------------------------------------------------------------ textos de las filas
+    @staticmethod
+    def _fiid(folder: Folder) -> str:
+        return f"f{folder.fid}"
+
+    @staticmethod
+    def _total(job: Job) -> float:
+        return job_total_bytes(job)
+
+    def _loaded(self, job: Job) -> float:
+        return self._total(job) if job.status == STATUS_OK else job_loaded_bytes(job)
+
+    @staticmethod
+    def _job_pct(job: Job) -> float:
+        if job.status == STATUS_OK:
+            return 100.0
+        return job.pct if job.status == STATUS_RUNNING else 0.0
+
+    def _job_name(self, job: Job) -> str:
+        icon = "🎵" if job.kind == "music" else "🎬"
+        if job.meta_state == "loading":
+            title = "Leyendo datos del enlace…"
+        elif job.meta_state == "fail":
+            title = f"Sin datos · {job.url}"
+        else:
+            title = (job.music_title if (job.kind == "music" and job.music_title) else job.title) or job.url
+        if job.live:
+            title = f"🔴 EN VIVO · {title}"
+        return f"{icon} {title}"
+
+    def _job_values(self, job: Job) -> tuple:
+        total, loaded = self._total(job), self._loaded(job)
+        running = job.status == STATUS_RUNNING
+        status = "☐ Excluido" if (job.folder is not None and not job.include) else job.status
+        if job.live and running:
+            bar = f"🔴 {hms(job.rec_seconds)}"  # directo: tiempo grabado, sin porcentaje inventado
+            status = "🔴 Grabando"
+        elif job.status in (STATUS_RUNNING, STATUS_OK):
+            bar = f"  {self._job_pct(job):.1f}%"
+        else:
+            bar = ""
+        return (jd_size(total) if total > 0 else "—", job.site or "—", status,
+                jd_speed(job.speed) if running and job.speed > 0 else "",
+                jd_eta(job.eta) if running and job.eta > 0 else "",
+                jd_size(loaded, 2) if loaded > 0 else "", bar, str(job_out_dir(job)))
+
+    @staticmethod
+    def _job_tags(job: Job) -> tuple:
+        if job.folder is not None and not job.include:
+            return ("off",)
+        if job.status == STATUS_OK:
+            return ("ok",)
+        if job.status in (STATUS_ERROR, STATUS_CANCELLED) or job.meta_state == "fail":
+            return ("error",)
+        if job.status == STATUS_RUNNING:
+            return ("running",)
+        if job.meta_state == "loading":
+            return ("loading",)
+        return ()
+
+    @staticmethod
+    def _folder_name(folder: Folder) -> str:
+        return f"📁 {folder.name}  [{len(folder.children)}]"
+
+    def _folder_values(self, folder: Folder) -> tuple:
+        kids = [j for j in folder.children if j.include]
+        total = sum(self._total(j) for j in kids)
+        loaded = sum(self._loaded(j) for j in kids)
+        running = [j for j in folder.children if j.status == STATUS_RUNNING]
+        done = sum(1 for j in kids if j.status == STATUS_OK)
+        pct = ((done + sum(j.pct for j in running) / 100) / len(kids) * 100) if kids else 0.0
+        speed = sum(j.speed for j in running)
+        eta = max((j.eta for j in running), default=0)
+        status = MediaTab._folder_status(folder)
+        bar = f"  {pct:.1f}%" if (running or done) else ""
+        return (jd_size(total) if total > 0 else "—", folder.site or "—", status,
+                jd_speed(speed) if running and speed > 0 else "", jd_eta(eta) if running and eta > 0 else "",
+                jd_size(loaded, 2) if loaded > 0 else "", bar, str(folder_out_dir(folder)))
+
+    # ------------------------------------------------------------ filas (interfaz de vista)
+    def _insert_child(self, folder: Folder, job: Job) -> None:
+        iid = str(job.uid)
+        if self.tree.exists(iid):  # el elemento venía de otra carpeta o estaba suelto
+            self.tree.delete(iid)
+        self.tree.insert(self._fiid(folder), "end", iid=iid, text=self._job_name(job),
+                         values=self._job_values(job), tags=self._job_tags(job))
+
+    def add_job_row(self, job: Job) -> None:
+        if job.folder is not None:
+            self.refresh_folder(job.folder)
+            return
+        iid = str(job.uid)
+        if self.tree.exists(iid):
+            self.tree.delete(iid)
+        self.tree.insert("", "end", iid=iid, text=self._job_name(job), values=self._job_values(job),
+                         tags=self._job_tags(job))
+        self.tree.see(iid)
+
+    def refresh_job(self, job: Job) -> None:
+        iid = str(job.uid)
+        if self.tree.exists(iid):
+            self.tree.item(iid, text=self._job_name(job), values=self._job_values(job), tags=self._job_tags(job))
+        if job.status in (STATUS_RUNNING, STATUS_OK):
+            self._update_bar_widget(iid, self._job_pct(job))
+        else:
+            self._remove_bar_widget(iid)
+        if job.folder is not None:
+            self._update_folder_row(job.folder)
+        self._update_speed()
+
+    def _update_bar_widget(self, iid: str, pct: float) -> None:
+        """Crea o actualiza una barra nativa de Windows (Aero/Vista) incrustada en la celda."""
+        if not self.tree.exists(iid):
+            self._remove_bar_widget(iid)
+            return
+        if iid not in self._native_bars:
+            pb = ttk.Progressbar(self.tree, mode="determinate", maximum=100)
+            self._native_bars[iid] = pb
+        else:
+            pb = self._native_bars[iid]
+        pb["value"] = max(0.0, min(float(pct), 100.0))
+        bbox = self.tree.bbox(iid, "progress")
+        if bbox:
+            x, y, w, h = bbox
+            pb.place(x=x + 3, y=y + 2, width=max(10, w - 6), height=max(6, h - 4))
+        else:
+            pb.place_forget()
+
+    def _remove_bar_widget(self, iid: str) -> None:
+        pb = self._native_bars.pop(iid, None)
+        if pb is not None:
+            try:
+                pb.destroy()
+            except Exception:
+                pass
+
+    def _sync_native_bars(self) -> None:
+        """Repagina las barras nativas incrustadas según el scroll y visibilidad."""
+        for iid, pb in list(self._native_bars.items()):
+            if not self.tree.exists(iid):
+                self._remove_bar_widget(iid)
+                continue
+            bbox = self.tree.bbox(iid, "progress")
+            if bbox:
+                x, y, w, h = bbox
+                pb.place(x=x + 3, y=y + 2, width=max(10, w - 6), height=max(6, h - 4))
+            else:
+                pb.place_forget()
+
+    def remove_job_row(self, uid: int) -> None:
+        iid = str(uid)
+        self._remove_bar_widget(iid)
+        if self.tree.exists(iid):
+            self.tree.delete(iid)
+
+    def add_folder_row(self, folder: Folder) -> None:
+        self.refresh_folder(folder)
+        self.tree.see(self._fiid(folder))
+
+    def _update_folder_row(self, folder: Folder) -> None:
+        fiid = self._fiid(folder)
+        if self.tree.exists(fiid):
+            self.tree.item(fiid, text=self._folder_name(folder), values=self._folder_values(folder),
+                           tags=MediaTab._folder_tags(folder))
+            kids = [j for j in folder.children if j.include]
+            running = [j for j in folder.children if j.status == STATUS_RUNNING]
+            done = sum(1 for j in kids if j.status == STATUS_OK)
+            pct = ((done + sum(j.pct for j in running) / 100) / len(kids) * 100) if kids else 0.0
+            if running or done:
+                self._update_bar_widget(fiid, pct)
+            else:
+                self._remove_bar_widget(fiid)
+
+    def refresh_folder(self, folder: Folder) -> None:
+        """Actualiza el paquete y reconstruye sus hijos (tras mover, quitar o añadir elementos)."""
+        fiid = self._fiid(folder)
+        if not self.tree.exists(fiid):
+            self.tree.insert("", "end", iid=fiid, text=self._folder_name(folder),
+                             values=self._folder_values(folder), tags=MediaTab._folder_tags(folder))
+        else:
+            self._update_folder_row(folder)
+        children = self.tree.get_children(fiid)
+        if children:
+            self.tree.delete(*children)
+        for job in folder.children:
+            self._insert_child(folder, job)
+
+    def remove_folder_row(self, folder: Folder) -> None:
+        fiid = self._fiid(folder)
+        self._remove_bar_widget(fiid)
+        if self.tree.exists(fiid):
+            self.tree.delete(fiid)
+
+    def set_thumbnail(self, job: Job, photo) -> None:  # JDownloader no usa miniaturas
+        return None
+
+    def set_folder_thumbnail(self, folder: Folder, photo) -> None:
+        return None
+
+    def _update_speed(self) -> None:
+        speed = sum(j.speed for j in self.app.jobs.values() if j.status == STATUS_RUNNING)
+        self.speed_var.set("⬇ " + jd_speed(speed))
+
+    def apply_palette(self, p: Palette) -> None:
+        for tag, color in (("ok", p.ok), ("error", p.error), ("running", p.info), ("loading", p.fg_muted),
+                           ("off", p.fg_muted)):
+            self.tree.tag_configure(tag, foreground=color)
+
+    # ------------------------------------------------------------ selección y acciones
+    def selected_rows(self) -> tuple[list[Job], list[Folder]]:
+        jobs: list[Job] = []
+        folders: list[Folder] = []
+        for iid in self.tree.selection():
+            if iid.startswith("f"):
+                folder = self.app.folders.get(int(iid[1:]))
+                if folder is not None:
+                    folders.append(folder)
+            else:
+                job = self.app.jobs.get(int(iid))
+                if job is not None:
+                    jobs.append(job)
+        return jobs, folders
+
+    def selected_download_jobs(self) -> list[Job]:
+        jobs, folders = self.selected_rows()
+        result = list(jobs)
+        for folder in folders:
+            result.extend(j for j in folder.children if j.include and j not in result)
+        return result
+
+    def _select_all_event(self, _event) -> str:
+        self.tree.selection_set(self.tree.get_children())
+        return "break"
+
+    def download_selected(self) -> None:
+        jobs = self.selected_download_jobs()
+        if not jobs:
+            messagebox.showinfo(APP_TITLE, "Selecciona uno o más elementos (o paquetes) de la lista.")
+            return
+        self.app.start_downloads(jobs)
+
+    def new_package(self) -> None:
+        folder = self._tab()._create_folder_dialog("Nuevo paquete")
+        if folder is not None:
+            self.tree.selection_set(self._fiid(folder))
+
+    def remove_selected(self) -> None:
+        jobs, folders = self.selected_rows()
+        for kind in ("music", "video"):
+            uids = [j.uid for j in jobs if j.kind == kind]
+            if uids:
+                self.app.remove_jobs(kind, uids)
+        for folder in folders:
+            self.app.remove_folder(folder)
+
+    def clear_completed(self) -> None:
+        for kind in ("music", "video"):
+            self.app.clear_completed(kind)
+
+    def folder_from_selection(self) -> None:
+        jobs = [j for j in self.selected_rows()[0] if j.folder is None]
+        if not jobs:
+            return
+        kind = jobs[0].kind
+        folder = self.app.tabs[kind]._create_folder_dialog("Nuevo paquete")
+        if folder is not None:
+            self.app.move_jobs([j for j in jobs if j.kind == kind], folder)
+            self.tree.item(self._fiid(folder), open=True)
+
+    def move_selected(self) -> None:
+        jobs = self.selected_rows()[0]
+        if not jobs:
+            return
+        target = self.app.tabs[jobs[0].kind]._ask_target_folder()
+        if target is not None:
+            self.app.move_jobs([j for j in jobs if j.kind == target.kind], target)
+
+    def take_out_selected(self) -> None:
+        self.app.move_jobs([j for j in self.selected_rows()[0] if j.folder is not None], None)
+
+    def toggle_include_selected(self) -> None:
+        for job in self.selected_rows()[0]:
+            if job.folder is not None:
+                job.include = not job.include
+                self.app.rows(job.kind).refresh_job(job)
+
+    def rename_selected_folder(self) -> None:
+        folders = self.selected_rows()[1]
+        if len(folders) != 1:
+            return
+        folder = folders[0]
+        name = simpledialog.askstring(APP_TITLE, "Nuevo nombre del paquete:", initialvalue=folder.name,
+                                      parent=self.winfo_toplevel())
+        if name and name.strip():
+            folder.name = name.strip()
+            self.app.rows(folder.kind).refresh_folder(folder)
+
+    def retry_meta_selected(self) -> None:
+        for job in self.selected_rows()[0]:
+            if job.meta_state != "loading" and job.folder is None:
+                job.meta_state = "loading"
+                self.app.rows(job.kind).refresh_job(job)
+                self.app.fetcher.enqueue(job)
+
+    def open_dest_selected(self) -> None:
+        jobs, folders = self.selected_rows()
+        if jobs:
+            open_folder(job_out_dir(jobs[0]))
+        elif folders:
+            open_folder(folder_out_dir(folders[0]))
+
+    def copy_link_selected(self) -> None:
+        jobs, folders = self.selected_rows()
+        links = [j.url for j in jobs] + [f.source_url for f in folders if f.source_url]
+        if links:
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(links))
+
+    def _on_right_click(self, event) -> None:
+        row = self.tree.identify_row(event.y)
+        if row and row not in self.tree.selection():
+            self.tree.selection_set(row)
+        jobs, folders = self.selected_rows()
+        if not jobs and not folders:
+            return
+        menu = tk.Menu(self, tearoff=0)
+        self.menu = menu
+        menu.add_command(label="▶ Descargar selección", command=self.download_selected)
+        if len(folders) == 1 and not jobs:
+            menu.add_command(label="✏ Renombrar paquete…", command=self.rename_selected_folder)
+        if jobs:
+            menu.add_separator()
+            if any(j.folder is None for j in jobs):
+                menu.add_command(label="📁 Crear paquete con la selección…", command=self.folder_from_selection)
+            if any(f.kind in {j.kind for j in jobs} for f in self.app.folders.values()):
+                menu.add_command(label="➡ Mover a paquete…", command=self.move_selected)
+            if any(j.folder is not None for j in jobs):
+                menu.add_command(label="⤴ Sacar del paquete", command=self.take_out_selected)
+                menu.add_command(label="☑ Incluir / ☐ excluir de la descarga", command=self.toggle_include_selected)
+            menu.add_command(label="🔄 Reintentar lectura de datos", command=self.retry_meta_selected)
+        menu.add_command(label="📂 Abrir carpeta de destino", command=self.open_dest_selected)
+        menu.add_command(label="🔗 Copiar enlace", command=self.copy_link_selected)
+        if jobs:
+            menu.add_command(label="✂ Recortar / escuchar desde URL…", command=self.clip_selected)
+        menu.add_separator()
+        menu.add_command(label="❌ Quitar de la lista", command=self.remove_selected)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def clip_selected(self) -> None:
+        jobs, _ = self.selected_rows()
+        video_path = ""
+        source_url = ""
+        job_kind = "video"
+        if jobs:
+            for j in jobs:
+                source_url = j.url
+                job_kind = j.kind
+                for art in reversed(j.artifacts):
+                    p = Path(art)
+                    if p.is_file() and p.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi", ".mp3", ".m4a", ".ogg", ".opus"):
+                        video_path = str(p)
+                        break
+                if not video_path:
+                    out_d = job_out_dir(j)
+                    if out_d.is_dir():
+                        for f in sorted(out_d.glob("*"), key=lambda x: x.stat().st_mtime, reverse=True):
+                            if f.is_file() and f.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi", ".mp3", ".m4a", ".ogg", ".opus"):
+                                video_path = str(f)
+                                break
+                if video_path or source_url:
+                    break
+        self.app.open_clip_editor(video_path, source_url=source_url, kind=job_kind)
+
+
+class BrowserWindow:
+    """Ventana independiente para explorar y capturar enlaces (navegador embebido opcional)."""
+
+    BOOKMARKS = (("YouTube", "https://m.youtube.com"), ("TikTok", "https://www.tiktok.com"),
+                 ("Facebook", "https://m.facebook.com"), ("Instagram", "https://www.instagram.com"),
+                 ("X", "https://x.com"), ("Twitch", "https://www.twitch.tv"))
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        self.top = tk.Toplevel(app.root)
+        self.top.title("YTLoader — Navegador integrado")
+        self.top.geometry("680x820")
+        self.top.minsize(450, 600)
+        self.html_frame = None
+        try:
+            from tkinterweb import HtmlFrame  # opcional: pip install tkinterweb
+
+            self._HtmlFrame = HtmlFrame
+        except Exception:
+            self._HtmlFrame = None
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        nav_bar = ttk.Frame(self.top, padding=6)
+        nav_bar.pack(fill="x", side="top")
+        ttk.Button(nav_bar, text="◀", width=3, command=lambda: self._call("back", "go_back")).pack(side="left", padx=2)
+        ttk.Button(nav_bar, text="▶", width=3, command=lambda: self._call("forward", "go_forward")).pack(side="left", padx=2)
+        ttk.Button(nav_bar, text="⟳", width=3, command=self._reload).pack(side="left", padx=2)
+        self.url_var = tk.StringVar(value="https://m.youtube.com")
+        self.url_entry = ttk.Entry(nav_bar, textvariable=self.url_var)
+        self.url_entry.pack(side="left", fill="x", expand=True, padx=6)
+        self.url_entry.bind("<Return>", lambda _e: self.load_url(self.url_var.get()))
+
+        bookmarks = ttk.Frame(self.top, padding=(6, 0))
+        bookmarks.pack(fill="x", side="top")
+        for name, url in self.BOOKMARKS:
+            ttk.Button(bookmarks, text=name, command=lambda u=url: self.load_url(u)).pack(side="left", padx=2)
+
+        # Barra inferior: botón grande para capturar el enlace actual
+        bottom = tk.Frame(self.top, bg="#28a745")
+        bottom.pack(fill="x", side="bottom")
+        self.status_var = tk.StringVar(value="")
+        tk.Label(bottom, textvariable=self.status_var, bg="#28a745", fg="white",
+                 font=("Segoe UI", 9)).pack(fill="x", pady=(4, 0))
+        tk.Button(bottom, text="➕ AÑADIR A LA LISTA", font=("Segoe UI", 12, "bold"), fg="white", bg="#28a745",
+                  activebackground="#218838", activeforeground="white", bd=0, pady=10,
+                  command=self.add_current_url).pack(fill="x")
+
+        body = ttk.Frame(self.top)
+        body.pack(fill="both", expand=True, pady=6)
+        if self._HtmlFrame is not None:
+            self.html_frame = self._HtmlFrame(body)
+            self.html_frame.pack(fill="both", expand=True)
+            self.load_url(self.url_var.get())
+        else:
+            info = ttk.Frame(body, padding=20)
+            info.pack(fill="both", expand=True)
+            ttk.Label(info, text="🌐 Modo ligero", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+            ttk.Label(info, wraplength=420, justify="left",
+                      text="Pega o escribe un enlace arriba (o cópialo desde tu navegador) y pulsa el botón verde. "
+                           "Para ver páginas dentro de esta ventana instala tkinterweb (pip install tkinterweb); "
+                           "los sitios que dependen mucho de JavaScript pueden no cargar bien.").pack(anchor="w", pady=(4, 12))
+            ttk.Button(info, text="🌐 Abrir el enlace en mi navegador",
+                       command=lambda: webbrowser.open(self.url_var.get())).pack(anchor="w")
+
+    def _call(self, *names: str) -> None:
+        if self.html_frame is None:
+            return
+        for name in names:
+            func = getattr(self.html_frame, name, None)
+            if callable(func):
+                try:
+                    func()
+                except Exception:
+                    pass
+                return
+
+    def load_url(self, url: str) -> None:
+        url = url.strip()
+        if not url:
+            return
+        if not url.startswith(("http://", "https://")):
+            url = "https://" + url
+        self.url_var.set(url)
+        if self.html_frame is not None:
+            try:
+                self.html_frame.load_url(url)
+            except Exception:
+                pass
+
+    def _reload(self) -> None:
+        self.load_url(self.url_var.get())
+
+    def current_url(self) -> str:
+        url = ""
+        if self.html_frame is not None:
+            try:
+                url = str(getattr(self.html_frame, "current_url", "") or "")
+            except Exception:
+                url = ""
+        return url or self.url_var.get().strip()
+
+    def add_current_url(self) -> None:
+        url = self.current_url()
+        if not URL_RE.search(url):
+            messagebox.showwarning(APP_TITLE, "Escribe o navega hacia una URL válida.", parent=self.top)
+            return
+        kind = self.app.active_kind()
+        tab = self.app.tabs[kind]
+        before = len(self.app.jobs)
+        tab.url_var.set(url)
+        tab.add_links()
+        if len(self.app.jobs) > before:
+            self.status_var.set(f"✅ Añadido a {'Música' if kind == 'music' else 'Video'}: {url[:70]}")
+        else:
+            self.status_var.set("No se añadió (¿ya estaba en la lista?)")
+
+
+class CookiesDialog:
+    """Elegir de dónde sacar TU sesión para contenido que exige iniciar sesión."""
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        self.win = tk.Toplevel(app.root)
+        self.win.title("Sesión / cookies")
+        self.win.resizable(False, False)
+        self.win.transient(app.root)
+        self.mode = tk.StringVar(value=COOKIES["mode"])
+        self.browser = tk.StringVar(value=COOKIES["browser"])
+        self.file = tk.StringVar(value=COOKIES["file"])
+
+        frame = ttk.Frame(self.win, padding=16)
+        frame.pack()
+        ttk.Label(frame, wraplength=480, justify="left",
+                  text="Para contenido que exige iniciar sesión (Instagram, Facebook, X, historias, "
+                       "restricciones de edad…). Usa solo tu propia cuenta.").grid(row=0, column=0, columnspan=3, sticky="w")
+        ttk.Radiobutton(frame, text="Sin sesión (lo normal)", variable=self.mode, value="none").grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        ttk.Radiobutton(frame, text="Usar las cookies de mi navegador:", variable=self.mode, value="browser").grid(
+            row=2, column=0, sticky="w", pady=(6, 0))
+        ttk.Combobox(frame, textvariable=self.browser, values=BROWSERS, state="readonly", width=12).grid(
+            row=2, column=1, sticky="w", padx=(6, 0), pady=(6, 0))
+        ttk.Radiobutton(frame, text="Usar un archivo cookies.txt:", variable=self.mode, value="file").grid(
+            row=3, column=0, sticky="w", pady=(6, 0))
+        ttk.Entry(frame, textvariable=self.file, width=34).grid(row=3, column=1, sticky="ew", padx=(6, 0), pady=(6, 0))
+        ttk.Button(frame, text="Examinar…", command=self._browse).grid(row=3, column=2, padx=(6, 0), pady=(6, 0))
+        ttk.Label(frame, wraplength=480, justify="left", foreground="#666666",
+                  text="Con Chrome o Edge a veces falla (cierra el navegador antes de descargar); "
+                       "Firefox suele funcionar mejor. Esto no sirve para contenido de pago ni privado "
+                       "de otras personas.").grid(row=4, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=5, column=0, columnspan=3, sticky="e", pady=(14, 0))
+        ttk.Button(buttons, text="Guardar", command=self._save).pack(side="left", padx=4)
+        ttk.Button(buttons, text="Cancelar", command=self.win.destroy).pack(side="left", padx=4)
+
+        self.win.update_idletasks()
+        x = app.root.winfo_rootx() + 80
+        y = app.root.winfo_rooty() + 80
+        self.win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        self.win.grab_set()
+
+    def _browse(self) -> None:
+        path = filedialog.askopenfilename(parent=self.win, title="Elige tu archivo cookies.txt",
+                                          filetypes=[("cookies.txt", "*.txt"), ("Todos", "*.*")])
+        if path:
+            self.file.set(os.path.normpath(path))
+            self.mode.set("file")
+
+    def _save(self) -> None:
+        if self.mode.get() == "file" and not Path(self.file.get().strip()).is_file():
+            messagebox.showwarning(APP_TITLE, "El archivo cookies.txt no existe.", parent=self.win)
+            return
+        set_cookies({"mode": self.mode.get(), "browser": self.browser.get(), "file": self.file.get().strip()})
+        self.app.save_settings()
+        label = {"none": "sin sesión", "browser": f"cookies de {COOKIES['browser']}",
+                 "file": "archivo cookies.txt"}[COOKIES["mode"]]
+        self.app.log(f"🍪 Sesión configurada: {label}", "info")
+        self.win.destroy()
+
+
+def ask_missing_binary(root: tk.Tk) -> str:
+    """Diálogo interactivo cuando falta yt-dlp.exe. Devuelve 'open', 'retry' o 'exit'."""
+    result = {"value": "exit"}
+    win = tk.Toplevel(root)
+    win.title("Falta yt-dlp.exe")
+    win.resizable(False, False)
+    try:
+        win.attributes("-topmost", True)
+    except tk.TclError:
+        pass
+
+    frame = ttk.Frame(win, padding=16)
+    frame.pack()
+    ttk.Label(frame, text="⚠", font=("Segoe UI", 28)).grid(row=0, column=0, rowspan=2, padx=(0, 12))
+    ttk.Label(frame, text="No se encontró 'yt-dlp.exe'", font=("Segoe UI", 11, "bold")).grid(
+        row=0, column=1, sticky="w")
+    ttk.Label(frame, justify="left",
+              text=f"Cópialo en la misma carpeta que este programa:\n{APP_DIR}").grid(
+        row=1, column=1, sticky="w", pady=(4, 14))
+
+    def choose(value: str) -> None:
+        result["value"] = value
+        win.destroy()
+
+    buttons = ttk.Frame(frame)
+    buttons.grid(row=2, column=0, columnspan=2, sticky="e")
+    ttk.Button(buttons, text="📂 Abrir carpeta", command=lambda: choose("open")).pack(side="left", padx=4)
+    ttk.Button(buttons, text="🔄 Reintentar", command=lambda: choose("retry")).pack(side="left", padx=4)
+    ttk.Button(buttons, text="Salir", command=lambda: choose("exit")).pack(side="left", padx=4)
+    win.protocol("WM_DELETE_WINDOW", lambda: choose("exit"))
+
+    win.update_idletasks()
+    x = (win.winfo_screenwidth() - win.winfo_width()) // 2
+    y = (win.winfo_screenheight() - win.winfo_height()) // 3
+    win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+    win.grab_set()
+    win.wait_window()
+    return result["value"]
+
+
+def ensure_ytdlp(root: tk.Tk) -> bool:
+    while not YTDLP.is_file():
+        choice = ask_missing_binary(root)
+        if choice == "exit":
+            return False
+        if choice == "open":
+            open_folder(APP_DIR)
+    return True
+
+
+# ============================================================================
+# 6. APLICACIÓN PRINCIPAL
+# ============================================================================
+class RowViews:
+    """Reparte cada actualización de filas a la vista clásica y a la de JDownloader 2 (ambas siempre al día)."""
+
+    def __init__(self, app: "App", kind: str) -> None:
+        self._app = app
+        self._kind = kind
+
+    def __getattr__(self, name: str):
+        def call(*args, **kwargs):
+            for view in (self._app.tabs.get(self._kind), self._app.jd):
+                if view is not None:
+                    getattr(view, name)(*args, **kwargs)
+
+        return call
+
+
+# ── Diálogos con estilo Windows XP (siempre en Luna, independientes del tema elegido) ──
+XP_FACE = "#ece9d8"
+_XP_GRADIENTS = {"ok": ((0x00, 0x4e, 0xe0), (0x3a, 0x93, 0xff)), "error": ((0xb0, 0x10, 0x10), (0xff, 0x6a, 0x5a)),
+                 "live": ((0x8a, 0x00, 0x00), (0xff, 0x4d, 0x4d))}
+
+
+class XPDialog:
+    """Ventana modal estilo XP: banda azul degradada con el título, cuerpo beige y botones clásicos."""
+
+    def __init__(self, parent, title: str, heading: str, lines: list[str], buttons: list[tuple[str, str]],
+                 default: str, icon: str = "✔", kind: str = "ok") -> None:
+        self.parent, self.title, self.heading, self.lines = parent, title, heading, lines
+        self.buttons, self.default, self.icon, self.kind = buttons, default, icon, kind
+        self.result = default
+
+    def show(self) -> str:
+        top = tk.Toplevel(self.parent)
+        top.title(self.title)
+        top.configure(bg=XP_FACE)
+        top.resizable(False, False)
+        try:
+            if self.parent.winfo_viewable():
+                top.transient(self.parent)
+        except tk.TclError:
+            pass
+
+        width = 500
+        banner = tk.Canvas(top, width=width, height=54, highlightthickness=0, bd=0)
+        banner.pack(fill="x")
+        (r1, g1, b1), (r2, g2, b2) = _XP_GRADIENTS.get(self.kind, _XP_GRADIENTS["ok"])
+        for x in range(0, width, 2):  # degradado horizontal estilo Luna
+            t = x / (width - 1)
+            color = f"#{int(r1 + (r2 - r1) * t):02x}{int(g1 + (g2 - g1) * t):02x}{int(b1 + (b2 - b1) * t):02x}"
+            banner.create_rectangle(x, 0, x + 2, 54, outline=color, fill=color)
+        banner.create_text(18, 27, text=f"{self.icon}  {self.heading}", anchor="w", fill="white",
+                           font=("Trebuchet MS", 14, "bold"))
+
+        body = tk.Frame(top, bg=XP_FACE, padx=18, pady=14)
+        body.pack(fill="both", expand=True)
+        for line in self.lines:
+            tk.Label(body, text=line, bg=XP_FACE, fg="#000000", font=("Tahoma", 9), anchor="w", justify="left",
+                     wraplength=width - 60).pack(fill="x")
+
+        bar = tk.Frame(top, bg=XP_FACE, padx=14, pady=12)
+        bar.pack(fill="x")
+
+        def finish(value: str) -> None:
+            self.result = value
+            top.destroy()
+
+        for ident, label in reversed(self.buttons):
+            tk.Button(bar, text=label, width=17, bg=XP_FACE, fg="#000000", activebackground="#f6f4ea",
+                      relief="raised", bd=2, font=("Tahoma", 9), command=lambda i=ident: finish(i)).pack(
+                side="right", padx=4)
+        top.protocol("WM_DELETE_WINDOW", lambda: finish(self.default))  # cerrar con la X = opción segura
+        top.bind("<Escape>", lambda _e: finish(self.default))
+        try:
+            top.update_idletasks()
+            x = self.parent.winfo_rootx() + max((self.parent.winfo_width() - width) // 2, 20)
+            y = self.parent.winfo_rooty() + 90
+            top.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+            top.grab_set()
+        except tk.TclError:
+            pass
+        top.wait_window()
+        return self.result
+
+
+def ask_close_choice(parent, summary: str) -> str:
+    """Diálogo de cierre con descargas activas → 'background' | 'cancel_close' | 'cancel_delete' | 'stay'."""
+    return XPDialog(
+        parent, APP_TITLE, "Hay descargas en curso",
+        [summary, "", "¿Qué quieres hacer?", "",
+         "• Descargar en segundo plano: oculta la ventana y las descargas continúan.",
+         "• Cancelar y cerrar: detiene las descargas y sale (los parciales se conservan para reanudar).",
+         "• Cancelar y borrar el progreso: detiene y elimina los parciales de esta tarea."],
+        [("background", "Descargar en segundo plano"), ("cancel_close", "Cancelar y cerrar"),
+         ("cancel_delete", "Cancelar y borrar el progreso"), ("stay", "Volver")],
+        default="stay", icon="⬇").show()
+
+
+class TrayIcon:
+    """
+    Icono de bandeja para el modo segundo plano. Es OPCIONAL: necesita «pip install pystray pillow».
+    Sin ellas (o si el sistema no tiene bandeja) la app usa un respaldo: minimizar a la barra de tareas.
+    Las acciones del menú viajan por la cola de eventos: nunca se toca Tk desde el hilo de la bandeja.
+    """
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        self.icon = None
+
+    @staticmethod
+    def available() -> bool:
+        try:
+            import pystray  # noqa: F401
+            from PIL import Image as _Image  # noqa: F401
+
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def _image():
+        from PIL import Image as PILImage, ImageDraw
+
+        for name in ("icon.png", "icon.ico"):
+            path = APP_DIR / name
+            if path.is_file():
+                try:
+                    return PILImage.open(path).convert("RGBA").resize((64, 64))
+                except Exception:
+                    break
+        image = PILImage.new("RGBA", (64, 64), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        draw.ellipse((2, 2, 62, 62), fill=(0, 84, 227, 255))
+        draw.polygon([(20, 26), (44, 26), (32, 44)], fill=(255, 255, 255, 255))
+        return image
+
+    def start(self) -> bool:
+        try:
+            import pystray
+
+            menu = pystray.Menu(
+                pystray.MenuItem("Abrir YTLoader", lambda *_: self.app.events.put(("tray", "show")), default=True),
+                pystray.MenuItem("Cancelar descargas y salir", lambda *_: self.app.events.put(("tray", "quit"))))
+            self.icon = pystray.Icon("YTLoader", self._image(), "YTLoader", menu)
+            self.icon.run_detached()
+            return True
+        except Exception:
+            write_crash_log(traceback.format_exc())
+            self.icon = None
+            return False
+
+    def set_tooltip(self, text: str) -> None:
+        if self.icon is not None:
+            try:
+                self.icon.title = text[:120]
+            except Exception:
+                pass
+
+    def stop(self) -> None:
+        if self.icon is not None:
+            try:
+                self.icon.stop()
+            except Exception:
+                pass
+            self.icon = None
+
+
+class MonitorWindow:
+    """Monitor de velocidad estilo JD2 + actividad real de E/S del disco (psutil opcional)."""
+    HISTORY = 90
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        self.top = tk.Toplevel(app.root)
+        self.top.title("YTLoader — Gráficas de velocidad y disco")
+        self.top.geometry("760x520")
+        self.top.minsize(560, 420)
+        self.palette = app.theme.palette if hasattr(app, "theme") else LIGHT
+        self.speed_samples: list[float] = []
+        self.read_samples: list[float] = []
+        self.write_samples: list[float] = []
+        self._last_disk = None
+        self._last_sample_time = time.monotonic()
+        self.top.protocol("WM_DELETE_WINDOW", self.top.withdraw)
+        outer = ttk.Frame(self.top, padding=10)
+        outer.pack(fill="both", expand=True)
+        self.speed_label = ttk.Label(outer, text="Velocidad de descarga · 0 B/s")
+        self.speed_label.pack(anchor="w")
+        self.speed_canvas = tk.Canvas(outer, height=150, highlightthickness=1)
+        self.speed_canvas.pack(fill="both", expand=True, pady=(3, 12))
+        self.disk_label = ttk.Label(outer, text=("Actividad del disco · lectura/escritura del sistema" if PSUTIL_OK
+                                                 else "Actividad del disco no disponible: instala psutil (pip install psutil)"))
+        self.disk_label.pack(anchor="w")
+        self.disk_canvas = tk.Canvas(outer, height=150, highlightthickness=1)
+        self.disk_canvas.pack(fill="both", expand=True, pady=(3, 0))
+        self.apply_palette(self.palette)
+        self._tick()
+
+    def apply_palette(self, p: Palette) -> None:
+        self.palette = p
+        for canvas in (self.speed_canvas, self.disk_canvas):
+            canvas.configure(background=p.surface, highlightbackground=p.border)
+        try:
+            self.top.configure(background=p.bg)
+        except tk.TclError:
+            pass
+        self._draw()
+
+    def _tick(self) -> None:
+        try:
+            if not self.top.winfo_exists():
+                return
+            now = time.monotonic()
+            elapsed = max(0.1, now - self._last_sample_time)
+            self._last_sample_time = now
+            speed = sum(j.speed for j in self.app.jobs.values() if j.status == STATUS_RUNNING)
+            self.speed_samples.append(speed)
+            self.speed_samples = self.speed_samples[-self.HISTORY:]
+            if PSUTIL_OK:
+                try:
+                    current = psutil.disk_io_counters()
+                    if current is not None:
+                        if self._last_disk is None:
+                            read_rate = write_rate = 0.0
+                        else:
+                            read_rate = max(0.0, current.read_bytes - self._last_disk[0]) / elapsed
+                            write_rate = max(0.0, current.write_bytes - self._last_disk[1]) / elapsed
+                        self._last_disk = (current.read_bytes, current.write_bytes)
+                        self.read_samples.append(read_rate)
+                        self.write_samples.append(write_rate)
+                except Exception:
+                    pass
+            self.read_samples = self.read_samples[-self.HISTORY:]
+            self.write_samples = self.write_samples[-self.HISTORY:]
+            self.speed_label.configure(text="Velocidad de descarga · " + jd_speed(speed))
+            if PSUTIL_OK:
+                r = self.read_samples[-1] if self.read_samples else 0.0
+                w = self.write_samples[-1] if self.write_samples else 0.0
+                self.disk_label.configure(text=f"Actividad del disco (sistema) · Lectura {jd_speed(r)} · Escritura {jd_speed(w)}")
+            self._draw()
+            self.top.after(1000, self._tick)
+        except tk.TclError:
+            return
+
+    def _plot(self, canvas, series: list[tuple[list[float], str]], unit: str) -> None:
+        canvas.delete("all")
+        width = max(canvas.winfo_width(), 300)
+        height = max(canvas.winfo_height(), 100)
+        p = self.palette
+        left, right, top, bottom = 48, 12, 12, 24
+        plot_w, plot_h = width - left - right, height - top - bottom
+        values = [v for data, _ in series for v in data]
+        max_value = max(values, default=0.0) or 1.0
+        for i in range(5):
+            y = top + plot_h * i / 4
+            canvas.create_line(left, y, width - right, y, fill=p.border, dash=(2, 3))
+            value = max_value * (1 - i / 4)
+            canvas.create_text(left - 7, y, text=(jd_speed(value) if unit == "speed" else jd_size(value, 1) + "/s"),
+                               anchor="e", fill=p.fg_muted, font=("Segoe UI", 8))
+        for data, color in series:
+            pts = data[-self.HISTORY:]
+            if len(pts) < 2:
+                continue
+            coords = []
+            for i, value in enumerate(pts):
+                x = left + plot_w * i / max(1, self.HISTORY - 1)
+                y = top + plot_h * (1 - value / max_value)
+                coords.extend((x, y))
+            canvas.create_line(*coords, fill=color, width=2, smooth=True)
+        canvas.create_text(left, height - 7, text="hace 90 s", anchor="w", fill=p.fg_muted, font=("Segoe UI", 8))
+        canvas.create_text(width - right, height - 7, text="ahora", anchor="e", fill=p.fg_muted, font=("Segoe UI", 8))
+
+    def _draw(self) -> None:
+        if not hasattr(self, "speed_canvas"):
+            return
+        p = self.palette
+        self._plot(self.speed_canvas, [(self.speed_samples, p.ok)], "speed")
+        self._plot(self.disk_canvas, [(self.read_samples, p.info), (self.write_samples, p.warn)], "disk")
+
+
+# ============================================================================
+# CORTADOR DE CLIPS (ELIMINAR INTRO / OUTRO) - con stream desde URL y subtítulos
+# ============================================================================
+class CortadorVideoApp:
+    """
+    Editor de intro/outro que puede:
+    - Abrir archivos locales (video o audio)
+    - Obtener el stream directo desde una URL (YouTube, etc.) usando yt-dlp,
+      sin descargar el archivo completo ni mostrar la interfaz web.
+    - Al exportar, recortar también los subtítulos .srt/.vtt si existen.
+    """
+
+    def __init__(self, parent, initial_path: str = "", app=None,
+                 source_url: str = "", kind: str = "video"):
+        self.parent = parent
+        self.app = app
+        self.source_url = source_url  # URL de YouTube/web para stream
+        self.kind = kind              # "video" o "music"
+        if isinstance(parent, (tk.Tk, tk.Toplevel)):
+            self.window = tk.Toplevel(parent)
+        else:
+            self.window = tk.Tk()
+
+        self.root = self.window
+        self.window.title("Cortador de Clips - Eliminar Intro/Outro")
+        self.window.geometry("760x680")
+        self.window.minsize(600, 500)
+
+        if app and hasattr(app, "theme") and hasattr(app.theme, "palette"):
+            apply_titlebar_theme(self.window, app.theme.palette)
+
+        self.ruta_video = ""
+        self.cap = None
+        self.duracion = 0.0
+        self.fps = 0.0
+        self.total_frames = 0
+        self.reproduciendo = False
+        self.after_id = None
+        self.img_tk = None
+        self.t_inicio_seg = 0.0
+        self.t_fin_seg = 0.0
+        self.exportando = False
+        self._last_frame = None
+        self._stream_url = ""          # URL del stream obtenida de yt-dlp
+        self._loading_stream = False   # True mientras se obtiene la URL
+        self._is_audio_only = False    # True para MP3/M4A sin video
+
+        # ── Panel Superior ──────────────────────────────────────────────────
+        frame_top = tk.Frame(self.window, pady=8)
+        frame_top.pack(fill="x", padx=15)
+
+        self.btn_cargar = tk.Button(
+            frame_top, text="📂 Abrir archivo local",
+            command=self.cargar_video, font=("Segoe UI", 9, "bold"),
+            bg="#FF5722", fg="white", cursor="hand2", relief="flat", padx=8, pady=4
+        )
+        self.btn_cargar.pack(side=tk.LEFT)
+
+        self.btn_stream = tk.Button(
+            frame_top, text="🌐 Cargar desde URL",
+            command=self.cargar_desde_url, font=("Segoe UI", 9, "bold"),
+            bg="#1976D2", fg="white", cursor="hand2", relief="flat", padx=8, pady=4
+        )
+        self.btn_stream.pack(side=tk.LEFT, padx=(8, 0))
+
+        self.lbl_info = tk.Label(frame_top, text="Ningún video cargado", fg="gray",
+                                 font=("Segoe UI", 9))
+        self.lbl_info.pack(side=tk.LEFT, padx=12)
+
+        # ── URL entry (visible solo cuando hay source_url) ──────────────────
+        if source_url:
+            url_frame = tk.Frame(self.window)
+            url_frame.pack(fill="x", padx=15, pady=(0, 4))
+            tk.Label(url_frame, text="URL:", font=("Segoe UI", 8)).pack(side=tk.LEFT)
+            self.url_var = tk.StringVar(value=source_url)
+            url_entry = tk.Entry(url_frame, textvariable=self.url_var,
+                                 font=("Segoe UI", 8), relief="flat", bd=1)
+            url_entry.pack(side=tk.LEFT, fill="x", expand=True, padx=(4, 0))
+        else:
+            self.url_var = tk.StringVar(value="")
+
+        # ── Vista previa (Canvas) ────────────────────────────────────────────
+        self.canvas_frame = tk.Frame(self.window, bg="black")
+        self.canvas_frame.pack(fill="both", expand=True, padx=15, pady=5)
+
+        self.canvas = tk.Canvas(self.canvas_frame, bg="black", highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Configure>", self._on_canvas_resize)
+
+        # Ícono de audio (para canciones sin video)
+        self._audio_label = None
+
+        # ── Controles ────────────────────────────────────────────────────────
+        frame_controles = tk.Frame(self.window, pady=5)
+        frame_controles.pack(fill="x", padx=15)
+
+        self.btn_play = tk.Button(
+            frame_controles, text="▶ Reproducir Vista Previa",
+            command=self.toggle_reproducir, state=tk.DISABLED, width=24,
+            font=("Segoe UI", 9)
+        )
+        self.btn_play.pack(side=tk.LEFT)
+
+        self.lbl_tiempo_actual = tk.Label(frame_controles, text="00:00 / 00:00",
+                                          font=("Segoe UI", 9))
+        self.lbl_tiempo_actual.pack(side=tk.RIGHT)
+
+        # ── Línea de tiempo ──────────────────────────────────────────────────
+        frame_timeline = tk.Frame(self.window, pady=4)
+        frame_timeline.pack(fill="x", padx=15)
+
+        tk.Label(frame_timeline, text="Línea de tiempo:",
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        self.slider_tiempo = ttk.Scale(frame_timeline, from_=0, to=100,
+                                       orient="horizontal",
+                                       command=self.on_slider_cambio)
+        self.slider_tiempo.pack(fill="x", pady=4)
+
+        # ── Tiempos de corte ─────────────────────────────────────────────────
+        frame_cortes = tk.LabelFrame(
+            self.window,
+            text=" Definir Zona a Conservar (Cortar Intro y Outro) ",
+            font=("Segoe UI", 9, "bold"), padx=10, pady=8
+        )
+        frame_cortes.pack(fill="x", padx=15, pady=6)
+
+        tk.Label(frame_cortes, text="Nuevo Inicio:", font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", padx=5)
+        self.lbl_inicio_val = tk.Label(frame_cortes, text="00:00", fg="#1976D2",
+                                       font=("Segoe UI", 9, "bold"), width=8)
+        self.lbl_inicio_val.grid(row=0, column=1, sticky="w")
+        self.btn_set_inicio = tk.Button(frame_cortes, text="📍 Marcar Inicio aquí",
+                                        command=self.marcar_inicio, state=tk.DISABLED,
+                                        relief="flat", padx=6, pady=2, font=("Segoe UI", 9))
+        self.btn_set_inicio.grid(row=0, column=2, padx=10)
+
+        tk.Label(frame_cortes, text="Nuevo Fin:", font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", padx=5, pady=(6, 0))
+        self.lbl_fin_val = tk.Label(frame_cortes, text="00:00", fg="#D32F2F",
+                                    font=("Segoe UI", 9, "bold"), width=8)
+        self.lbl_fin_val.grid(row=1, column=1, sticky="w", pady=(6, 0))
+        self.btn_set_fin = tk.Button(frame_cortes, text="📍 Marcar Fin aquí",
+                                     command=self.marcar_fin, state=tk.DISABLED,
+                                     relief="flat", padx=6, pady=2, font=("Segoe UI", 9))
+        self.btn_set_fin.grid(row=1, column=2, padx=10, pady=(6, 0))
+
+        # Checkbox: recortar subtítulos también
+        self.cut_subs_var = tk.BooleanVar(value=True)
+        tk.Checkbutton(frame_cortes, text="✂ Recortar subtítulos (.srt/.vtt) al mismo rango",
+                       variable=self.cut_subs_var, font=("Segoe UI", 8)).grid(
+            row=2, column=0, columnspan=3, sticky="w", padx=5, pady=(8, 0))
+
+        # ── Botón exportar ───────────────────────────────────────────────────
+        self.btn_cortar = tk.Button(
+            self.window, text="✂ Exportar Clip Sin Intro/Outro",
+            command=self.cortar_video, state=tk.DISABLED,
+            bg="#388E3C", fg="white", font=("Segoe UI", 10, "bold"),
+            pady=6, cursor="hand2", relief="flat"
+        )
+        self.btn_cortar.pack(fill="x", padx=15, pady=(4, 14))
+
+        self.window.protocol("WM_DELETE_WINDOW", self.al_cerrar)
+
+        # Carga automática
+        if initial_path and os.path.isfile(initial_path):
+            self.cargar_video_ruta(initial_path)
+        elif source_url:
+            # Auto-cargar el stream desde la URL
+            self.window.after(200, self.cargar_desde_url)
+
+    # ── Redimensión del canvas ────────────────────────────────────────────────
+    def _on_canvas_resize(self, _event=None) -> None:
+        if self._last_frame is not None and not self.reproduciendo:
+            self.actualizar_canvas(self._last_frame)
+        elif self._is_audio_only:
+            self._draw_audio_icon()
+
+    # ── Cargar archivo local ──────────────────────────────────────────────────
+    def cargar_video(self) -> None:
+        tipos = [
+            ("Archivos de media", "*.mp4 *.webm *.mkv *.mov *.avi *.ts *.mp3 *.m4a *.ogg *.opus"),
+            ("Todos los archivos", "*.*")
+        ]
+        archivo = filedialog.askopenfilename(
+            parent=self.window, title="Seleccionar archivo", filetypes=tipos
+        )
+        if archivo:
+            self.cargar_video_ruta(archivo)
+
+    # ── Cargar desde URL (stream via yt-dlp) ─────────────────────────────────
+    def cargar_desde_url(self) -> None:
+        url = self.url_var.get().strip() if hasattr(self, "url_var") else self.source_url
+        if not url:
+            url = tk.simpledialog.askstring(
+                "URL del video", "Pega la URL de YouTube u otra plataforma:",
+                parent=self.window
+            )
+            if not url:
+                return
+            if hasattr(self, "url_var"):
+                self.url_var.set(url)
+            self.source_url = url
+
+        if self._loading_stream:
+            return
+
+        self._loading_stream = True
+        self.btn_stream.config(state=tk.DISABLED, text="⏳ Obteniendo stream…")
+        self.lbl_info.config(text="Conectando con yt-dlp…", fg="orange")
+
+        def _worker():
+            stream_url = ""
+            title = ""
+            is_audio = (self.kind == "music")
+            error = ""
+            try:
+                # Pedir la URL del stream directo (sin descargar)
+                # Selector flexible para evitar el error 'Requested format is not available'
+                if is_audio:
+                    fmt_arg = "ba/bestaudio/best"
+                else:
+                    fmt_arg = "b/bv*/best"
+
+                cmd = [
+                    str(YTDLP),
+                    "--no-playlist",
+                    "-f", fmt_arg,
+                    "--get-url",
+                    "--get-title",
+                    url
+                ]
+                res = subprocess.run(
+                    cmd, capture_output=True, text=True, encoding="utf-8",
+                    errors="replace", timeout=30, creationflags=NO_WINDOW,
+                    cwd=str(APP_DIR)
+                )
+                lines = [l.strip() for l in res.stdout.strip().splitlines() if l.strip()]
+                # yt-dlp con --get-title --get-url da: título en líneas impares, URL en pares
+                # Pero el orden puede variar; detectamos por si empieza con http
+                urls_found = [l for l in lines if l.startswith("http")]
+                titles_found = [l for l in lines if not l.startswith("http")]
+                if urls_found:
+                    stream_url = urls_found[0]
+                if titles_found:
+                    title = titles_found[0]
+                if not stream_url and res.returncode != 0:
+                    error = res.stderr[-400:] if res.stderr else "yt-dlp no devolvió URL"
+            except subprocess.TimeoutExpired:
+                error = "Tiempo de espera agotado (30s). Comprueba tu conexión."
+            except Exception as exc:
+                error = str(exc)
+
+            self.window.after(0, lambda: self._on_stream_ready(stream_url, title, error, is_audio))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_stream_ready(self, stream_url: str, title: str, error: str, is_audio: bool) -> None:
+        self._loading_stream = False
+        self.btn_stream.config(state=tk.NORMAL, text="🌐 Cargar desde URL")
+        if error or not stream_url:
+            self.lbl_info.config(
+                text=f"Error al obtener stream", fg="red"
+            )
+            messagebox.showerror(
+                "Error de stream",
+                f"No se pudo obtener el stream:\n\n{error or 'URL vacía'}",
+                parent=self.window
+            )
+            return
+
+        self._stream_url = stream_url
+        self._is_audio_only = is_audio
+        display = title or self.source_url[:60]
+        self.lbl_info.config(text=f"🌐 {display[:55]}", fg="#1976D2")
+
+        if is_audio:
+            # Para audio, cv2 no puede reproducir: mostrar ícono y usar FFmpeg para cortar
+            self._setup_audio_only_mode()
+        else:
+            self._open_cap(stream_url)
+
+    def _setup_audio_only_mode(self) -> None:
+        """Modo para audio (sin preview de video). Permite marcar inicio/fin manualmente."""
+        self.ruta_video = self._stream_url
+        self.duracion = 0.0  # No conocemos la duración sin descargar
+        # Intentar obtener la duración vía FFprobe
+        self._get_duration_ffprobe()
+
+        self._is_audio_only = True
+        self._draw_audio_icon()
+
+        self.btn_play.config(state=tk.DISABLED, text="🎵 Audio (sin preview de video)")
+        self.btn_set_inicio.config(state=tk.NORMAL)
+        self.btn_set_fin.config(state=tk.NORMAL)
+        self.btn_cortar.config(state=tk.NORMAL)
+
+    def _get_duration_ffprobe(self) -> None:
+        """Obtiene la duración vía ffprobe en un hilo."""
+        def _worker():
+            try:
+                ff_dir = str(APP_DIR / "ffmpeg")
+                probe = str(Path(ff_dir) / "ffprobe.exe")
+                if not Path(probe).exists():
+                    probe = "ffprobe"
+                res = subprocess.run(
+                    [probe, "-v", "error", "-show_entries", "format=duration",
+                     "-of", "default=noprint_wrappers=1:nokey=1",
+                     self._stream_url],
+                    capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW
+                )
+                dur = float(res.stdout.strip())
+                self.window.after(0, lambda: self._set_duration(dur))
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _set_duration(self, dur: float) -> None:
+        self.duracion = dur
+        self.t_fin_seg = dur
+        self.slider_tiempo.config(to=max(0.1, dur))
+        self.lbl_fin_val.config(text=self.formato_tiempo(dur))
+        self.lbl_tiempo_actual.config(text=f"00:00 / {self.formato_tiempo(dur)}")
+
+    def _draw_audio_icon(self) -> None:
+        """Dibuja un ícono de audio en el canvas."""
+        self.canvas.delete("all")
+        w = max(self.canvas.winfo_width(), 200)
+        h = max(self.canvas.winfo_height(), 120)
+        self.canvas.create_text(w // 2, h // 2, text="🎵", font=("Segoe UI", 48), fill="#1976D2")
+        self.canvas.create_text(w // 2, h // 2 + 54, text="Audio — sin preview de video",
+                                font=("Segoe UI", 10), fill="#888888")
+
+    def _open_cap(self, path_or_url: str) -> None:
+        """Abre cv2.VideoCapture con un archivo local o URL de stream."""
+        if self.cap:
+            try:
+                self.cap.release()
+            except Exception:
+                pass
+            self.cap = None
+        if self.reproduciendo:
+            self.toggle_reproducir()
+
+        self.lbl_info.config(text="Abriendo stream…", fg="orange")
+        self.window.update_idletasks()
+
+        try:
+            self.cap = cv2.VideoCapture(path_or_url)
+        except Exception as e:
+            messagebox.showerror("Error", f"No se pudo abrir el stream:\n{e}", parent=self.window)
+            return
+
+        if not self.cap or not self.cap.isOpened():
+            messagebox.showerror("Error", "cv2 no pudo abrir el stream.\n"
+                                 "(Los streams DASH separados no son compatibles con OpenCV.)",
+                                 parent=self.window)
+            self.cap = None
+            return
+
+        self.fps = self.cap.get(cv2.CAP_PROP_FPS)
+        if not self.fps or self.fps <= 0 or self.fps > 240:
+            self.fps = 30.0
+        self.total_frames = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        self.duracion = (self.total_frames / self.fps) if self.fps > 0 and self.total_frames > 0 else 0.0
+
+        self.ruta_video = path_or_url
+        self.t_inicio_seg = 0.0
+        self.t_fin_seg = self.duracion if self.duracion > 0 else 99999.0
+
+        self.slider_tiempo.config(to=max(0.1, self.t_fin_seg))
+        self.slider_tiempo.set(0)
+        self.lbl_inicio_val.config(text=self.formato_tiempo(0))
+        self.lbl_fin_val.config(text=self.formato_tiempo(self.duracion))
+
+        basename = os.path.basename(path_or_url)[:50] if not path_or_url.startswith("http") else (self.source_url[:50] if self.source_url else path_or_url[:50])
+        self.lbl_info.config(text=basename, fg="green")
+
+        self.btn_play.config(state=tk.NORMAL, text="▶ Reproducir Vista Previa")
+        self.btn_set_inicio.config(state=tk.NORMAL)
+        self.btn_set_fin.config(state=tk.NORMAL)
+        self.btn_cortar.config(state=tk.NORMAL)
+
+        self.mostrar_frame_en_segundo(0)
+
+    # ── Cargar archivo local (ruta) ───────────────────────────────────────────
+    def cargar_video_ruta(self, archivo: str) -> None:
+        if not archivo or not os.path.isfile(archivo):
+            return
+        ext = Path(archivo).suffix.lower()
+        if ext in (".mp3", ".m4a", ".ogg", ".opus", ".flac", ".wav"):
+            self._is_audio_only = True
+            self.ruta_video = os.path.abspath(archivo)
+            self._stream_url = ""
+            self.lbl_info.config(text=os.path.basename(archivo), fg="green")
+            self._get_duration_local(archivo)
+            self._draw_audio_icon()
+            self.btn_play.config(state=tk.DISABLED, text="🎵 Audio (sin preview de video)")
+            self.btn_set_inicio.config(state=tk.NORMAL)
+            self.btn_set_fin.config(state=tk.NORMAL)
+            self.btn_cortar.config(state=tk.NORMAL)
+        else:
+            self._is_audio_only = False
+            self._open_cap(os.path.abspath(archivo))
+
+    def _get_duration_local(self, path: str) -> None:
+        def _worker():
+            try:
+                ff_dir = str(APP_DIR / "ffmpeg")
+                probe = str(Path(ff_dir) / "ffprobe.exe")
+                if not Path(probe).exists():
+                    probe = "ffprobe"
+                res = subprocess.run(
+                    [probe, "-v", "error", "-show_entries", "format=duration",
+                     "-of", "default=noprint_wrappers=1:nokey=1", path],
+                    capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW
+                )
+                dur = float(res.stdout.strip())
+                self.window.after(0, lambda: self._set_duration(dur))
+            except Exception:
+                pass
+        threading.Thread(target=_worker, daemon=True).start()
+
+    # ── Formato de tiempo ─────────────────────────────────────────────────────
+    def formato_tiempo(self, segundos) -> str:
+        segundos = max(0.0, float(segundos))
+        h = int(segundos // 3600)
+        m = int((segundos % 3600) // 60)
+        s = int(segundos % 60)
+        if h > 0:
+            return f"{h:02d}:{m:02d}:{s:02d}"
+        return f"{m:02d}:{s:02d}"
+
+    # ── Mostrar frame en segundo ──────────────────────────────────────────────
+    def mostrar_frame_en_segundo(self, segundos) -> None:
+        if not self.cap or not self.cap.isOpened():
+            return
+        segundos = max(0.0, min(float(segundos), self.duracion if self.duracion > 0 else 9999))
+        frame_id = int(segundos * self.fps)
+        self.cap.set(cv2.CAP_PROP_POS_FRAMES, frame_id)
+        ret, frame = self.cap.read()
+        if ret:
+            self._last_frame = frame
+            self.actualizar_canvas(frame)
+            self.lbl_tiempo_actual.config(
+                text=f"{self.formato_tiempo(segundos)} / {self.formato_tiempo(self.duracion)}"
+            )
+
+    def actualizar_canvas(self, frame) -> None:
+        if not self.window.winfo_exists():
+            return
+        canvas_w = self.canvas.winfo_width()
+        canvas_h = self.canvas.winfo_height()
+        if canvas_w < 10 or canvas_h < 10:
+            canvas_w, canvas_h = 400, 220
+        h, w = frame.shape[:2]
+        factor = min(canvas_w / w, canvas_h / h)
+        nuevo_w = max(1, int(w * factor))
+        nuevo_h = max(1, int(h * factor))
+        frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        img_pil = Image.fromarray(frame_rgb).resize((nuevo_w, nuevo_h), Image.Resampling.BILINEAR)
+        self.img_tk = ImageTk.PhotoImage(image=img_pil)
+        self.canvas.delete("all")
+        self.canvas.create_image(canvas_w // 2, canvas_h // 2, image=self.img_tk, anchor=tk.CENTER)
+
+    def on_slider_cambio(self, valor) -> None:
+        if not self.reproduciendo:
+            self.mostrar_frame_en_segundo(float(valor))
+
+    # ── Marcadores ────────────────────────────────────────────────────────────
+    def marcar_inicio(self) -> None:
+        self.t_inicio_seg = float(self.slider_tiempo.get())
+        if self.t_inicio_seg >= self.t_fin_seg and self.duracion > 0:
+            self.t_fin_seg = self.duracion
+            self.lbl_fin_val.config(text=self.formato_tiempo(self.t_fin_seg))
+        self.lbl_inicio_val.config(text=self.formato_tiempo(self.t_inicio_seg))
+
+    def marcar_fin(self) -> None:
+        self.t_fin_seg = float(self.slider_tiempo.get())
+        if self.t_fin_seg <= self.t_inicio_seg:
+            self.t_inicio_seg = 0.0
+            self.lbl_inicio_val.config(text=self.formato_tiempo(self.t_inicio_seg))
+        self.lbl_fin_val.config(text=self.formato_tiempo(self.t_fin_seg))
+
+    # ── Reproducción ──────────────────────────────────────────────────────────
+    def toggle_reproducir(self) -> None:
+        if self._is_audio_only:
+            return
+        if not self.reproduciendo:
+            self.reproduciendo = True
+            self.btn_play.config(text="⏸ Pausa")
+            t_actual = float(self.slider_tiempo.get())
+            if t_actual >= self.duracion or (self.t_fin_seg > 0 and t_actual >= self.t_fin_seg):
+                t_actual = self.t_inicio_seg
+            frame_id = int(t_actual * self.fps)
+            if self.cap:
+                self.cap.set(cv2.CAP_PROP_POS_FRAMES, frame_id)
+            self.reproducir_bucle()
+        else:
+            self.reproduciendo = False
+            self.btn_play.config(text="▶ Reproducir Vista Previa")
+            if self.after_id:
+                try:
+                    self.window.after_cancel(self.after_id)
+                except Exception:
+                    pass
+                self.after_id = None
+
+    def reproducir_bucle(self) -> None:
+        if not self.reproduciendo:
+            return
+        if not self.cap or not self.cap.isOpened():
+            self.toggle_reproducir()
+            return
+        ret, frame = self.cap.read()
+        if not ret:
+            self.toggle_reproducir()
+            return
+        pos_frames = self.cap.get(cv2.CAP_PROP_POS_FRAMES)
+        t_actual = (pos_frames / self.fps) if self.fps > 0 else 0.0
+        t_fin_check = self.t_fin_seg if self.t_fin_seg > 0 else self.duracion
+        if self.duracion > 0 and t_actual >= self.duracion:
+            self.toggle_reproducir()
+            return
+        if t_fin_check > 0 and t_actual >= t_fin_check:
+            self.toggle_reproducir()
+            return
+        self.slider_tiempo.set(t_actual)
+        self._last_frame = frame
+        self.actualizar_canvas(frame)
+        self.lbl_tiempo_actual.config(
+            text=f"{self.formato_tiempo(t_actual)} / {self.formato_tiempo(self.duracion)}"
+        )
+        delay = int(1000 / self.fps) if self.fps > 0 else 33
+        self.after_id = self.window.after(delay, self.reproducir_bucle)
+
+    # ── Cortar subtítulos ─────────────────────────────────────────────────────
+    @staticmethod
+    def _parse_srt_time(t: str) -> float:
+        """Convierte '00:01:23,456' a segundos."""
+        t = t.replace(",", ".")
+        parts = t.split(":")
+        if len(parts) == 3:
+            h, m, s = parts
+            return int(h) * 3600 + int(m) * 60 + float(s)
+        if len(parts) == 2:
+            m, s = parts
+            return int(m) * 60 + float(s)
+        return float(t)
+
+    @staticmethod
+    def _format_srt_time(sec: float) -> str:
+        """Convierte segundos a '00:01:23,456'."""
+        sec = max(0.0, sec)
+        h = int(sec // 3600)
+        m = int((sec % 3600) // 60)
+        s = sec % 60
+        ms = int(round((s - int(s)) * 1000))
+        return f"{h:02d}:{m:02d}:{int(s):02d},{ms:03d}"
+
+    def _cut_srt(self, src: Path, dst: Path, t_ini: float, t_fin: float) -> bool:
+        """Recorta un .srt al rango [t_ini, t_fin] y lo guarda en dst. Retorna True si OK."""
+        try:
+            text = src.read_text(encoding="utf-8", errors="replace")
+            blocks = re.split(r"\n\n+", text.strip())
+            new_blocks = []
+            idx = 1
+            for block in blocks:
+                lines_b = block.strip().splitlines()
+                if len(lines_b) < 2:
+                    continue
+                # Segunda línea = timestamps
+                ts_line = ""
+                text_lines = []
+                for i, bl in enumerate(lines_b):
+                    if "-->" in bl:
+                        ts_line = bl
+                        text_lines = lines_b[i + 1:]
+                        break
+                if not ts_line:
+                    continue
+                parts = ts_line.split("-->")
+                if len(parts) < 2:
+                    continue
+                ts_start = CortadorVideoApp._parse_srt_time(parts[0].strip())
+                ts_end = CortadorVideoApp._parse_srt_time(parts[1].strip().split()[0])
+                # Saltar si está fuera del rango
+                if ts_end <= t_ini or ts_start >= t_fin:
+                    continue
+                # Ajustar tiempos al rango
+                new_start = max(0.0, ts_start - t_ini)
+                new_end = max(0.0, ts_end - t_ini)
+                new_ts = f"{CortadorVideoApp._format_srt_time(new_start)} --> {CortadorVideoApp._format_srt_time(new_end)}"
+                new_blocks.append(f"{idx}\n{new_ts}\n" + "\n".join(text_lines))
+                idx += 1
+            dst.write_text("\n\n".join(new_blocks) + "\n", encoding="utf-8")
+            return True
+        except Exception:
+            return False
+
+    def _cut_vtt(self, src: Path, dst: Path, t_ini: float, t_fin: float) -> bool:
+        """Recorta un .vtt al rango [t_ini, t_fin]."""
+        try:
+            text = src.read_text(encoding="utf-8", errors="replace")
+            lines_all = text.splitlines()
+            out_lines = ["WEBVTT", ""]
+            i = 0
+            # Saltar encabezado WEBVTT
+            while i < len(lines_all) and not ("-->" in lines_all[i]):
+                i += 1
+            while i < len(lines_all):
+                line = lines_all[i]
+                if "-->" in line:
+                    parts = line.split("-->")
+                    ts_start = CortadorVideoApp._parse_srt_time(parts[0].strip().replace(".", ","))
+                    ts_end_part = parts[1].strip().split()[0]
+                    ts_end = CortadorVideoApp._parse_srt_time(ts_end_part.replace(".", ","))
+                    i += 1
+                    cue_lines = []
+                    while i < len(lines_all) and lines_all[i].strip():
+                        cue_lines.append(lines_all[i])
+                        i += 1
+                    if ts_end > t_ini and ts_start < t_fin:
+                        new_start = max(0.0, ts_start - t_ini)
+                        new_end = max(0.0, ts_end - t_ini)
+                        s_str = CortadorVideoApp._format_srt_time(new_start).replace(",", ".")
+                        e_str = CortadorVideoApp._format_srt_time(new_end).replace(",", ".")
+                        out_lines.append(f"{s_str} --> {e_str}")
+                        out_lines.extend(cue_lines)
+                        out_lines.append("")
+                else:
+                    i += 1
+            dst.write_text("\n".join(out_lines), encoding="utf-8")
+            return True
+        except Exception:
+            return False
+
+    def _find_subtitle_files(self, video_path: str) -> list:
+        """Busca archivos .srt/.vtt junto al video."""
+        if not video_path or video_path.startswith("http"):
+            return []
+        p = Path(video_path)
+        subs = []
+        for ext in (".srt", ".vtt"):
+            # Mismo nombre que el video
+            candidate = p.with_suffix(ext)
+            if candidate.is_file():
+                subs.append(candidate)
+            # Mismo nombre con sufijos de idioma: video.es.srt, video.en.srt
+            for s in p.parent.glob(f"{re.escape(p.stem)}.*{ext}"):
+                if s not in subs and s.is_file():
+                    subs.append(s)
+        return subs
+
+    # ── Exportar clip ─────────────────────────────────────────────────────────
+    def cortar_video(self) -> None:
+        if self.exportando:
+            return
+        if self.t_inicio_seg >= self.t_fin_seg and self.t_fin_seg > 0:
+            messagebox.showerror("Error", "El tiempo de inicio debe ser menor que el de fin.",
+                                 parent=self.window)
+            return
+
+        # Determinar nombre por defecto
+        if self.ruta_video and not self.ruta_video.startswith("http"):
+            stem = Path(self.ruta_video).stem
+            ext_default = Path(self.ruta_video).suffix or ".mp4"
+        else:
+            stem = "clip_stream"
+            ext_default = ".mp4"
+
+        default_name = f"clip_{stem}{ext_default}"
+        initial_dir = str(Path(self.ruta_video).parent) if (self.ruta_video and not self.ruta_video.startswith("http")) else ""
+
+        ruta_salida = filedialog.asksaveasfilename(
+            parent=self.window,
+            title="Guardar clip recortado",
+            initialdir=initial_dir,
+            initialfile=default_name,
+            defaultextension=ext_default,
+            filetypes=[("Archivo MP4", "*.mp4"), ("Archivo MP3", "*.mp3"),
+                       ("Todos los archivos", "*.*")]
+        )
+        if not ruta_salida:
+            return
+
+        if self.reproduciendo:
+            self.toggle_reproducir()
+
+        self.exportando = True
+        self.btn_cortar.config(state=tk.DISABLED, text="⏳ Exportando… por favor espera",
+                               bg="#757575")
+        self.btn_cargar.config(state=tk.DISABLED)
+        self.btn_stream.config(state=tk.DISABLED)
+        self.btn_play.config(state=tk.DISABLED)
+
+        t_inicio = self.t_inicio_seg
+        t_fin = self.t_fin_seg
+        ruta_in = self._stream_url if self._stream_url and self.ruta_video.startswith("http") else self.ruta_video
+        cut_subs = self.cut_subs_var.get()
+        sub_files = self._find_subtitle_files(self.ruta_video) if cut_subs else []
+
+        def _worker():
+            error_msg = None
+            subs_cut = []
+            try:
+                ff = ffmpeg_path()
+                if not ff:
+                    raise RuntimeError("No se encontró FFmpeg.")
+                cmd = [
+                    ff, "-y",
+                    "-ss", str(t_inicio),
+                    "-to", str(t_fin),
+                    "-i", ruta_in,
+                    "-c", "copy",   # copia sin re-encodear (rápido)
+                    ruta_salida
+                ]
+                res = subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW, timeout=600)
+                if res.returncode != 0:
+                    # Intentar con re-encode si copy falla
+                    cmd2 = [
+                        ff, "-y",
+                        "-ss", str(t_inicio), "-to", str(t_fin),
+                        "-i", ruta_in,
+                        "-c:v", "libx264", "-c:a", "aac",
+                        ruta_salida
+                    ]
+                    res2 = subprocess.run(cmd2, capture_output=True, creationflags=NO_WINDOW, timeout=600)
+                    if res2.returncode != 0:
+                        raise RuntimeError(res2.stderr.decode("utf-8", "replace")[-600:])
+
+                # Recortar subtítulos
+                if cut_subs and sub_files:
+                    out_p = Path(ruta_salida)
+                    for sf in sub_files:
+                        suffix = sf.suffix.lower()
+                        # Mantener el sufijo de idioma si lo tiene
+                        lang_part = sf.stem[len(Path(self.ruta_video).stem):] if not self.ruta_video.startswith("http") else ""
+                        dst_sub = out_p.with_name(out_p.stem + lang_part + suffix)
+                        ok = False
+                        if suffix == ".srt":
+                            ok = self._cut_srt(sf, dst_sub, t_inicio, t_fin)
+                        elif suffix == ".vtt":
+                            ok = self._cut_vtt(sf, dst_sub, t_inicio, t_fin)
+                        if ok:
+                            subs_cut.append(str(dst_sub))
+            except Exception as e:
+                error_msg = str(e)
+
+            def _finish():
+                self.exportando = False
+                if not self.window.winfo_exists():
+                    return
+                self.btn_cortar.config(state=tk.NORMAL, text="✂ Exportar Clip Sin Intro/Outro",
+                                       bg="#388E3C")
+                self.btn_cargar.config(state=tk.NORMAL)
+                self.btn_stream.config(state=tk.NORMAL)
+                self.btn_play.config(state=tk.NORMAL if not self._is_audio_only else tk.DISABLED)
+                if error_msg:
+                    messagebox.showerror("Error", f"Ocurrió un error al exportar:\n{error_msg}",
+                                         parent=self.window)
+                else:
+                    sub_msg = ""
+                    if subs_cut:
+                        sub_msg = f"\n\n✂ Subtítulos recortados:\n" + "\n".join(
+                            os.path.basename(s) for s in subs_cut)
+                    messagebox.showinfo(
+                        "Éxito",
+                        f"¡Clip exportado correctamente!\n\n{ruta_salida}{sub_msg}",
+                        parent=self.window
+                    )
+
+            try:
+                self.window.after(0, _finish)
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    # ── Cerrar ────────────────────────────────────────────────────────────────
+    def al_cerrar(self) -> None:
+        if self.after_id:
+            try:
+                self.window.after_cancel(self.after_id)
+            except Exception:
+                pass
+            self.after_id = None
+        self.reproduciendo = False
+        if self.cap:
+            try:
+                self.cap.release()
+            except Exception:
+                pass
+            self.cap = None
+        try:
+            self.window.destroy()
+        except Exception:
+            pass
+
+
+class App:
+    def __init__(self, root: tk.Tk) -> None:
+        self.root = root
+        self.settings = load_config()
+        set_cookies(self.settings.get("cookies"))
+        self.events: "queue.Queue[tuple]" = queue.Queue()
+        # Motor de descarga (Archivo → Motor de descarga). Si ytl-mds no está disponible, se usa el clásico.
+        self.engine = self.settings.get("engine") if self.settings.get("engine") in ENGINES else "classic"
+        self._engine_warning = ""
+        if self.engine == "ytl-mds":
+            ok, why = mds_available()
+            if not ok:
+                self.engine, self._engine_warning = "classic", why
+        self.engine_var = tk.StringVar(value=self.engine)
+        self.manager = self.make_manager(self.engine)
+        self.fetcher = MetadataFetcher(self.events)
+        self.jobs: dict[int, Job] = {}
+        self.folders: dict[int, Folder] = {}
+        self.fid_counter = itertools.count(1)
+        self.tabs: dict[str, MediaTab] = {}
+        self.uid_counter = itertools.count(1)
+        self._updating = False
+        self.browser_win = None
+        self.monitor_win = None
+        self.jd: JDownloaderView | None = None
+        self.theme_mode = self.settings.get("theme") if self.settings.get("theme") in PALETTES else "light"
+        self.ui_style = self.settings.get("ui_style") if self.settings.get("ui_style") in ("classic", "jd2") else "classic"
+        self.theme_var = tk.StringVar(value=self.theme_mode)
+        self.style_var = tk.StringVar(value=self.ui_style)
+        self.scan_var = tk.BooleanVar(value=bool(self.settings.get("scan", True)))
+        self.playlist_numbering_var = tk.BooleanVar(value=bool(self.settings.get("playlist_numbering", True)))
+        self.status_var = tk.StringVar(value="Listo")
+        self.counts_var = tk.StringVar()
+        self.detail_var = tk.StringVar(value="")
+        self.sounds = SoundPlayer(APP_DIR / "sounds", bool(self.settings.get("sounds", True)))
+        self.sounds_var = tk.BooleanVar(value=self.sounds.enabled)
+        self.background = False
+        self.tray: TrayIcon | None = None
+        self._closing: str | None = None
+        self._global_peak = 0.0
+        self._last_global = 0.0
+
+        root.report_callback_exception = self._on_callback_error
+        self._setup_window()
+        self._build_menu()
+        self.log_window = LogWindow(root, self._on_log_visibility)
+        self._build_bottom_bar()
+        self._build_main_area()
+        self.theme = ThemeManager(root, self.theme_mode, self._on_palette)
+        self.theme.aplicar()
+        self._apply_ui_style(self.ui_style)
+        self.update_counts()
+        root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self._poll_events()
+        self._startup_checks()
+        self.root.after(400, lambda: self.sounds.play("startup"))
+        self.root.after(4000, lambda: self.check_app_update(manual=False))
+
+    # ------------------------------------------------------------ construcción
+    def _setup_window(self) -> None:
+        self.root.title(APP_TITLE)
+        self.root.geometry("1120x740")
+        self.root.minsize(960, 600)
+        p = PALETTES.get(self.theme_mode, DARK)
+        try:
+            self.root.configure(bg=p.bg)
+        except tk.TclError:
+            pass
+        style = ttk.Style(self.root)
+        try:
+            if "vista" in style.theme_names():
+                style.theme_use("vista")
+            elif "clam" in style.theme_names():
+                style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure("Treeview", rowheight=24)
+        style.configure("Media.Treeview", rowheight=THUMB_SIZE[1] + 10)  # alto de fila con miniatura
+        self._load_icon()
+
+    def _load_icon(self) -> None:
+        for name in ("icon.ico", "icon.png"):
+            path = APP_DIR / name
+            if not path.is_file():
+                continue
+            try:
+                if path.suffix.lower() == ".ico":
+                    self.root.iconbitmap(default=str(path))
+                    return
+                image = ImageTk.PhotoImage(Image.open(path)) if PIL_OK else tk.PhotoImage(file=str(path))
+                self.root.iconphoto(True, image)
+                self.root._icon_ref = image  # type: ignore[attr-defined]
+                return
+            except Exception:
+                continue
+
+    def _build_menu(self) -> None:
+        # Mantener referencias explícitas permite repintar también la barra nativa y los submenús.
+        self._menu_widgets = []
+        def make_menu(parent, **kwargs):
+            menu = tk.Menu(parent, **kwargs)
+            self._menu_widgets.append(menu)
+            return menu
+
+        bar = make_menu(self.root, tearoff=0)
+        self.menu_bar = bar
+
+        file_menu = make_menu(bar, tearoff=0)
+        file_menu.add_command(label="Abrir carpeta temporal", command=lambda: open_folder(TEMP_DIR))
+        file_menu.add_command(label="Mover temporales a Música/Videos…", command=self.move_now)
+        file_menu.add_command(label="Borrar temporales…", command=self.delete_now)
+        file_menu.add_separator()
+        file_menu.add_command(label="Abrir navegador", command=self.open_browser)
+        file_menu.add_command(label="Cortador de clips…", command=self.open_clip_editor)
+        file_menu.add_command(label="Sesión / cookies…", command=self.open_cookies)
+        engine_menu = make_menu(file_menu, tearoff=0)
+        for value, label in ENGINES.items():
+            engine_menu.add_radiobutton(label=label, value=value, variable=self.engine_var,
+                                        command=lambda: self.change_engine(self.engine_var.get()))
+        file_menu.add_cascade(label="Motor de descarga", menu=engine_menu)
+        file_menu.add_separator()
+        file_menu.add_command(label="Pausar descargas", command=self.pause_downloads)
+        file_menu.add_command(label="Reanudar descargas", command=self.resume_downloads)
+        file_menu.add_command(label="Cancelar y borrar parciales…", command=self.cancel_and_discard)
+        file_menu.add_command(label="⟳ Actualizar yt-dlp", command=self.update_ytdlp)
+        file_menu.add_separator()
+        file_menu.add_command(label="Salir", command=self.on_close)
+        bar.add_cascade(label="Archivo", menu=file_menu)
+
+        self.view_menu = make_menu(bar, tearoff=0)
+        self.view_menu.add_command(label="Mostrar registro", command=lambda: self.log_window.toggle())  # índice 0
+        self.view_menu.add_command(label="Gráficas de velocidad y disco", command=self.open_monitor)
+        self.view_menu.add_separator()
+        theme_menu = make_menu(self.view_menu, tearoff=0)
+        theme_menu.add_radiobutton(label="Modo claro", value="light", variable=self.theme_var,
+                                   command=lambda: self._set_theme(self.theme_var.get()))
+        theme_menu.add_radiobutton(label="Modo oscuro", value="dark", variable=self.theme_var,
+                                   command=lambda: self._set_theme(self.theme_var.get()))
+        theme_menu.add_separator()
+        theme_menu.add_radiobutton(label="Frutiger Aero (azul cristal)", value="aero", variable=self.theme_var,
+                                   command=lambda: self._set_theme(self.theme_var.get()))
+        theme_menu.add_radiobutton(label="Frutiger Metro", value="metro", variable=self.theme_var,
+                                   command=lambda: self._set_theme(self.theme_var.get()))
+        theme_menu.add_radiobutton(label="macOS Glass (claro)", value="macglass", variable=self.theme_var,
+                                   command=lambda: self._set_theme(self.theme_var.get()))
+        self.view_menu.add_cascade(label="Tema", menu=theme_menu)
+        self.view_menu.add_command(label="Alternar claro / oscuro   (Ctrl+D)", command=self._toggle_theme)
+        self.view_menu.add_command(
+            label="Reaplicar tema a barra de título",
+            command=lambda: apply_titlebar_theme(self.root, self.theme.palette))
+        self.view_menu.add_separator()
+        self.view_menu.add_checkbutton(
+            label="Numerar canciones de playlists (001 - título)",
+            variable=self.playlist_numbering_var, onvalue=True, offvalue=False,
+            command=self._set_playlist_numbering)
+        self.view_menu.add_checkbutton(label="Sonidos", variable=self.sounds_var, onvalue=True, offvalue=False,
+                                       command=self._set_sounds)
+        style_menu = make_menu(self.view_menu, tearoff=0)
+        style_menu.add_radiobutton(label="Clásico (YTLoader)", value="classic", variable=self.style_var,
+                                   command=lambda: self._set_ui_style(self.style_var.get()))
+        style_menu.add_radiobutton(label="Estilo JDownloader 2", value="jd2", variable=self.style_var,
+                                   command=lambda: self._set_ui_style(self.style_var.get()))
+        self.view_menu.add_cascade(label="Estilo de interfaz", menu=style_menu)
+        self.root.bind_all("<Control-d>", lambda _e: self._toggle_theme())
+        bar.add_cascade(label="Ver", menu=self.view_menu)
+
+        tools_menu = make_menu(bar, tearoff=0)
+        tools_menu.add_command(label="Cortador de clips (quitar intro/outro)…", command=self.open_clip_editor)
+        bar.add_cascade(label="Herramientas", menu=tools_menu)
+
+        help_menu = make_menu(bar, tearoff=0)
+        help_menu.add_command(label="Buscar actualizaciones de YTLoader…",
+                              command=lambda: self.check_app_update(manual=True))
+        help_menu.add_command(label="Acerca de", command=lambda: messagebox.showinfo(
+            APP_TITLE, "YTLoader: Fast, Portable & Seamless Downloader\nBasado en yt-dlp.\n\n"
+                       f"Carpeta de trabajo:\n{APP_DIR}"))
+        bar.add_cascade(label="Ayuda", menu=help_menu)
+
+        # La barra nativa de Windows no admite colores, así que se dibuja una barra propia
+        # (modo claro/oscuro) y cada botón abre el menú correspondiente con tk_popup.
+        _p0 = PALETTES.get(self.theme_mode, DARK)
+        self.menubar_frame = tk.Frame(self.root, bg=_p0.surface, bd=0, highlightthickness=0)
+        self.menubar_frame.pack(side="top", fill="x")
+        self._menubuttons = []
+
+        def _post(btn, menu_obj):
+            try:
+                menu_obj.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+            finally:
+                try:
+                    menu_obj.grab_release()
+                except tk.TclError:
+                    pass
+
+        for text, menu_obj in (("Archivo", file_menu), ("Ver", self.view_menu),
+                               ("Herramientas", tools_menu), ("Ayuda", help_menu)):
+            btn = tk.Button(self.menubar_frame, text=text, relief="flat", bd=0, padx=10, pady=4,
+                            font=("Segoe UI", 9), cursor="arrow", takefocus=0,
+                            bg=_p0.surface, fg=_p0.fg,
+                            activebackground=_p0.select_bg, activeforeground=_p0.select_fg,
+                            highlightthickness=0)
+            btn.configure(command=lambda b=btn, m=menu_obj: _post(b, m))
+            btn.pack(side="left")
+            btn.bind("<Enter>", lambda _e, b=btn: b.configure(bg=self.theme.palette.select_bg, fg=self.theme.palette.select_fg) if hasattr(self, "theme") else None)
+            btn.bind("<Leave>", lambda _e, b=btn: b.configure(bg=self.theme.palette.surface, fg=self.theme.palette.fg) if hasattr(self, "theme") else None)
+            self._menubuttons.append(btn)
+
+        self.menubar_sep = tk.Frame(self.root, height=1, bg=_p0.border, bd=0, highlightthickness=0)
+        self.menubar_sep.pack(side="top", fill="x")
+
+    def _on_log_visibility(self, visible: bool) -> None:
+        self.view_menu.entryconfigure(0, label="Ocultar registro" if visible else "Mostrar registro")
+
+    def _apply_menu_palette(self, p: Palette) -> None:
+        """Aplica colores explícitos a la barra Archivo/Ver, menús y submenús clásicos de Tk."""
+        for menu in getattr(self, "_menu_widgets", []):
+            try:
+                menu.configure(bg=p.surface, fg=p.fg, activebackground=p.select_bg,
+                               activeforeground=p.select_fg, disabledforeground=p.fg_muted,
+                               selectcolor=p.accent, borderwidth=0, relief="flat",
+                               activeborderwidth=0, bd=0)
+            except tk.TclError:
+                pass
+        for w, kw in ((getattr(self, "menubar_frame", None), {"bg": p.surface}),
+                      (getattr(self, "menubar_sep", None), {"bg": p.border})):
+            try:
+                if w is not None:
+                    w.configure(**kw)
+            except tk.TclError:
+                pass
+        for btn in getattr(self, "_menubuttons", []):
+            try:
+                btn.configure(bg=p.surface, fg=p.fg, activebackground=p.select_bg,
+                              activeforeground=p.select_fg)
+            except tk.TclError:
+                pass
+
+    def open_monitor(self) -> None:
+        try:
+            if self.monitor_win is not None and self.monitor_win.top.winfo_exists():
+                self.monitor_win.top.deiconify()
+                self.monitor_win.top.lift()
+                return
+        except tk.TclError:
+            pass
+        self.monitor_win = MonitorWindow(self)
+
+    def _build_bottom_bar(self) -> None:
+        bottom = ttk.Frame(self.root, padding=(8, 4, 8, 8))
+        bottom.pack(side="bottom", fill="x")
+
+        row1 = ttk.Frame(bottom)
+        row1.pack(fill="x")
+        self.progress = ttk.Progressbar(row1, mode="determinate", maximum=100)
+        self.progress.pack(side="left", fill="x", expand=True)
+        ttk.Label(row1, textvariable=self.status_var, width=40, anchor="e").pack(side="left", padx=(8, 0))
+
+        ttk.Label(bottom, textvariable=self.detail_var, anchor="w").pack(fill="x", pady=(3, 0))
+
+        row2 = ttk.Frame(bottom)
+        row2.pack(fill="x", pady=(6, 0))
+        ttk.Label(row2, textvariable=self.counts_var).pack(side="left")
+        ttk.Checkbutton(row2, text="🛡 Escanear con Windows Defender",
+                        variable=self.scan_var).pack(side="left", padx=(16, 0))
+        self.start_btn = ttk.Button(row2, text="⏬ Descargar todo", command=lambda: self.start_downloads(None))
+        self.start_btn.pack(side="right")
+        self.stop_btn = ttk.Button(row2, text="⏹ Detener", command=self.stop_downloads, state="disabled")
+        self.stop_btn.pack(side="right", padx=(0, 6))
+        self.pause_btn = ttk.Button(row2, text="⏸ Pausar", command=self.pause_downloads, state="disabled")
+        self.pause_btn.pack(side="right", padx=(0, 6))
+        self.resume_btn = ttk.Button(row2, text="▶ Reanudar", command=self.resume_downloads, state="disabled")
+        self.resume_btn.pack(side="right", padx=(0, 6))
+        ttk.Button(row2, text="📜 Registro", command=lambda: self.log_window.toggle()).pack(side="right", padx=(0, 6))
+        ttk.Button(row2, text="🌐 Navegador", command=self.open_browser).pack(side="right", padx=(0, 6))
+
+    def _build_main_area(self) -> None:
+        self.notebook = notebook = ttk.Notebook(self.root)
+        notebook.pack(fill="both", expand=True, padx=8, pady=(8, 0))
+        music_tab = MediaTab(notebook, self, "music", self._saved("music"))
+        video_tab = MediaTab(notebook, self, "video", self._saved("video"))
+        notebook.add(music_tab, text="🎵 Apartado de Música")
+        notebook.add(video_tab, text="🎬 Apartado de Video")
+        self.tabs = {"music": music_tab, "video": video_tab}
+        self.jd = JDownloaderView(self.root, self)  # oculta hasta elegir «Estilo JDownloader 2»
+
+    def _saved(self, kind: str) -> dict:
+        data = self.settings.get(kind)
+        return data if isinstance(data, dict) else {}
+
+    # ------------------------------------------------------------ configuración
+    def save_settings(self) -> None:
+        self.settings = {
+            "music": self.tabs["music"].export_settings(),
+            "video": self.tabs["video"].export_settings(),
+            "scan": bool(self.scan_var.get()),
+            "playlist_numbering": bool(self.playlist_numbering_var.get()),
+            "cookies": dict(COOKIES),
+            "theme": self.theme.mode if hasattr(self, "theme") else self.theme_mode,
+            "ui_style": self.ui_style,
+            "sounds": bool(self.sounds_var.get()),
+            "engine": self.engine,
+        }
+        save_config(self.settings)
+
+    # ------------------------------------------------------- motor de descarga
+    def make_manager(self, engine: str) -> DownloadManager:
+        return YtlMdsManager(self.events) if engine == "ytl-mds" else DownloadManager(self.events)
+
+    def change_engine(self, engine: str) -> None:
+        """Archivo → Motor de descarga. No se permite cambiar con una descarga en curso."""
+        if engine == self.engine:
+            return
+        if self.manager.running:
+            self.engine_var.set(self.engine)
+            messagebox.showinfo(APP_TITLE, "No se puede cambiar de motor con una descarga en curso.\n"
+                                           "Espera a que termine o pulsa «Detener».")
+            return
+        if engine == "ytl-mds":
+            ok, why = mds_available()
+            if not ok:
+                self.engine_var.set(self.engine)
+                messagebox.showerror(APP_TITLE, f"No se puede usar ytl-mds:\n{why}\n\nSe sigue con el motor clásico.")
+                return
+        self.engine = engine
+        self.manager = self.make_manager(engine)
+        self.save_settings()
+        self.log(f"⚙ Motor de descarga: {ENGINES[engine]}", "info")
+        if engine == "ytl-mds":
+            self.log("   Directos, listas en un solo elemento, subtítulos, multiaudio, cookies y formatos extra "
+                     "siguen usando el motor clásico.", "dim")
+        self.status_var.set(f"Motor: {ENGINES[engine]}")
+
+    # --------------------------------------------------------------------- log
+    def log(self, text: str, tag: str | None = None) -> None:
+        try:
+            self.log_window.write(text, tag)
+        except Exception:
+            pass
+
+    def _on_callback_error(self, exc, val, tb) -> None:
+        text = "".join(traceback.format_exception(exc, val, tb))
+        write_crash_log(text)
+        self.log("Error interno (guardado en error_log.txt):\n" + text, "error")
+
+    def _startup_checks(self) -> None:
+        self.log(f"Carpeta de la aplicación: {APP_DIR}", "dim")
+        self.log("yt-dlp.exe localizado ✔", "ok")
+        self.log(f"Motor de descarga: {ENGINES[self.engine]}", "info")
+        if self._engine_warning:
+            self.log(f"⚠ ytl-mds no está disponible ({self._engine_warning}); se usa el motor clásico.", "warn")
+        if ffmpeg_path() is None:
+            self.log("⚠ No se encontró ffmpeg.exe: sin él no se podrán convertir formatos.", "warn")
+        if find_defender() is None:
+            self.log("⚠ No se encontró MpCmdRun.exe: el escaneo se omitirá.", "warn")
+        if not deno_found():
+            self.log("⚠ YouTube: falta deno.exe junto a yt-dlp.exe (yt-dlp ≥ 2025.11 lo necesita para YouTube).", "warn")
+        if not PIL_OK:
+            self.log("⚠ Pillow no está instalado: no se mostrarán miniaturas (pip install pillow).", "warn")
+        if not PSUTIL_OK:
+            self.log("ℹ Para ver la actividad real de lectura/escritura del disco instala psutil: pip install psutil.", "dim")
+
+        def read_version() -> None:
+            try:
+                result = subprocess.run([str(YTDLP), "--version"], stdin=subprocess.DEVNULL, capture_output=True,
+                                        text=True, encoding="utf-8", errors="replace", timeout=60,
+                                        creationflags=NO_WINDOW, cwd=str(APP_DIR))
+                version = result.stdout.strip()
+                if version:
+                    self.events.put(("log", f"yt-dlp versión {version}", "dim"))
+            except Exception:
+                pass
+
+        threading.Thread(target=read_version, daemon=True).start()
+
+    # ---- actualizador de YTLoader (GitHub Releases)
+    def check_app_update(self, manual: bool = False) -> None:
+        if getattr(self, "_checking_app_update", False):
+            return
+        if GITHUB_REPO.startswith("TU_USUARIO"):
+            if manual:
+                messagebox.showinfo(APP_TITLE, "Configura GITHUB_REPO en el código (formato usuario/repositorio).")
+            return
+        self._checking_app_update = True
+
+        def work() -> None:
+            info, err = None, ""
+            try:
+                info = fetch_latest_release()
+            except Exception as exc:  # sin internet, repo sin releases, límite de la API…
+                err = str(exc)
+            self.events.put(("app_update", info, manual, err))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_app_update_result(self, info, manual: bool, err: str) -> None:
+        self._checking_app_update = False
+        if info is None:
+            if manual:
+                messagebox.showwarning(APP_TITLE, f"No se pudo buscar actualizaciones.\n\n{err}")
+            return
+        if info["version"] <= _parse_version(APP_VERSION):
+            if manual:
+                messagebox.showinfo(APP_TITLE, f"Ya tienes la última versión ({APP_VERSION}).")
+            return
+        notes = info["notes"][:600] + ("…" if len(info["notes"]) > 600 else "")
+        msg = f"Hay una nueva versión de YTLoader: {info['tag']} (tienes {APP_VERSION}).\n\n"
+        if notes:
+            msg += notes + "\n\n"
+        if not info["asset_url"]:
+            if messagebox.askyesno(APP_TITLE, msg + "¿Abrir la página de descarga?"):
+                webbrowser.open(info["page"])
+            return
+        if not messagebox.askyesno(APP_TITLE, msg + "¿Descargar e instalar ahora?"):
+            return
+        if self.manager.running:
+            messagebox.showinfo(APP_TITLE, "Espera a que terminen las descargas y vuelve a intentarlo.")
+            return
+        self.status_var.set(f"Descargando YTLoader {info['tag']}…")
+        self.log(f"⬆ Descargando actualización {info['tag']}…", "info")
+
+        def download() -> None:
+            import hashlib
+            try:
+                dest = Path(tempfile.gettempdir()) / info["asset_name"]
+                req = urllib.request.Request(info["asset_url"], headers={"User-Agent": "YTLoader-updater"})
+                sha = hashlib.sha256()
+                with urllib.request.urlopen(req, timeout=60) as resp, open(dest, "wb") as fh:
+                    while True:
+                        chunk = resp.read(1024 * 256)
+                        if not chunk:
+                            break
+                        fh.write(chunk)
+                        sha.update(chunk)
+                if info["sha256"] and sha.hexdigest().lower() != info["sha256"]:
+                    dest.unlink(missing_ok=True)
+                    raise RuntimeError("El archivo descargado no coincide con el hash SHA-256 publicado.")
+                self.events.put(("app_install", dest))
+            except Exception as exc:
+                self.events.put(("log", f"No se pudo descargar la actualización: {exc}", "error"))
+                self.events.put(("statusbar", "Error al descargar la actualización"))
+
+        threading.Thread(target=download, daemon=True).start()
+
+    def _launch_installer(self, path: Path) -> None:
+        try:
+            subprocess.Popen([str(path), "/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"],
+                             cwd=str(path.parent))
+        except Exception as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo iniciar el instalador:\n{exc}")
+            return
+        self.on_close()
+
+    def update_ytdlp(self) -> None:
+        if self.manager.running:
+            messagebox.showinfo(APP_TITLE, "Espera a que terminen las descargas para actualizar yt-dlp.")
+            return
+        if self._updating:
+            return
+        self._updating = True
+        self.status_var.set("Actualizando yt-dlp…")
+        self.log("⟳ Buscando actualización de yt-dlp…", "info")
+
+        def work() -> None:
+            ok = False
+            try:
+                result = subprocess.run([str(YTDLP), "-U"], stdin=subprocess.DEVNULL, capture_output=True,
+                                        text=True, encoding="utf-8", errors="replace", timeout=300,
+                                        creationflags=NO_WINDOW, cwd=str(APP_DIR))
+                for line in (result.stdout + "\n" + result.stderr).splitlines():
+                    if line.strip():
+                        self.events.put(("log", "   " + line.strip(), "dim"))
+                ok = result.returncode == 0
+            except Exception as exc:
+                self.events.put(("log", f"No se pudo actualizar yt-dlp: {exc}", "error"))
+            self.events.put(("update_done", ok))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------------------------ trabajos
+    # ---- tema y estilo de interfaz
+    def rows(self, kind: str) -> RowViews:
+        """Actualiza las filas en TODAS las vistas (clásica y JDownloader 2)."""
+        return RowViews(self, kind)
+
+    def _on_palette(self, p: Palette) -> None:
+        self._apply_menu_palette(p)
+        for tab in self.tabs.values():
+            tab.apply_palette(p)
+        if self.jd is not None:
+            self.jd.apply_palette(p)
+        if self.monitor_win is not None:
+            try:
+                self.monitor_win.apply_palette(p)
+            except tk.TclError:
+                pass
+        # Propaga el tema a todas las ventanas secundarias abiertas.
+        for child in list(self.root.winfo_children()):
+            try:
+                if child.winfo_class() == "Toplevel" and child.winfo_viewable():
+                    apply_titlebar_theme(child, p)
+            except tk.TclError:
+                pass
+        # Guarda el nombre de la paleta para que las ventanas se pinten al abrirse.
+        if hasattr(self, "log_window"):
+            try:
+                self.log_window.top._palette_name = p.name  # type: ignore[attr-defined]
+            except Exception:
+                pass
+
+    def _set_theme(self, mode: str) -> None:
+        self.theme.aplicar(mode)
+        self.theme_var.set(self.theme.mode)
+        self.save_settings()
+
+    def _toggle_theme(self) -> None:
+        self._set_theme("light" if self.theme.mode == "dark" else "dark")
+
+    def _set_playlist_numbering(self) -> None:
+        """Guarda si se antepone el índice 001 - al nombre de cada archivo de playlist."""
+        self.settings["playlist_numbering"] = bool(self.playlist_numbering_var.get())
+        save_config(self.settings)
+        state = "activada" if self.playlist_numbering_var.get() else "desactivada"
+        self.log(f"Numeración de playlists {state}.", "info")
+
+    def _set_ui_style(self, style: str) -> None:
+        self._apply_ui_style(style)
+        self.save_settings()
+
+    def _apply_ui_style(self, style: str) -> None:
+        """Muestra la vista clásica (pestañas) o la de JDownloader 2. Ambas comparten los mismos datos."""
+        self.ui_style = style if style in ("classic", "jd2") else "classic"
+        self.style_var.set(self.ui_style)
+        self.notebook.pack_forget()
+        if self.jd is not None:
+            self.jd.pack_forget()
+        target = self.jd if (self.ui_style == "jd2" and self.jd is not None) else self.notebook
+        target.pack(fill="both", expand=True, padx=8, pady=(8, 0))
+
+    def active_kind(self) -> str:
+        """Tipo activo: 'music' o 'video' (pestaña visible o selector del panel de JDownloader 2)."""
+        if self.ui_style == "jd2" and self.jd is not None:
+            return self.jd.kind_var.get()
+        return "music" if self.notebook.index(self.notebook.select()) == 0 else "video"
+
+    def open_browser(self) -> None:
+        try:
+            if self.browser_win is not None and self.browser_win.top.winfo_exists():
+                self.browser_win.top.deiconify()
+                self.browser_win.top.lift()
+                return
+        except tk.TclError:
+            pass
+        self.browser_win = BrowserWindow(self)
+
+    def open_cookies(self) -> None:
+        CookiesDialog(self)
+
+    def open_clip_editor(self, initial_path: str = "", source_url: str = "", kind: str = "video") -> None:
+        if not CV2_OK:
+            messagebox.showerror(
+                APP_TITLE,
+                "Se requiere OpenCV para el cortador de clips.\nInstálalo con:\npip install opencv-python",
+                parent=self.root
+            )
+            return
+        CortadorVideoApp(self.root, initial_path=initial_path, app=self,
+                         source_url=source_url, kind=kind)
+
+    def has_job(self, kind: str, url: str) -> bool:
+        if any(f.kind == kind and f.source_url == url for f in self.folders.values()):
+            return True
+        return any(j.kind == kind and j.url == url and j.status != STATUS_OK for j in self.jobs.values())
+
+    def add_job(self, kind: str, url: str, fmt: str, quality: str, dest: str, cover: bool = True,
+                subtitles: bool = False, sub_langs: str = "es,en.*", sub_format: str = "srt",
+                sub_mode: str = "external", audio_multistreams: bool = False, audio_langs: str = "all") -> Job:
+        job = Job(uid=next(self.uid_counter), url=url, kind=kind, fmt=fmt, quality=quality, dest=dest,
+                  playlist=is_playlist_url(url), site=guess_site(url), cover=cover, subtitles=subtitles,
+                  sub_langs=sub_langs, sub_format=sub_format, sub_mode=sub_mode,
+                  audio_multistreams=audio_multistreams, audio_langs=audio_langs)
+        if self.engine == "ytl-mds":
+            motivo = motivo_bloqueo(url)
+            if motivo:  # se muestra en la tabla como error y no se consulta el sitio
+                job.blocked = motivo
+                job.status, job.meta_state = STATUS_ERROR, "fail"
+                job.error_text = f"ERROR: {motivo}"
+                self.log(f"🚫 Enlace rechazado: {motivo}. YTLoader no descarga contenido para adultos.", "error")
+        self.jobs[job.uid] = job
+        self.rows(kind).add_job_row(job)
+        self.update_counts()
+        return job
+
+    # ---- carpetas de playlist
+    def add_folder(self, kind: str, name: str, fmt: str, quality: str, dest: str, cover: bool = True,
+                   source_url: str = "", site: str = "", subtitles: bool = False,
+                   sub_langs: str = "es,en.*", sub_format: str = "srt", sub_mode: str = "external",
+                   audio_multistreams: bool = False, audio_langs: str = "all") -> Folder:
+        folder = Folder(fid=next(self.fid_counter), name=name, kind=kind, fmt=fmt, quality=quality, dest=dest,
+                        cover=cover, site=site, source_url=source_url, subtitles=subtitles,
+                        sub_langs=sub_langs, sub_format=sub_format, sub_mode=sub_mode,
+                        audio_multistreams=audio_multistreams, audio_langs=audio_langs)
+        self.folders[folder.fid] = folder
+        self.rows(kind).add_folder_row(folder)
+        return folder
+
+    def add_child(self, folder: Folder, url: str, title: str, duration: float) -> Job:
+        job = Job(uid=next(self.uid_counter), url=url, kind=folder.kind, fmt=folder.fmt, quality=folder.quality,
+                  dest=folder.dest, site=guess_site(url) or folder.site, title=title, music_title=title,
+                  duration=duration, meta_state="ok", cover=folder.cover, folder=folder,
+                  subtitles=folder.subtitles, sub_langs=folder.sub_langs,
+                  sub_format=folder.sub_format, sub_mode=folder.sub_mode,
+                  audio_multistreams=folder.audio_multistreams, audio_langs=folder.audio_langs)
+        self.jobs[job.uid] = job
+        folder.children.append(job)
+        return job
+
+    def remove_folder(self, folder: Folder) -> bool:
+        if any(j.status == STATUS_RUNNING for j in folder.children):
+            messagebox.showinfo(APP_TITLE, "No se puede quitar una carpeta que se está descargando.\n"
+                                           "Usa «Detener» primero.")
+            return False
+        for job in list(folder.children):
+            job.removed = True
+            self.jobs.pop(job.uid, None)
+        folder.children.clear()
+        self.folders.pop(folder.fid, None)
+        self.rows(folder.kind).remove_folder_row(folder)
+        self.update_counts()
+        return True
+
+    def move_jobs(self, jobs: list[Job], target: Folder | None) -> int:
+        """Mueve canciones entre carpetas. target=None las saca a la lista principal."""
+        moved = 0
+        touched: dict[int, Folder] = {}
+        for job in jobs:
+            if job.removed or job.status == STATUS_RUNNING:
+                continue
+            if target is not None and target.kind != job.kind:
+                continue
+            source = job.folder
+            if source is target:
+                continue
+            tab = self.rows(job.kind)
+            if source is None:  # estaba suelta: se quita su fila de la tabla
+                tab.remove_job_row(job.uid)
+            else:
+                if job in source.children:
+                    source.children.remove(job)
+                touched[source.fid] = source
+            job.folder = target
+            if target is None:  # sale a la lista principal: se vuelve a leer para tener miniatura y tamaño
+                job.include = True
+                tab.add_job_row(job)
+                self.fetcher.enqueue(job)
+            else:
+                target.children.append(job)
+                touched[target.fid] = target
+            moved += 1
+        for folder in touched.values():
+            self.rows(folder.kind).refresh_folder(folder)
+        self.update_counts()
+        return moved
+
+    def _convert_to_folder(self, job: Job, meta: dict, image) -> bool:
+        """Una playlist leída con éxito se convierte en carpeta con una fila por canción."""
+        items = meta.get("items") or []
+        if not items or len(items) * 2 < max(int(meta.get("entry_count", 0)), 1) or job.status != STATUS_PENDING:
+            return False
+        folder = self.add_folder(job.kind, meta["title"] or "Playlist", job.fmt, job.quality, job.dest,
+                                 cover=job.cover, source_url=job.url, site=job.site,
+                                 subtitles=job.subtitles, sub_langs=job.sub_langs,
+                                 sub_format=job.sub_format, sub_mode=job.sub_mode,
+                                 audio_multistreams=getattr(job, "audio_multistreams", False),
+                                 audio_langs=getattr(job, "audio_langs", "all"))
+        for item in items:
+            self.add_child(folder, item["url"], item["title"], item["duration"])
+        job.removed = True
+        self.jobs.pop(job.uid, None)
+        tab = self.rows(job.kind)
+        tab.remove_job_row(job.uid)
+        tab.refresh_folder(folder)
+        if image is not None and PIL_OK:
+            try:
+                tab.set_folder_thumbnail(folder, ImageTk.PhotoImage(image))
+            except Exception:
+                write_crash_log(traceback.format_exc())
+        total = int(meta.get("entry_count", len(items)))
+        extra = f" (se cargaron los primeros {len(items)} de {total})" if total > len(items) else ""
+        self.log(f"📁 «{folder.name}»: {len(items)} elementos{extra}. Doble clic en la carpeta para elegir cuáles bajar.",
+                 "info")
+        self.update_counts()
+        return True
+
+    def remove_jobs(self, kind: str, uids: list[int]) -> None:
+        blocked = 0
+        touched: dict[int, Folder] = {}
+        for uid in uids:
+            job = self.jobs.get(uid)
+            if job is None:
+                continue
+            if job.status == STATUS_RUNNING:
+                blocked += 1
+                continue
+            job.removed = True
+            del self.jobs[uid]
+            if job.folder is not None:
+                if job in job.folder.children:
+                    job.folder.children.remove(job)
+                touched[job.folder.fid] = job.folder
+            else:
+                self.rows(kind).remove_job_row(uid)
+        for folder in touched.values():
+            self.rows(folder.kind).refresh_folder(folder)
+        if blocked:
+            messagebox.showinfo(APP_TITLE, "No se puede quitar un elemento que se está descargando.\n"
+                                           "Usa «Detener» primero.")
+        self.update_counts()
+
+    def clear_completed(self, kind: str) -> None:
+        uids = [j.uid for j in self.jobs.values() if j.kind == kind and j.status == STATUS_OK]
+        before = {f.fid: len(f.children) for f in self.folders.values() if f.kind == kind}
+        self.remove_jobs(kind, uids)
+        for fid, count in before.items():  # carpetas que se quedaron vacías al limpiar
+            folder = self.folders.get(fid)
+            if folder is not None and count and not folder.children:
+                self.remove_folder(folder)
+
+    def set_status(self, job: Job, status: str) -> None:
+        job.status = status
+        if status != STATUS_RUNNING:
+            job.pct = 0.0
+            job.speed = 0.0
+            job.eta = 0.0
+            if status == STATUS_OK and job.total > 0:
+                job.loaded = job.total
+        if not job.removed:
+            self.rows(job.kind).refresh_job(job)
+        self._refresh_controls()
+
+    def update_counts(self) -> None:
+        music = sum(1 for j in self.jobs.values() if j.kind == "music")
+        video = sum(1 for j in self.jobs.values() if j.kind == "video")
+        self.counts_var.set(f"Elementos:  🎵 {music}   🎬 {video}")
+
+    # --------------------------------------------------------------- descargas
+    def start_downloads(self, jobs: list[Job] | None = None) -> None:
+        """jobs=None → todos los pendientes de ambas pestañas; si no, solo esos."""
+        if self.manager.running:
+            messagebox.showinfo(APP_TITLE, "Ya hay una descarga en curso. Espera a que termine o pulsa «Detener».")
+            return
+        candidates = list(self.jobs.values()) if jobs is None else jobs
+        # Un enlace que ytl-mds rechazó queda bloqueado aunque luego se cambie de motor
+        pending = [j for j in candidates if j.status != STATUS_OK and not j.removed and j.include and not j.blocked]
+        if not pending:
+            messagebox.showinfo(APP_TITLE, "No hay elementos pendientes.\n"
+                                           "Agrega enlaces en las pestañas de Música o Video.")
+            return
+        for job in pending:
+            self.set_status(job, STATUS_PENDING)
+        self.save_settings()
+        self._global_peak = 0.0
+        self._set_busy(True)
+        self.log(f"=== Iniciando {len(pending)} descarga(s) ===", "info")
+        if any(j.kind == "video" and j.quality == QUALITY_4K for j in pending):
+            self.log("🧪 4K experimental: YouTube solo ofrece 4K en VP9/AV1. Se recomienda MKV o WEBM; "
+                     "en MP4 el motor clásico prioriza H.264 y puede quedarse en 1080p.", "warn")
+        self.sounds.play("download_start")
+        self.manager.start(pending, self.scan_var.get())
+        self.update_global_progress()
+
+    def stop_downloads(self) -> None:
+        """Cancelar. Los parciales se conservan (así se puede reanudar); un directo se finaliza con lo grabado."""
+        if self.manager.running:
+            self.log("⏹ Deteniendo descargas…", "warn")
+            self.status_var.set("Deteniendo…")
+            self.sounds.play("cancel")
+            self.manager.stop()
+
+    def pause_downloads(self) -> None:
+        """Pausa = detener yt-dlp conservando los .part; «Reanudar» continúa donde se quedó (yt-dlp lo admite)."""
+        if not self.manager.running:
+            messagebox.showinfo(APP_TITLE, "No hay descargas en curso que pausar.")
+            return
+        if any(j.live and j.status == STATUS_RUNNING for j in self.manager.batch):
+            messagebox.showinfo(APP_TITLE, "Un directo en grabación no se puede pausar: la transmisión sigue "
+                                           "emitiendo.\nUsa «Detener» para terminar la grabación y conservar lo grabado.")
+            return
+        self.log("⏸ Pausando… (los archivos parciales se conservan para reanudar)", "warn")
+        self.status_var.set("Pausando…")
+        self.manager.pause()
+
+    def resume_downloads(self) -> None:
+        jobs = [j for j in self.jobs.values()
+                if j.status in (STATUS_PAUSED, STATUS_PENDING) and not j.removed and j.include]
+        if not jobs:
+            messagebox.showinfo(APP_TITLE, "No hay descargas pausadas ni pendientes.")
+            return
+        self.start_downloads(jobs)
+
+    def cancel_and_discard(self) -> None:
+        """Cancela y borra los parciales de esta tarea (con confirmación). No toca archivos completos ni ajenos."""
+        leftovers = [j for j in self.jobs.values() if j.status != STATUS_OK and j.artifacts]
+        if not self.manager.running and not leftovers:
+            messagebox.showinfo(APP_TITLE, "No hay archivos parciales de esta sesión que borrar.")
+            return
+        if not messagebox.askyesno(APP_TITLE, "Se cancelarán las descargas y se BORRARÁN los archivos parciales de esta "
+                                              "tarea.\n(No se tocan archivos completos que ya tenías ni otros ajenos.)\n\n"
+                                              "¿Continuar?"):
+            return
+        self.log("🗑 Cancelando y borrando el progreso…", "warn")
+        self.status_var.set("Cancelando…")
+        self.manager.stop(finalize_live=False)
+        self._wait_manager_then(self._discard_partials)
+
+    def _discard_partials(self) -> None:
+        removed = 0
+        for job in list(self.jobs.values()):
+            if job.status == STATUS_OK:
+                continue
+            removed += len(mds_discard_partials(job))  # parciales de ytl-mds (temp/_ytl-mds)
+            removed += len(discard_partial_files(job))
+            job.base_bytes = job.loaded = job.total = 0.0
+            if job.status in (STATUS_RUNNING, STATUS_PAUSED, STATUS_CANCELLED, STATUS_ERROR):
+                self.set_status(job, STATUS_PENDING)
+        self.log(f"🗑 {removed} archivo(s) parcial(es) eliminado(s).", "ok")
+        self.status_var.set("Progreso borrado")
+        self.update_global_progress(final=True)
+
+    def _drain_events(self) -> None:
+        try:
+            while True:
+                self._handle_event(self.events.get_nowait())
+        except queue.Empty:
+            pass
+
+    def _wait_manager_then(self, callback, tries: int = 0) -> None:
+        """Espera SIN bloquear a que el hilo de descargas termine y entonces ejecuta callback."""
+        if self.manager.running and tries < 100:  # hasta ~10 s
+            self.root.after(100, lambda: self._wait_manager_then(callback, tries + 1))
+            return
+        if self.manager.running:
+            self.log("⚠ yt-dlp tardó demasiado en detenerse; se continúa igualmente.", "warn")
+        self._drain_events()  # que los estados finales ya estén aplicados antes de seguir
+        callback()
+
+    def _set_busy(self, busy: bool) -> None:
+        self.start_btn.configure(state="disabled" if busy else "normal")
+        self.stop_btn.configure(state="normal" if busy else "disabled")
+        if self.jd is not None:
+            self.jd.set_busy(busy)
+        self._refresh_controls(busy)
+
+    def _refresh_controls(self, busy: bool | None = None) -> None:
+        busy = self.manager.running if busy is None else busy
+        paused = any(j.status == STATUS_PAUSED for j in self.jobs.values())
+        self.pause_btn.configure(state="normal" if busy else "disabled")
+        self.resume_btn.configure(state="normal" if (paused and not busy) else "disabled")
+
+    # ------------------------------------------------- progreso global real
+    def _set_progress(self, pct: float | None) -> None:
+        """pct=None → indeterminado (no se conoce el total); si no, porcentaje real."""
+        if pct is None:
+            if str(self.progress.cget("mode")) != "indeterminate":
+                self.progress.configure(mode="indeterminate")
+            if self.manager.running:
+                self.progress.start(15)
+        else:
+            self.progress.stop()
+            if str(self.progress.cget("mode")) != "determinate":
+                self.progress.configure(mode="determinate")
+            self.progress["value"] = pct
+
+    def _maybe_update_global(self) -> None:
+        now = time.monotonic()
+        if now - self._last_global >= 0.25:
+            self._last_global = now
+            self.update_global_progress()
+
+    def update_global_progress(self, final: bool = False) -> None:
+        """
+        Avance conjunto de la tarea. Solo hay porcentaje cuando se conoce el tamaño de TODOS los archivos
+        (los directos y las listas sin tamaños dan «indeterminado»: no se inventan porcentajes).
+        """
+        batch = [j for j in self.manager.batch if not j.removed and j.include]
+        if not batch:
+            self.detail_var.set("")
+            return
+        done = sum(1 for j in batch if j.status == STATUS_OK)
+        running = [j for j in batch if j.status == STATUS_RUNNING]
+        speed = sum(j.speed for j in running)
+        known = all(not j.live and job_total_bytes(j) > 0 for j in batch)
+        if known:
+            total = sum(job_total_bytes(j) for j in batch)
+            loaded = sum(job_total_bytes(j) if j.status == STATUS_OK else min(job_loaded_bytes(j), job_total_bytes(j))
+                         for j in batch)
+            pct = max(loaded / total * 100, self._global_peak) if not final else max(loaded / total * 100, 0.0)
+            self._global_peak = pct
+            eta = (total - loaded) / speed if speed > 0 else 0
+            text = (f"{pct:.1f}% · {jd_size(loaded, 1)} / {jd_size(total, 1)} · {jd_speed(speed)}"
+                    + (f" · ETA {jd_eta(eta)}" if eta > 0 else "") + f" · {done}/{len(batch)} archivos")
+            self._set_progress(pct)
+        else:
+            lives = [j for j in running if j.live]
+            extra = f" · 🔴 {hms(lives[0].rec_seconds)} · {jd_size(lives[0].loaded, 1)}" if lives else ""
+            text = f"{done}/{len(batch)} archivos · {jd_speed(speed)} · tamaño total desconocido{extra}"
+            self._set_progress(None if self.manager.running else (100.0 if done == len(batch) else 0.0))
+        self.detail_var.set(text)
+        if self.tray is not None:
+            self.tray.set_tooltip("YTLoader — " + text)
+
+    def _on_live(self, job: Job) -> None:
+        if job.removed or job.status != STATUS_RUNNING:
+            return
+        self.rows(job.kind).refresh_job(job)
+        self._maybe_update_global()
+
+    def _set_sounds(self) -> None:
+        self.sounds.enabled = bool(self.sounds_var.get())
+        self.save_settings()
+
+    def _poll_events(self) -> None:
+        try:
+            while True:
+                self._handle_event(self.events.get_nowait())
+        except queue.Empty:
+            pass
+        except Exception:
+            write_crash_log(traceback.format_exc())
+        self.root.after(100, self._poll_events)
+
+    def _handle_event(self, event: tuple) -> None:
+        name = event[0]
+        if name == "log":
+            self.log(event[1], event[2])
+        elif name == "progress":
+            self._on_progress(event[1], event[2] if len(event) > 2 else None)
+        elif name == "overall":
+            self.status_var.set(f"Descargando {event[1]} de {event[2]}…")
+        elif name == "statusbar":
+            self.status_var.set(event[1])
+        elif name == "status":
+            self.set_status(event[1], event[2])
+        elif name == "meta":
+            self._on_meta(event[1], event[2], event[3])
+        elif name == "app_install":
+            self._launch_installer(event[1])
+        elif name == "app_update":
+            self._on_app_update_result(event[1], event[2], event[3])
+        elif name == "update_done":
+            self._updating = False
+            self.status_var.set("yt-dlp: proceso terminado (ver registro)" if event[1]
+                                else "No se pudo actualizar yt-dlp (ver registro)")
+        elif name == "live":
+            self._on_live(event[1])
+        elif name == "tray":
+            self._on_tray(event[1])
+        elif name == "batch_done":
+            self._on_batch_done(event[1], event[2], event[3])
+
+    def _on_progress(self, pct: float, job: Job | None) -> None:
+        if job is None or job.removed or job.status != STATUS_RUNNING:
+            return
+        changed = int(pct) != int(job.pct)
+        job.pct = pct
+        if changed:
+            self.rows(job.kind).refresh_job(job)
+        self._maybe_update_global()
+
+    def _on_meta(self, job: Job, meta: dict | None, image) -> None:
+        if job.removed:
+            return
+        if meta is None:
+            if not job.title:  # si ya tenía datos (p. ej. una canción sacada de una carpeta) se conservan
+                job.meta_state = "fail"
+        else:
+            if meta["playlist"] and job.folder is None and self._convert_to_folder(job, meta, image):
+                return
+            job.meta_state = "ok"
+            job.title = meta["title"]
+            job.music_title = meta["music_title"]
+            job.duration = meta["duration"]
+            job.count = meta["count"]
+            job.size_music = meta["size_music"]
+            job.sizes_video = meta["sizes_video"]
+            job.playlist = meta["playlist"]
+            job.live = bool(meta.get("live"))
+            job.available_subs = meta.get("available_subs", [])
+            if job.kind == "video" and job.available_subs:
+                self.tabs["video"].update_detected_subs(job.available_subs)
+        tab = self.rows(job.kind)
+        tab.refresh_job(job)
+        if image is not None and PIL_OK and job.folder is None:
+            try:
+                tab.set_thumbnail(job, ImageTk.PhotoImage(image))
+            except Exception:
+                write_crash_log(traceback.format_exc())
+
+    def _on_batch_done(self, ok: int, fail: int, scan_state: str) -> None:
+        self._set_busy(False)
+        batch = self.manager.last_batch or {}
+        paused, cancelled = bool(batch.get("paused")), bool(batch.get("cancelled"))
+        self.update_global_progress(final=True)
+        if paused:
+            self.status_var.set("Pausado: pulsa «Reanudar» para continuar")
+            self.log("=== Pausado (los parciales se conservan) ===", "warn")
+        else:
+            self.status_var.set(("Cancelado: " if cancelled else "Terminado: ") + f"{ok} correcto(s), {fail} con error")
+            self.log(f"=== {'Cancelado' if cancelled else 'Finalizado'}: {ok} correcto(s), {fail} con error ===",
+                     "ok" if not fail else "warn")
+        if self.background:
+            self._leave_background()  # al terminar, vuelve la ventana para que el usuario lo vea
+        if scan_state == "threat":
+            messagebox.showwarning(APP_TITLE, "🚨 Windows Defender detectó amenazas en los archivos descargados.\n"
+                                              "No abras los archivos y revisa el historial de protección.")
+        if self._closing is None and not paused:
+            self._notify_batch(batch)
+
+    def _notify_batch(self, batch: dict) -> None:
+        """Sonidos y diálogos de fin de tarea. Solo se anuncia como completo lo que de verdad lo está."""
+        finished = batch.get("finished", [])
+        lives = [(j, f) for j, f in finished if j.live and j.status == STATUS_OK and j.validated]
+        normal = [(j, f) for j, f in finished if not j.live and j.status == STATUS_OK]
+        failed = [j for j in self.manager.batch if j.status == STATUS_ERROR and not j.removed]
+        cancelled = bool(batch.get("cancelled"))
+        if lives:
+            self.sounds.play("live_done")
+        elif normal and not cancelled:
+            self.sounds.play("download_done")
+        elif failed and not normal:
+            self.sounds.play("error")
+        for job, files in lives:  # directos: preguntar si se conserva
+            self._ask_keep_live(job, files)
+        if not cancelled:
+            self._show_summary(normal, failed)
+
+    @staticmethod
+    def _short_error(job: Job) -> str:
+        text = (job.error_text or "error desconocido").replace("ERROR: ", "").strip()
+        return text if len(text) <= 110 else text[:107] + "…"
+
+    def _show_summary(self, normal: list, failed: list) -> None:
+        files = [p for _job, fs in normal for p in fs if p.is_file()]
+        if files:
+            size = real_size(files)  # tamaño REAL de los archivos en disco
+            folders = sorted({str(p.parent) for p in files})
+            lines = [f"Archivos ({len(files)}):"] + [f"  • {p.name}" for p in files[:6]]
+            if len(files) > 6:
+                lines.append(f"  … y {len(files) - 6} más")
+            lines += ["", f"Tamaño final: {jd_size(size, 2)}",
+                      f"Carpeta: {folders[0]}" + (f"  (+{len(folders) - 1} más)" if len(folders) > 1 else "")]
+            if failed:
+                lines += ["", f"⚠ {len(failed)} elemento(s) fallaron (consulta el registro)."]
+            choice = XPDialog(self.root, APP_TITLE, "¡Descarga completa!", lines,
+                              [("open", "Abrir carpeta"), ("ok", "Aceptar")], default="ok", icon="✔").show()
+            if choice == "open":
+                open_folder(Path(folders[0]))
+            return
+        if failed:
+            lines = ["No se pudo completar la descarga:", ""] + [
+                f"  • {j.title or j.url}: {self._short_error(j)}" for j in failed[:4]]
+            if len(failed) > 4:
+                lines.append(f"  … y {len(failed) - 4} más")
+            choice = XPDialog(self.root, APP_TITLE, "Error en la descarga", lines,
+                              [("log", "Ver registro"), ("ok", "Aceptar")], default="ok", icon="✖",
+                              kind="error").show()
+            if choice == "log":
+                self.log_window.show()
+
+    def _ask_keep_live(self, job: Job, files: list[Path]) -> None:
+        main = files[0]
+        choice = XPDialog(
+            self.root, APP_TITLE, "¡Grabación del directo completa!",
+            [f"Archivo: {main.name}", f"Tamaño final: {jd_size(real_size(files), 2)}", f"Carpeta: {main.parent}",
+             "", "¿Quieres conservar este directo?"],
+            [("keep", "Sí, conservar"), ("delete", "No, eliminar")], default="keep", icon="🔴", kind="live").show()
+        if choice == "delete":
+            self._delete_live(job, files)
+
+    def _delete_live(self, job: Job, files: list[Path]) -> None:
+        """Elimina SOLO la grabación recién creada y sus temporales (nunca lo que ya existía)."""
+        keep = {os.path.normcase(os.path.abspath(p)) for p in job.preexisting}
+        out_dir = job_out_dir(job)
+        removed = 0
+        for path in files:
+            if os.path.normcase(os.path.abspath(path)) in keep or not _inside(path, out_dir):
+                continue
+            try:
+                path.unlink()
+                removed += 1
+            except OSError as exc:
+                self.log(f"No se pudo eliminar {path.name}: {exc}", "error")
+        removed += len(discard_partial_files(job))
+        self.log(f"🗑 Grabación eliminada ({removed} archivo(s)).", "ok")
+        self.remove_jobs(job.kind, [job.uid])
+
+    # ------------------------------------------------- segundo plano y bandeja
+    def _enter_background(self) -> None:
+        self.background = True
+        self.tray = TrayIcon(self) if TrayIcon.available() else None
+        if self.tray is not None and self.tray.start():
+            self.root.withdraw()
+            self.log("📥 Descargando en segundo plano (icono en la bandeja del sistema).", "info")
+        else:
+            self.tray = None
+            self.root.iconify()  # sin bandeja: queda minimizada en la barra de tareas
+            self.log("📥 Descargando en segundo plano (minimizada: instala «pystray» y «pillow» para el icono "
+                     "de bandeja).", "info")
+        self.update_global_progress()
+
+    def _leave_background(self) -> None:
+        self.background = False
+        if self.tray is not None:
+            self.tray.stop()
+            self.tray = None
+        try:
+            self.root.deiconify()
+            self.root.lift()
+            self.root.focus_force()
+        except tk.TclError:
+            pass
+
+    def _on_tray(self, action: str) -> None:
+        if action == "show":
+            self._leave_background()
+        elif action == "quit":
+            self._leave_background()
+            self._begin_close("cancel_close")
+
+    # ------------------------------------------------------- archivos temporales
+    def _do_move(self) -> None:
+        moved, errors = move_temp_files()
+        music_dir, video_dir = official_dirs()
+        self.log(f"📦 {moved} archivo(s) movidos a:\n   {music_dir}\n   {video_dir}", "ok")
+        if errors:
+            self.log("No se pudieron mover:\n   " + "\n   ".join(errors), "error")
+            messagebox.showwarning(APP_TITLE, "Algunos archivos no se pudieron mover:\n\n" + "\n".join(errors[:5]))
+
+    def move_now(self) -> None:
+        if self.manager.running:
+            messagebox.showinfo(APP_TITLE, "Espera a que terminen las descargas.")
+            return
+        if not iter_temp_files():
+            messagebox.showinfo(APP_TITLE, "No hay archivos en la carpeta temporal.")
+            return
+        if messagebox.askyesno(APP_TITLE, "¿Mover los archivos temporales a tus carpetas de Música y Videos?"):
+            self._do_move()
+
+    def delete_now(self) -> None:
+        if self.manager.running:
+            messagebox.showinfo(APP_TITLE, "Espera a que terminen las descargas.")
+            return
+        if not TEMP_DIR.exists():
+            messagebox.showinfo(APP_TITLE, "La carpeta temporal está vacía.")
+            return
+        if messagebox.askyesno(APP_TITLE, "¿Borrar definitivamente todos los archivos temporales?"):
+            delete_temp_files()
+            self.log("🗑 Carpeta temporal borrada.", "ok")
+
+    def _handle_temp_on_exit(self) -> bool:
+        """Devuelve False si el usuario cancela el cierre."""
+        files = iter_temp_files()
+        if not files:
+            purge_leftovers()
+            return True
+        music_dir, video_dir = official_dirs()
+        answer = messagebox.askyesnocancel(
+            "Archivos temporales",
+            f"Hay {len(files)} archivo(s) descargado(s) en la carpeta temporal:\n{TEMP_DIR}\n\n"
+            f"• Sí  →  Moverlos a tus carpetas oficiales\n"
+            f"           ({music_dir}\n            {video_dir})\n"
+            f"• No  →  Borrarlos definitivamente\n"
+            f"• Cancelar  →  Volver a la aplicación\n\n"
+            f"(Lo guardado directamente en carpetas propias no se toca.)",
+        )
+        if answer is None:
+            return False
+        if answer:
+            self._do_move()
+        else:
+            delete_temp_files()
+        return True
+
+    def on_close(self) -> None:
+        """Cerrar. Con descargas activas pregunta qué hacer; nunca bloquea la interfaz esperando a yt-dlp."""
+        if self._closing is not None:
+            return
+        if not self.manager.running:
+            self._finish_close(None)
+            return
+        batch = [j for j in self.manager.batch if not j.removed and j.include]
+        summary = (f"{sum(1 for j in batch if j.status == STATUS_OK)} de {len(batch)} archivo(s) completado(s). "
+                   + (self.detail_var.get() or ""))
+        choice = ask_close_choice(self.root, summary.strip())
+        if choice == "stay":
+            return
+        if choice == "background":
+            self._enter_background()
+            return
+        if choice == "cancel_delete" and not messagebox.askyesno(
+                APP_TITLE, "Se cancelarán las descargas y se BORRARÁN los archivos parciales de esta tarea.\n"
+                           "(No se tocan archivos completos que ya tenías ni otros ajenos.)\n\n¿Continuar?"):
+            return
+        self._begin_close(choice)
+
+    def _begin_close(self, choice: str) -> None:
+        self._closing = choice
+        self.status_var.set("Cerrando…")
+        self.log("⏹ Cancelando descargas para cerrar…", "warn")
+        if self.manager.running:
+            self.manager.stop(finalize_live=False)
+        self._wait_manager_then(lambda: self._finish_close(choice))
+
+    def _finish_close(self, choice: str | None) -> None:
+        try:
+            if choice == "cancel_delete":
+                self._discard_partials()
+            if not self._handle_temp_on_exit():
+                self._closing = None
+                return
+            self.save_settings()
+        except Exception:
+            write_crash_log(traceback.format_exc())
+        try:
+            self.fetcher.shutdown()
+        except Exception:
+            pass
+        if self.tray is not None:
+            self.tray.stop()
+        self.root.destroy()
+
+# ============================================================================
+# 7. PUNTO DE ENTRADA
+# ============================================================================
+def main() -> None:
+    try:
+        import ctypes
+
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
+
+    root = tk.Tk()
+    root.withdraw()
+
+    if not ensure_ytdlp(root):
+        root.destroy()
+        return
+
+    show_splash_screen(root)
+
+    root.deiconify()
+    App(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        details = traceback.format_exc()
+        write_crash_log(details)
+        fatal_error(f"Error al iniciar la aplicación.\n\nDetalles guardados en:\n{CRASH_LOG}\n\n{details[-600:]}")
+        sys.exit(1)

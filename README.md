@@ -47,6 +47,8 @@ YTLoader usa [yt-dlp](https://github.com/yt-dlp/yt-dlp) como motor de descarga y
 | Área | Qué ofrece |
 |---|---|
 | **Descarga** | Apartados separados de música y video. Enlaces sueltos y playlists, con miniatura, título, tamaño y duración antes de descargar. |
+| **Motores** | **Archivo → Motor de descarga**: el clásico (`yt-dlp.exe`) o **ytl-mds** (experimental), un motor propio que usa yt-dlp como biblioteca, verifica cada archivo y escribe etiquetas y carátula con mutagen. Lo que ytl-mds no cubre (directos, subtítulos, multiaudio, cookies y formatos extra) pasa solo al motor clásico. |
+| **Calidad** | Video desde 360p hasta **4K experimental** (2160p, mejor en MKV o WEBM). |
 | **Formatos** | Audio en MP3, WAV y otros. Video en MP4, MKV, MOV y otros. Carátula incrustada en la música. |
 | **Organización** | Las playlists se guardan como carpetas. Paquetes, mover y renombrar. |
 | **Control** | Descargas en segundo plano con pausa, reanudación y cancelación, con borrado de parciales. |
@@ -59,8 +61,12 @@ YTLoader usa [yt-dlp](https://github.com/yt-dlp/yt-dlp) como motor de descarga y
 ## Instalación
 
 1. Ve a [Releases](https://github.com/eltender1227/YTLoader-elTender1227/releases/latest).
-2. Descarga `Setup.exe` y ejecútalo.
+2. Descarga el instalador de tu Windows y ejecútalo:
+   - `YTLoader-<versión>-setup-x64.exe` para Windows de 64 bits (lo normal).
+   - `YTLoader-<versión>-setup-x86.exe` para Windows de 32 bits. En un Windows de 32 bits no se instalan ffmpeg ni deno porque solo existen en 64 bits, así que no habrá conversiones de formato ni YouTube.
 3. Abre YTLoader desde el escritorio o el menú Inicio.
+
+El instalador no pide permisos de administrador: instala para tu usuario en `%LOCALAPPDATA%\Programs\YTLoader`, porque YTLoader guarda su configuración y sus temporales junto al programa.
 
 > [!NOTE]
 > Windows SmartScreen puede mostrar una advertencia porque el instalador aún no está firmado digitalmente. Pulsa "Más información" y luego "Ejecutar de todos modos".
@@ -75,11 +81,15 @@ YTLoader usa [yt-dlp](https://github.com/yt-dlp/yt-dlp) como motor de descarga y
 ## Ejecutar desde el código fuente
 
 ```bash
-pip install pillow psutil pystray opencv-python moviepy
+pip install pillow psutil pystray opencv-python moviepy "yt-dlp[default]" mutagen
 python YTLoader.pyw
 ```
 
-Las librerías son opcionales: sin ellas se desactivan las miniaturas, las gráficas de disco o el cortador de clips, según corresponda.
+Las librerías son opcionales: sin ellas se desactivan las miniaturas, las gráficas de disco, el cortador de clips o el motor ytl-mds, según corresponda.
+
+Pruebas: `python pruebas/prueba_http.py`, `python pruebas/prueba_motor.py` y `python pruebas/prueba_actualizador.py` (sin red). `python pruebas/prueba_interfaz.py <fase> <carpeta>` abre la ventana real y descarga contenido libre de derechos (fases: `menu_descargas`, `pausa`, `playlist`, `respaldo`, `bloqueo`, `4k`).
+
+Compilar: `creatorexe.bat` genera `dist\YTLoader.exe`, y `instalador\YTLoader.iss` (Inno Setup 6) genera los instaladores de 64 y 32 bits.
 
 ## Uso rápido
 
