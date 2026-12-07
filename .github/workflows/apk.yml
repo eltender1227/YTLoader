@@ -3,7 +3,7 @@ name: Compilar APK (Kivy)
 on:
   push:
     branches: [apk-build]
-    paths: ['YTLoader_Android/**', '.github/workflows/apk.yml']
+    paths: ['YTLoader_Android/**', 'ytl_mds/**', '.github/workflows/apk.yml']
   workflow_dispatch:
 
 jobs:
@@ -30,6 +30,11 @@ jobs:
           [ -e $SDK/tools ] || sudo ln -s $SDK/cmdline-tools/latest $SDK/tools
           sudo chown -R $USER $SDK
           ls $SDK/build-tools
+      - name: Incluir ytl-mds
+        run: |
+          rm -rf YTLoader_Android/ytl_mds
+          cp -r ytl_mds YTLoader_Android/ytl_mds
+          rm -f YTLoader_Android/ytl_mds/__main__.py
       - name: Compilar
         working-directory: YTLoader_Android
         run: |

@@ -3,7 +3,7 @@ title = YTLoader
 package.name = minionpapoi
 package.domain = com.ElTender1227
 source.dir = .
-source.include_exts = py,png,jpg,json,xml
+source.include_exts = py,png,jpg,json,xml,txt
 source.exclude_dirs = tests, bin, .buildozer, javasrc
 version = 0.1.0
 

@@ -28,6 +28,8 @@ from ytloader_core import models as M
 from ytloader_core.controller import Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.media_android import load as load_media
+from ytloader_core import mds_engine
+from ytloader_core.controller import ENGINES
 from ytloader_core.options import MUSIC_QUALITIES, VIDEO_QUALITIES
 
 UI_STATUS = {M.PENDING: "Pendiente", M.RUNNING: "Descargando", M.DONE: "Completado", M.ERROR: "Error",
@@ -172,7 +174,12 @@ class YTLoaderApp(App):
     # ------------------------------------------------------------ arranque
     def build(self):
         ffmpeg = find_ffmpeg()
-        engine = DownloadEngine(ffmpeg=ffmpeg, media=None if ffmpeg else load_media())
+        media = None if ffmpeg else load_media()
+        classic = DownloadEngine(ffmpeg=ffmpeg, media=media)
+        mds = (mds_engine.MdsEngine(classic, media=media, temp_dir=os.path.join(self.user_data_dir, "ytl-mds"))
+               if mds_engine.available() else None)
+        engine = mds_engine.SwitchEngine(classic, mds, lambda: self.ctl.settings.get("engine", "classic"))
+        self.has_mds = mds is not None
         self.ctl = Controller(engine, bridge.default_download_dir(), os.path.join(self.user_data_dir, "settings.json"))
         self.t = THEMES[self.ctl.settings["theme"]]
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None
@@ -311,11 +318,25 @@ class YTLoaderApp(App):
         self.t = THEMES[self.ctl.settings["theme"]]
         self._build_ui()
 
+    def toggle_engine(self):
+        if not self.has_mds:
+            self.dialog("Motor", ["ytl-mds no esta incluido en esta version."], [("Cerrar", None)])
+            return
+        if self.ctl.running:
+            self.dialog("Motor", ["Espera a que terminen las descargas para cambiar de motor."], [("Cerrar", None)])
+            return
+        new = "ytl-mds" if self.ctl.settings.get("engine", "classic") == "classic" else "classic"
+        self.ctl.settings["engine"] = new
+        self.ctl.save_settings()
+        self.ctl.log_lines.append("Motor: " + ENGINES[new])
+        self.dialog("Motor", ["Ahora se usa: " + ENGINES[new]], [("Cerrar", None)])
+
     def show_menu(self):
         def after(fn):
             return lambda: fn()
         self.dialog("Opciones", [], [
             ("Cambiar tema claro / oscuro", self.toggle_theme),
+            ("Motor: " + ENGINES[self.ctl.settings.get("engine", "classic")] + "  (tocar para cambiar)", self.toggle_engine),
             ("Limpiar completados", self.ctl.clear_done),
             ("Cancelar y borrar parciales", lambda: self.confirm_discard()),
             ("Ver registro", self.show_log),

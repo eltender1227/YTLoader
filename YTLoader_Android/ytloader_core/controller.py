@@ -22,7 +22,8 @@ from .options import MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
 DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max",
-                    "download_dir": ""}
+                    "download_dir": "", "engine": "classic"}
+ENGINES = {"classic": "Clásico", "ytl-mds": "ytl-mds (experimental)"}
 
 
 def safe_dirname(name: str, fallback: str = "Lista") -> str:
@@ -67,6 +68,8 @@ class Controller:
                         data["music_quality"] = saved["music_quality"]
                     if saved.get("video_quality") in VIDEO_QUALITIES:
                         data["video_quality"] = saved["video_quality"]
+                    if saved.get("engine") in ENGINES:
+                        data["engine"] = saved["engine"]
                     if isinstance(saved.get("download_dir"), str):
                         data["download_dir"] = saved["download_dir"]
             except (OSError, ValueError):

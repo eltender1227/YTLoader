@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .android_split import MergeError, convert_mp3, split_download
 from .covers import embed_cover
 from .files import discard_partials, real_size, unique_path
 from .models import Job
@@ -31,10 +32,6 @@ class EngineUnavailable(RuntimeError):
 
 class ProbeError(RuntimeError):
     pass
-
-
-class MergeError(RuntimeError):
-    """No se pudo unir video + audio con las herramientas de Android."""
 
 
 def import_yt_dlp():
@@ -197,7 +194,7 @@ class DownloadEngine:
         split = job.kind == "video" and self.media is not None and not self.ffmpeg and not job.live
         try:
             if split:
-                info, files = self._download_split(yt, opts, job, out_dir)
+                info, files = split_download(yt, opts, job.url, video_height(job.quality), out_dir, self.media)
             else:
                 with yt.YoutubeDL(opts) as ydl:
                     info = ydl.extract_info(job.url, download=True) or {}
@@ -222,71 +219,13 @@ class DownloadEngine:
         return "ok"
 
     # ------------------------------------------------------------ alternativa a ffmpeg (Android)
-    def _download_split(self, yt, opts: dict, job: Job, out_dir: Path) -> tuple[dict, list[str]]:
-        """Video y audio por separado (permite 1080p+) y se unen con MediaMuxer sin recodificar."""
-        height = video_height(job.quality)
-        hf = f"[height<={height}]" if height else ""
-        avc = f"bv*[ext=mp4][vcodec^=avc1]{hf}"  # H.264: YouTube lo da hasta 1080p
-        vp9 = f"bv*[ext=webm][vcodec~='^vp0?9']{hf}"  # VP9 en WebM: 1440p / 4K (MediaMuxer WebM, Android 5+)
-        if height == 0 or height > 1080:
-            fmt = f"{vp9}[dynamic_range=SDR]/{vp9}/{avc}/b{hf}/b"
-        else:
-            fmt = f"{avc}/bv*[ext=mp4]{hf}/b[ext=mp4]{hf}/b{hf}/b"
-        vopts = dict(opts, outtmpl=str(out_dir / "%(title).120s.video.%(ext)s"), format=fmt)
-        with yt.YoutubeDL(vopts) as ydl:
-            info = ydl.extract_info(job.url, download=True) or {}
-            vfiles = self._collect_files(ydl, info)
-        if not vfiles:
-            return info, []
-        video = Path(vfiles[0])
-        webm = video.suffix.lower() == ".webm"
-        clean = video.with_name(video.name.replace(".video.", ".", 1))
-        if (info.get("acodec") or "none") != "none":  # el formato elegido ya traía audio
-            final = unique_path(clean)
-            os.replace(video, final)
-            return info, [str(final)]
-        final = unique_path(clean.with_suffix(".webm" if webm else ".mp4"))
-        aopts = dict(opts, outtmpl=str(out_dir / "%(title).120s.audio.%(ext)s"),
-                     format="ba[ext=webm]/ba[acodec=opus]" if webm else "ba[ext=m4a]/ba[acodec^=mp4a]/ba")
-        with yt.YoutubeDL(aopts) as ydl:
-            ainfo = ydl.extract_info(job.url, download=True) or {}
-            afiles = self._collect_files(ydl, ainfo)
-        if not afiles:
-            raise MergeError("Se descargó el video, pero no se encontró una pista de audio.")
-        err = self.media.mux(str(video), afiles[0], str(final))
-        if err:
-            try:
-                final.unlink()
-            except OSError:
-                pass
-            raise MergeError(err)
-        for tmp in (str(video), afiles[0]):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-        return info, [str(final)]
-
     def _convert_mp3(self, job: Job, files: list[str]) -> list[str]:
         """Convierte el audio descargado a MP3. Si falla, se conserva el original (m4a)."""
-        src = files[0]
-        if src.lower().endswith(".mp3"):
-            return files
         kbps = int(job.quality) if str(job.quality).isdigit() else 320
-        out = unique_path(Path(src).with_suffix(".mp3"))
-        err = self.media.to_mp3(src, str(out), kbps)
-        if err or not out.is_file() or out.stat().st_size <= 0:
-            log.warning("No se pudo convertir a MP3 (%s): %s", src, err)
-            try:
-                out.unlink()
-            except OSError:
-                pass
-            return files
-        try:
-            os.remove(src)
-        except OSError:
-            pass
-        return [str(out)] + files[1:]
+        path, err = convert_mp3(self.media, files[0], kbps)
+        if err:
+            log.warning("No se pudo convertir a MP3 (%s): %s", files[0], err)
+        return [path] + files[1:]
 
     @staticmethod
     def _on_hook(job: Job, d: dict, before: set, started: float, notify, throttle: dict) -> None:
