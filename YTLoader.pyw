@@ -71,7 +71,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.1.0"                 # ← sube este número en cada versión nueva
+APP_VERSION = "1.1.1"                 # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader-elTender1227"   # usuario/repositorio de GitHub
 
 
@@ -107,9 +107,11 @@ def fetch_latest_release(repo: str = GITHUB_REPO, timeout: float = 10.0) -> dict
     asset_url, asset_name, asset_sha = "", "", ""
     exes = [a for a in data.get("assets", []) if str(a.get("name", "")).lower().endswith(".exe")]
     # Primero los instaladores y, entre ellos, el de la misma arquitectura que este programa (x64 / x86)
-    arch, other = ("x64", "x86") if sys.maxsize > 2 ** 32 else ("x86", "x64")
+    # El instalador de 32 bits se llama «x32» desde la 1.1.1 (antes «x86»)
+    arch, other = (("x64",), ("x86", "x32")) if sys.maxsize > 2 ** 32 else (("x32", "x86"), ("x64",))
     exes.sort(key=lambda a: (0 if any(k in a["name"].lower() for k in ("setup", "install")) else 1,
-                             0 if arch in a["name"].lower() else 1 if other not in a["name"].lower() else 2))
+                             0 if any(k in a["name"].lower() for k in arch)
+                             else 1 if not any(k in a["name"].lower() for k in other) else 2))
     if exes:
         asset_url = exes[0].get("browser_download_url", "")
         asset_name = exes[0].get("name", "")
@@ -416,9 +418,45 @@ def cookie_args() -> list[str]:
     return []
 
 
+IS_64BIT = sys.maxsize > 2 ** 32
+# yt-dlp ≥ 2025.11 necesita un runtime de JavaScript para YouTube. deno solo existe en 64 bits,
+# así que la versión de 32 bits usa node.exe (node 22 es la última rama con build x86) o bun si lo hay.
+JS_RUNTIMES = ("deno", "node", "bun") if IS_64BIT else ("node", "bun", "deno")
+
+
+def js_runtime() -> tuple[str, str]:
+    """(nombre, ruta) del primer runtime de JavaScript encontrado: junto al programa o en el PATH."""
+    for name in JS_RUNTIMES:
+        local = APP_DIR / f"{name}.exe"
+        if local.is_file():
+            return name, str(local)
+    for name in JS_RUNTIMES:
+        found = shutil.which(name)
+        if found:
+            return name, found
+    return "", ""
+
+
 def deno_found() -> bool:
-    """yt-dlp ≥ 2025.11 necesita un runtime de JavaScript (deno) para YouTube."""
-    return (APP_DIR / "deno.exe").is_file() or shutil.which("deno") is not None
+    """¿Hay algún runtime de JavaScript (deno, node o bun) para YouTube?"""
+    return bool(js_runtime()[0])
+
+
+def js_runtime_args() -> list[str]:
+    """yt-dlp solo activa deno por defecto: node/bun (y deno fuera del PATH) se indican con su ruta."""
+    name, path = js_runtime()
+    return ["--js-runtimes", f"{name}:{path}"] if name else []
+
+
+def _export_js_runtime() -> None:
+    """El motor ytl-mds (yt-dlp como biblioteca) lee el runtime de esta variable de entorno."""
+    name, path = js_runtime()
+    if name:
+        os.environ["YTL_JS_RUNTIME"] = f"{name}:{path}"
+
+
+JS_MISSING_MSG = ("YouTube necesita deno.exe (64 bits) o node.exe (32 bits) "
+                  "en la misma carpeta que yt-dlp.exe.")
 
 
 def _host(url: str) -> str:
@@ -501,7 +539,7 @@ def failure_hints(url: str, detail: str = "") -> list[str]:
     if "requested format is not available" in text:
         found = ["yt-dlp no obtuvo formatos para este enlace: prueba Archivo → Actualizar yt-dlp."]
         if key == "youtube" and not deno_found():
-            found.append("YouTube necesita deno.exe en la misma carpeta que yt-dlp.exe.")
+            found.append(JS_MISSING_MSG)
         found.append("Si pasa con un video concreto, puede ser privado, con restricción de edad o de pago.")
         return found
     hints: list[str] = []
@@ -512,7 +550,7 @@ def failure_hints(url: str, detail: str = "") -> list[str]:
         hints.append("Puede exigir iniciar sesión: usa Archivo → Sesión / cookies… con tu propia cuenta.")
     if key == "youtube":
         if not deno_found():
-            hints.append("YouTube necesita deno.exe en la misma carpeta que yt-dlp.exe.")
+            hints.append(JS_MISSING_MSG)
         hints.append("Prueba Archivo → Actualizar yt-dlp.")
     elif key == "tiktok":
         hints.append("TikTok cambia con frecuencia: prueba Archivo → Actualizar yt-dlp.")
@@ -722,10 +760,7 @@ def job_loaded_bytes(job: "Job") -> float:
 
 
 def find_ffprobe() -> str | None:
-    local = APP_DIR / ("ffprobe.exe" if IS_WINDOWS else "ffprobe")
-    if local.is_file():
-        return str(local)
-    return shutil.which("ffprobe")
+    return ffprobe_path()
 
 
 def validate_media_file(path: Path) -> tuple[bool, str]:
@@ -976,11 +1011,55 @@ def delete_temp_files() -> None:
     shutil.rmtree(TEMP_DIR, ignore_errors=True)
 
 
+# Alternativa elegida por el usuario (Archivo → ffmpeg). Vacía = se usa el ffmpeg incluido.
+FFMPEG_OVERRIDE = ""
+
+
+def set_ffmpeg_custom(path: str | None) -> None:
+    global FFMPEG_OVERRIDE
+    FFMPEG_OVERRIDE = path if path and Path(path).is_file() else ""
+
+
 def ffmpeg_path() -> str | None:
+    if FFMPEG_OVERRIDE:
+        return FFMPEG_OVERRIDE
     local = APP_DIR / "ffmpeg.exe"
     if local.is_file():
         return str(local)
     return shutil.which("ffmpeg")
+
+
+def ffprobe_junto(ruta: str) -> str | None:
+    """ffprobe en la misma carpeta que la ffmpeg indicada (mismo nombre con 'ffprobe', o ffprobe.exe)."""
+    ff = Path(ruta)
+    for candidato in (ff.parent / ff.name.replace("ffmpeg", "ffprobe", 1), ff.parent / "ffprobe.exe",
+                      ff.parent / "ffprobe"):
+        if candidato.is_file():
+            return str(candidato)
+    return None
+
+
+def ffprobe_path() -> str | None:
+    """ffprobe junto a la ffmpeg elegida; si no hay, el incluido o el del PATH."""
+    if FFMPEG_OVERRIDE and ffprobe_junto(FFMPEG_OVERRIDE):
+        return ffprobe_junto(FFMPEG_OVERRIDE)
+    local = APP_DIR / ("ffprobe.exe" if IS_WINDOWS else "ffprobe")
+    if local.is_file():
+        return str(local)
+    return shutil.which("ffprobe")
+
+
+def comprobar_ffmpeg(path: str) -> tuple[bool, str]:
+    """Ejecuta «<ruta> -version» y comprueba que es ffmpeg de verdad."""
+    try:
+        res = subprocess.run([path, "-version"], capture_output=True, text=True, timeout=20,
+                             creationflags=0x08000000 if IS_WINDOWS else 0)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"no se pudo ejecutar: {exc}"
+    primera = (res.stdout or "").splitlines()[:1]
+    if res.returncode != 0 or not primera or not primera[0].lower().startswith("ffmpeg version"):
+        return False, "no parece un ejecutable de ffmpeg"
+    return True, primera[0]
 
 
 def read_path_list(list_path: Path) -> list[Path]:
@@ -1236,7 +1315,7 @@ class MetadataFetcher:
     def _process(self, job: Job) -> None:
         cmd = [str(YTDLP), "--dump-single-json", "--no-warnings", "--skip-download",
                "--flat-playlist", "--ignore-no-formats-error", "--socket-timeout", "20",
-               *YOUTUBE_ARGS, *cookie_args()]
+               *YOUTUBE_ARGS, *js_runtime_args(), *cookie_args()]
         if not is_playlist_url(job.url):
             cmd.append("--no-playlist")
         cmd.append(job.url)
@@ -1314,11 +1393,13 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
         # Ruta final de cada archivo (para convertir extras y para el escaneo).
         "--print-to-file", "after_move:filepath", str(list_path),
     ]
-    cmd += YOUTUBE_ARGS + cookie_args()
+    cmd += YOUTUBE_ARGS + js_runtime_args() + cookie_args()
     if job.live:
         # En directo se conserva el .part (MPEG-TS, reproducible) para poder finalizarlo al detener.
         cmd += ["--hls-use-mpegts"]
-    if (APP_DIR / "ffmpeg.exe").is_file():
+    if FFMPEG_OVERRIDE:
+        cmd += ["--ffmpeg-location", FFMPEG_OVERRIDE]
+    elif (APP_DIR / "ffmpeg.exe").is_file():
         cmd += ["--ffmpeg-location", str(APP_DIR)]
 
     if job.kind == "music":
@@ -1879,6 +1960,7 @@ class YtlMdsManager(DownloadManager):
         # yt-dlp como biblioteca busca deno/ffmpeg en el PATH: la carpeta del programa va primero
         if str(APP_DIR).lower() not in os.environ.get("PATH", "").lower().split(os.pathsep):
             os.environ["PATH"] = str(APP_DIR) + os.pathsep + os.environ.get("PATH", "")
+        _export_js_runtime()
 
     def stop(self, finalize_live: bool = True) -> None:
         super().stop(finalize_live)
@@ -1924,7 +2006,7 @@ class YtlMdsManager(DownloadManager):
         try:
             motor = MotorYTL(str(base), str(MDS_TEMP_DIR), perfil="equilibrado",
                              al_evento=lambda e: self._on_mds_event(e, job),
-                             carpeta_ffmpeg=str(Path(ffmpeg).parent) if ffmpeg else None)
+                             carpeta_ffmpeg=ffmpeg if ffmpeg else None)
             final = motor.descargar(job.url, modo=modo, formato=job.fmt, calidad=calidad, id_tarea=job.uid,
                                     control=control, album=album, numero_pista=pista,
                                     subcarpeta=safe_dirname(folder.name) if folder is not None else None)
@@ -4678,10 +4760,7 @@ class CortadorVideoApp:
         """Obtiene la duración vía ffprobe en un hilo."""
         def _worker():
             try:
-                ff_dir = str(APP_DIR / "ffmpeg")
-                probe = str(Path(ff_dir) / "ffprobe.exe")
-                if not Path(probe).exists():
-                    probe = "ffprobe"
+                probe = ffprobe_path() or "ffprobe"
                 res = subprocess.run(
                     [probe, "-v", "error", "-show_entries", "format=duration",
                      "-of", "default=noprint_wrappers=1:nokey=1",
@@ -4786,10 +4865,7 @@ class CortadorVideoApp:
     def _get_duration_local(self, path: str) -> None:
         def _worker():
             try:
-                ff_dir = str(APP_DIR / "ffmpeg")
-                probe = str(Path(ff_dir) / "ffprobe.exe")
-                if not Path(probe).exists():
-                    probe = "ffprobe"
+                probe = ffprobe_path() or "ffprobe"
                 res = subprocess.run(
                     [probe, "-v", "error", "-show_entries", "format=duration",
                      "-of", "default=noprint_wrappers=1:nokey=1", path],
@@ -5183,6 +5259,7 @@ class App:
         self.root = root
         self.settings = load_config()
         set_cookies(self.settings.get("cookies"))
+        set_ffmpeg_custom(self.settings.get("ffmpeg_custom"))
         self.events: "queue.Queue[tuple]" = queue.Queue()
         # Motor de descarga (Archivo → Motor de descarga). Si ytl-mds no está disponible, se usa el clásico.
         self.engine = self.settings.get("engine") if self.settings.get("engine") in ENGINES else "classic"
@@ -5298,6 +5375,8 @@ class App:
             engine_menu.add_radiobutton(label=label, value=value, variable=self.engine_var,
                                         command=lambda: self.change_engine(self.engine_var.get()))
         file_menu.add_cascade(label="Motor de descarga", menu=engine_menu)
+        file_menu.add_command(label="Usar otro ffmpeg…", command=self.change_ffmpeg)
+        file_menu.add_command(label="Volver al ffmpeg incluido", command=self.reset_ffmpeg)
         file_menu.add_separator()
         file_menu.add_command(label="Pausar descargas", command=self.pause_downloads)
         file_menu.add_command(label="Reanudar descargas", command=self.resume_downloads)
@@ -5346,6 +5425,9 @@ class App:
 
         tools_menu = make_menu(bar, tearoff=0)
         tools_menu.add_command(label="Cortador de clips (quitar intro/outro)…", command=self.open_clip_editor)
+        tools_menu.add_separator()
+        tools_menu.add_command(label="Comprimir / convertir con HandBrake…", command=self.open_handbrake)
+        tools_menu.add_command(label="Comprimir con GetCompress…", command=self.open_getcompress)
         bar.add_cascade(label="Herramientas", menu=tools_menu)
 
         help_menu = make_menu(bar, tearoff=0)
@@ -5479,8 +5561,41 @@ class App:
             "ui_style": self.ui_style,
             "sounds": bool(self.sounds_var.get()),
             "engine": self.engine,
+            "ffmpeg_custom": FFMPEG_OVERRIDE,
         }
         save_config(self.settings)
+
+    # ------------------------------------------------------- ffmpeg alternativo
+    def change_ffmpeg(self) -> None:
+        """Archivo → Usar otro ffmpeg…: elige un ffmpeg.exe (p. ej. una versión anterior o nightly) y lo valida."""
+        if self.manager.running:
+            messagebox.showinfo(APP_TITLE, "No se puede cambiar ffmpeg con una descarga en curso.\n"
+                                           "Espera a que termine o pulsa «Detener».")
+            return
+        ruta = filedialog.askopenfilename(
+            parent=self.root, title="Elige el ejecutable de ffmpeg",
+            filetypes=[("ffmpeg", "ffmpeg*.exe ffmpeg"), ("Ejecutables", "*.exe"), ("Todos", "*.*")])
+        if not ruta:
+            return
+        ok, detalle = comprobar_ffmpeg(ruta)
+        if not ok:
+            messagebox.showerror(APP_TITLE, f"Ese archivo no sirve como ffmpeg:\n{detalle}")
+            return
+        if ffprobe_junto(ruta) is None:
+            messagebox.showwarning(APP_TITLE, "Aviso: no encuentro ffprobe junto a ese ffmpeg.\n"
+                                              "Se usará el ffprobe incluido o el del sistema.")
+        set_ffmpeg_custom(ruta)
+        self.save_settings()
+        self.log(f"⚙ ffmpeg alternativo: {ruta}", "info")
+        self.log(f"   {detalle}", "dim")
+
+    def reset_ffmpeg(self) -> None:
+        if self.manager.running:
+            messagebox.showinfo(APP_TITLE, "No se puede cambiar ffmpeg con una descarga en curso.")
+            return
+        set_ffmpeg_custom("")
+        self.save_settings()
+        self.log("⚙ Vuelto al ffmpeg incluido", "info")
 
     # ------------------------------------------------------- motor de descarga
     def make_manager(self, engine: str) -> DownloadManager:
@@ -5522,18 +5637,68 @@ class App:
         write_crash_log(text)
         self.log("Error interno (guardado en error_log.txt):\n" + text, "error")
 
+    def open_handbrake(self) -> None:
+        """HandBrake (GPL) va incluido en la carpeta del programa; solo existe para Windows de 64 bits."""
+        exe = APP_DIR / "HandBrake" / "HandBrake.exe"
+        if not exe.is_file():
+            exe = next((Path(p) / "HandBrake" / "HandBrake.exe" for p in
+                        (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramW6432", ""))
+                        if p and (Path(p) / "HandBrake" / "HandBrake.exe").is_file()), None)
+        if exe is None:
+            if messagebox.askyesno(APP_TITLE, "HandBrake no está instalado (solo existe para Windows de 64 bits "
+                                              "y necesita .NET Desktop Runtime).\n\n¿Abrir la página de descarga?"):
+                webbrowser.open("https://handbrake.fr/downloads.php")
+            return
+        try:
+            os.startfile(str(exe))
+            self.log("HandBrake abierto.", "info")
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo abrir HandBrake:\n{exc}")
+
+    def open_getcompress(self) -> None:
+        """GetCompress es de pago y su licencia no permite redistribuirlo: se abre si está instalado."""
+        bases = [os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", ""),
+                 os.environ.get("ProgramW6432", "")]
+        exe = None
+        for base in filter(None, bases):
+            for sub in ("Programs\\GetCompress", "GetCompress"):
+                folder = Path(base) / sub
+                if folder.is_dir():
+                    exe = next(folder.glob("GetCompress*.exe"), None) or next(folder.glob("*.exe"), None)
+                    if exe and "unins" not in exe.name.lower():
+                        break
+                    exe = None
+            if exe:
+                break
+        if exe is None:
+            if messagebox.askyesno(APP_TITLE, "GetCompress no está instalado (es una aplicación de pago, "
+                                              "solo para Windows 10+ de 64 bits).\n\n¿Abrir su página oficial "
+                                              "de descarga?"):
+                webbrowser.open("https://getcompress.com/downloads/")
+            return
+        try:
+            os.startfile(str(exe))
+            self.log("GetCompress abierto.", "info")
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo abrir GetCompress:\n{exc}")
+
     def _startup_checks(self) -> None:
         self.log(f"Carpeta de la aplicación: {APP_DIR}", "dim")
         self.log("yt-dlp.exe localizado ✔", "ok")
         self.log(f"Motor de descarga: {ENGINES[self.engine]}", "info")
+        if FFMPEG_OVERRIDE:
+            self.log(f"ffmpeg alternativo: {FFMPEG_OVERRIDE}", "info")
         if self._engine_warning:
             self.log(f"⚠ ytl-mds no está disponible ({self._engine_warning}); se usa el motor clásico.", "warn")
         if ffmpeg_path() is None:
             self.log("⚠ No se encontró ffmpeg.exe: sin él no se podrán convertir formatos.", "warn")
         if find_defender() is None:
             self.log("⚠ No se encontró MpCmdRun.exe: el escaneo se omitirá.", "warn")
-        if not deno_found():
-            self.log("⚠ YouTube: falta deno.exe junto a yt-dlp.exe (yt-dlp ≥ 2025.11 lo necesita para YouTube).", "warn")
+        runtime_name, _runtime_path = js_runtime()
+        if runtime_name:
+            self.log(f"Runtime de JavaScript para YouTube: {runtime_name} ✔", "ok")
+        else:
+            self.log(f"⚠ {JS_MISSING_MSG} (yt-dlp ≥ 2025.11 lo necesita).", "warn")
         if not PIL_OK:
             self.log("⚠ Pillow no está instalado: no se mostrarán miniaturas (pip install pillow).", "warn")
         if not PSUTIL_OK:

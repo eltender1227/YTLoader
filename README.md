@@ -63,13 +63,23 @@ YTLoader usa [yt-dlp](https://github.com/yt-dlp/yt-dlp) como motor de descarga y
 1. Ve a [Releases](https://github.com/eltender1227/YTLoader-elTender1227/releases/latest).
 2. Descarga el instalador de tu Windows y ejecútalo:
    - `YTLoader-<versión>-setup-x64.exe` para Windows de 64 bits (lo normal).
-   - `YTLoader-<versión>-setup-x86.exe` para Windows de 32 bits. En un Windows de 32 bits no se instalan ffmpeg ni deno porque solo existen en 64 bits, así que no habrá conversiones de formato ni YouTube.
+   - `YTLoader-<versión>-setup-x32.exe` para Windows de 32 bits. Trae su propio ffmpeg de 32 bits y usa node.exe como runtime de JavaScript para YouTube (deno solo existe en 64 bits).
+
+Si ya tienes YTLoader instalado, el instalador de la nueva versión se pone encima y conserva tu configuración.
 3. Abre YTLoader desde el escritorio o el menú Inicio.
 
 El instalador no pide permisos de administrador: instala para tu usuario en `%LOCALAPPDATA%\Programs\YTLoader`, porque YTLoader guarda su configuración y sus temporales junto al programa.
 
 > [!NOTE]
 > Windows SmartScreen puede mostrar una advertencia porque el instalador aún no está firmado digitalmente. Pulsa "Más información" y luego "Ejecutar de todos modos".
+
+## Novedades en 1.1.1 (parche)
+
+- **Vídeo y audio separados**: el instalador trae ffmpeg 9.1, así que la unión de vídeo y audio vuelve a funcionar.
+- **YouTube en Windows de 32 bits**: se usa node.exe (Node 22) como runtime de JavaScript; bun también sirve si está instalado.
+- **Usar otro ffmpeg**: en *Archivo → Usar otro ffmpeg…* puedes elegir otro ejecutable de ffmpeg (una versión anterior o una nightly). YTLoader lo comprueba con `-version` antes de usarlo. *Archivo → Volver al ffmpeg incluido* deshace el cambio.
+- **Motor ytl-mds**: si no se indica la carpeta de ffmpeg, se busca primero junto al programa y el PATH va al final. Así no se usa por error un ffmpeg antiguo que no une pistas.
+- **Herramientas → Comprimir / convertir con HandBrake…** (HandBrake 1.11.2, solo 64 bits) y **Comprimir con GetCompress…** (opcional; GetCompress es de pago y no se redistribuye).
 
 ## Requisitos
 
@@ -89,7 +99,7 @@ Las librerías son opcionales: sin ellas se desactivan las miniaturas, las gráf
 
 Pruebas: `python pruebas/prueba_http.py`, `python pruebas/prueba_motor.py` y `python pruebas/prueba_actualizador.py` (sin red). `python pruebas/prueba_interfaz.py <fase> <carpeta>` abre la ventana real y descarga contenido libre de derechos (fases: `menu_descargas`, `pausa`, `playlist`, `respaldo`, `bloqueo`, `4k`).
 
-Compilar: `creatorexe.bat` genera `dist\YTLoader.exe`, y `instalador\YTLoader.iss` (Inno Setup 6) genera los instaladores de 64 y 32 bits.
+Compilar: `powershell -ExecutionPolicy Bypass -File construir_parche.ps1` compila YTLoader de 64 y 32 bits con PyInstaller y crea los dos instaladores con Inno Setup 6 (`instalador\YTLoader.iss`). Requiere las dependencias en `deps\x64` y `deps\x86` (ver el encabezado de `instalador\YTLoader.iss`). Con `-Solo x64` o `-Solo x86` compila una sola arquitectura.
 
 ## Uso rápido
 

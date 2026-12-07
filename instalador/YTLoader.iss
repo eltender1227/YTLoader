@@ -1,21 +1,34 @@
 ﻿; Instalador de YTLoader (Inno Setup 6). Un solo script para 64 y 32 bits:
-;   ISCC /DArch=x64 /DExeDir=<carpeta con YTLoader.exe de 64 bits> /DYtdlpDir=<carpeta con yt-dlp.exe de 64 bits> YTLoader.iss
-;   ISCC /DArch=x86 /DExeDir=<carpeta con YTLoader.exe de 32 bits> /DYtdlpDir=<carpeta con yt-dlp.exe de 32 bits> YTLoader.iss
+;   ISCC /DArch=x64 /DExeDir=<carpeta con YTLoader.exe de 64 bits> YTLoader.iss
+;   ISCC /DArch=x86 /DExeDir=<carpeta con YTLoader.exe de 32 bits> YTLoader.iss
+; Lo más cómodo es usar ..\construir_parche.ps1, que compila los dos .exe y los dos instaladores.
 ; Se instala por usuario (sin administrador) porque YTLoader escribe config.json y temp junto al ejecutable.
+;
+; Dependencias (carpeta ..\deps, la llena construir_parche.ps1):
+;   deps\x64: yt-dlp.exe, ffmpeg.exe, ffprobe.exe (ffmpeg 9.1), deno.exe, HandBrake\ (GUI + CLI)
+;   deps\x86: yt-dlp.exe (yt-dlp_x86), ffmpeg.exe, ffprobe.exe (build win32), node.exe (node 22 x86)
+; HandBrake y deno solo existen para 64 bits. En 32 bits YouTube usa node.exe como runtime de JavaScript.
+; GetCompress es de pago y su licencia prohíbe redistribuirlo: el instalador solo ofrece descargarlo
+; de getcompress.com (casilla opcional, desmarcada).
 
 #ifndef Arch
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.1.1"
+#endif
+; Nombre visible de la arquitectura (archivo del instalador y panel de programas): x64 / x32
+#if Arch == "x86"
+  #define ArchName "x32"
+#else
+  #define ArchName Arch
 #endif
 #define Raiz AddBackslash(SourcePath) + ".."
 #ifndef ExeDir
-  #define ExeDir Raiz + "\dist"
+  #define ExeDir Raiz + "\dist\" + Arch
 #endif
-#ifndef YtdlpDir
-  #define YtdlpDir Raiz
-#endif
+#define Deps64 Raiz + "\deps\x64"
+#define Deps86 Raiz + "\deps\x86"
 #ifndef SoundsDir
   #define SoundsDir Raiz + "\dist"
 #endif
@@ -24,7 +37,7 @@
 AppId={{AEA8E100-FF71-4955-BFDE-C09181A4F767}
 AppName=YTLoader
 AppVersion={#AppVersion}
-AppVerName=YTLoader {#AppVersion} ({#Arch})
+AppVerName=YTLoader {#AppVersion} ({#ArchName})
 AppPublisher=Tender1227 not inc
 AppPublisherURL=https://github.com/eltender1227/YTLoader-elTender1227
 AppSupportURL=https://github.com/eltender1227/YTLoader-elTender1227/issues
@@ -34,12 +47,13 @@ DefaultGroupName=YTLoader
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir={#Raiz}\instalador\salida
-OutputBaseFilename=YTLoader-{#AppVersion}-setup-{#Arch}
+OutputBaseFilename=YTLoader-{#AppVersion}-setup-{#ArchName}
 SetupIconFile={#Raiz}\icon.ico
 UninstallDisplayIcon={app}\YTLoader.exe
-UninstallDisplayName=YTLoader {#AppVersion} ({#Arch})
+UninstallDisplayName=YTLoader {#AppVersion} ({#ArchName})
 Compression=lzma2/ultra64
 SolidCompression=yes
+LZMAUseSeparateProcess=yes
 WizardStyle=modern
 CloseApplications=yes
 #if Arch == "x64"
@@ -52,27 +66,75 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "handbrakeicon"; Description: "Acceso directo a HandBrake en el menú Inicio"; GroupDescription: "{cm:AdditionalIcons}"; Check: IsWin64
+Name: "getcompress"; Description: "Descargar e instalar GetCompress desde getcompress.com (aplicación de pago, requiere licencia propia)"; GroupDescription: "Herramientas opcionales:"; Flags: unchecked; Check: PuedeGetCompress
 
 [Files]
 Source: "{#ExeDir}\YTLoader.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#YtdlpDir}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
-; ffmpeg, ffprobe y deno solo existen en 64 bits: en un Windows de 32 bits no se instalan
-; (YTLoader avisa al arrancar y sigue funcionando sin conversiones y sin YouTube)
-#if Arch == "x64"
-Source: "{#Raiz}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Raiz}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Raiz}\deno.exe"; DestDir: "{app}"; Flags: ignoreversion
-#else
-Source: "{#Raiz}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64
-Source: "{#Raiz}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64
-Source: "{#Raiz}\deno.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64
-#endif
 Source: "{#Raiz}\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SoundsDir}\*.wav"; DestDir: "{app}\sounds"; Flags: ignoreversion skipifsourcedoesntexist
+#if Arch == "x64"
+Source: "{#Deps64}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Deps64}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Deps64}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Deps64}\deno.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Deps64}\HandBrake\*"; DestDir: "{app}\HandBrake"; Flags: ignoreversion recursesubdirs createallsubdirs
+#else
+Source: "{#Deps86}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Runtime de JavaScript para YouTube en 32 bits (deno y bun no tienen versión de 32 bits)
+Source: "{#Deps86}\node.exe"; DestDir: "{app}"; Flags: ignoreversion
+; ffmpeg: en Windows de 64 bits se instala el 9.1 de 64 bits; en Windows de 32 bits, el build win32
+Source: "{#Deps64}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64
+Source: "{#Deps64}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64
+Source: "{#Deps86}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsWin64
+Source: "{#Deps86}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsWin64
+; HandBrake solo existe para 64 bits
+Source: "{#Deps64}\HandBrake\*"; DestDir: "{app}\HandBrake"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsWin64
+#endif
 
 [Icons]
 Name: "{autoprograms}\YTLoader"; Filename: "{app}\YTLoader.exe"
 Name: "{autodesktop}\YTLoader"; Filename: "{app}\YTLoader.exe"; Tasks: desktopicon
+Name: "{autoprograms}\HandBrake (YTLoader)"; Filename: "{app}\HandBrake\HandBrake.exe"; Tasks: handbrakeicon
 
 [Run]
+Filename: "{tmp}\GetCompress-setup.exe"; StatusMsg: "Instalando GetCompress…"; Tasks: getcompress; Flags: skipifdoesntexist waituntilterminated
 Filename: "{app}\YTLoader.exe"; Description: "{cm:LaunchProgram,YTLoader}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  DownloadPage: TDownloadWizardPage;
+
+function PuedeGetCompress: Boolean;
+begin
+  { GetCompress solo publica instaladores para Windows 10+ x64/ARM }
+  Result := IsWin64 and (GetWindowsVersion >= $0A000000);
+end;
+
+procedure InitializeWizard;
+begin
+  DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpReady) and WizardIsTaskSelected('getcompress') then
+  begin
+    DownloadPage.Clear;
+    DownloadPage.Add('https://getcompress.com/download/windows-x64', 'GetCompress-setup.exe', '');
+    DownloadPage.Show;
+    try
+      try
+        DownloadPage.Download;
+      except
+        if not DownloadPage.AbortedByUser then
+          SuppressibleMsgBox('No se pudo descargar GetCompress: ' + AddPeriod(GetExceptionMessage) + #13#10 +
+            'YTLoader se instalará igual; puedes bajarlo después desde Herramientas > Comprimir con GetCompress.',
+            mbError, MB_OK, IDOK);
+      end;
+    finally
+      DownloadPage.Hide;
+    end;
+  end;
+end;

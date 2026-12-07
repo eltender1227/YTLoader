@@ -1,0 +1,51 @@
+# Compila YTLoader de 64 y 32 bits con PyInstaller y crea los dos instaladores con Inno Setup.
+# Uso:  powershell -ExecutionPolicy Bypass -File construir_parche.ps1 [-Solo x64|x86] [-SinInstalador]
+# Requiere que deps\x64 y deps\x86 ya tengan yt-dlp, ffmpeg, deno/node y HandBrake (ver instalador\YTLoader.iss).
+param(
+    [ValidateSet("x64", "x86", "")] [string] $Solo = "",
+    [switch] $SinInstalador
+)
+$ErrorActionPreference = "Stop"
+$Raiz = $PSScriptRoot
+$Iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+$Pythons = @{
+    x64 = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+    x86 = "$env:LOCALAPPDATA\Programs\Python\Python313-32\python.exe"
+}
+$Version = (Select-String -Path "$Raiz\YTLoader.pyw" -Pattern '^APP_VERSION = "([^"]+)"').Matches[0].Groups[1].Value
+Write-Host "YTLoader $Version" -ForegroundColor Green
+
+$archs = if ($Solo) { @($Solo) } else { @("x64", "x86") }
+foreach ($arch in $archs) {
+    $py = $Pythons[$arch]
+    $dist = "$Raiz\dist\$arch"
+    $work = "$Raiz\build\$arch"
+    Write-Host "`n=== PyInstaller $arch ($py) ===" -ForegroundColor Cyan
+    & $py -m PyInstaller --noconfirm --clean --onefile --windowed `
+        --name YTLoader `
+        --distpath $dist --workpath $work --specpath $work `
+        --icon "$Raiz\icon.ico" `
+        --add-data "$Raiz\banner.png;." `
+        --add-data "$Raiz\icon.ico;." `
+        --collect-all moviepy `
+        --collect-all imageio_ffmpeg `
+        --collect-all yt_dlp `
+        --collect-all yt_dlp_ejs `
+        --collect-submodules mutagen `
+        --paths $Raiz `
+        --collect-submodules ytl_mds `
+        --add-data "$Raiz\ytl_mds\bloqueo_dominios.txt;ytl_mds" `
+        "$Raiz\YTLoader.pyw"
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló en $arch" }
+
+    # Copia portable: el .exe busca yt-dlp, ffmpeg, deno/node junto a sí mismo
+    Copy-Item "$Raiz\deps\$arch\*.exe" $dist -Force
+    if ($arch -eq "x64") { Copy-Item "$Raiz\deps\x64\HandBrake" $dist -Recurse -Force }
+
+    if (-not $SinInstalador) {
+        Write-Host "`n=== Inno Setup $arch ===" -ForegroundColor Cyan
+        & $Iscc "/DArch=$arch" "/DAppVersion=$Version" "/DExeDir=$dist" "$Raiz\instalador\YTLoader.iss"
+        if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló en $arch" }
+    }
+}
+Write-Host "`nListo. Instaladores en $Raiz\instalador\salida" -ForegroundColor Green

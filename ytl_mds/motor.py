@@ -31,6 +31,16 @@ class Bloqueada(ErrorMotor):
     pass
 
 
+def _runtimes_js():
+    """Runtime de JavaScript para YouTube que YTLoader exporta como YTL_JS_RUNTIME="nombre:ruta".
+    Sin la variable se deja a yt-dlp su valor por defecto (deno en el PATH)."""
+    valor = os.environ.get("YTL_JS_RUNTIME", "")
+    nombre, _, ruta = valor.partition(":")
+    if nombre in ("deno", "node", "bun") and ruta:
+        return {"js_runtimes": {nombre: {"path": ruta}}}
+    return {}
+
+
 def _importar_yt_dlp():
     """Usa yt-dlp clonado en vendor/yt-dlp si existe; si no, el instalado con pip."""
     local = os.path.join(RAIZ, "vendor", "yt-dlp")
@@ -92,7 +102,7 @@ class MotorYTL:
                      "album": None, "numero_pista": None}]
         yt_dlp = _importar_yt_dlp()
         opciones = {"quiet": True, "no_warnings": True, "extract_flat": "in_playlist",
-                    "skip_download": True}
+                    "skip_download": True, **_runtimes_js()}
         with yt_dlp.YoutubeDL(opciones) as ydl:
             info = ydl.extract_info(url, download=False)
         if not info:
@@ -257,6 +267,7 @@ class MotorYTL:
             "progress_hooks": [gancho], "retries": 5, "fragment_retries": 5,
             "concurrent_fragment_downloads": self.perfil.workers,
             "continuedl": True, "restrictfilenames": False, "windowsfilenames": True,
+            **_runtimes_js(),
         }
         if self.ffmpeg:
             opciones["ffmpeg_location"] = self.ffmpeg

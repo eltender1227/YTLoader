@@ -3,6 +3,7 @@ import hashlib
 import os
 import shutil
 import subprocess
+import sys
 
 EXT_AUDIO = {".mp3", ".m4a", ".flac", ".ogg", ".opus", ".wav", ".aac"}
 
@@ -28,10 +29,21 @@ def verificar_hash(ruta, esperado, algoritmo="sha256"):
     return real.lower() == esperado.lower(), real
 
 
+def _carpeta_programa():
+    """Carpeta del exe (si está compilado) o la raíz del proyecto (si se ejecuta desde el código)."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
 def buscar_ffmpeg(carpeta_local=None):
-    if carpeta_local:
+    """Orden: ruta completa indicada → carpeta indicada (o la del programa) → PATH.
+    El PATH va el último: puede haber un ffmpeg antiguo que no une pistas (p. ej. el de otro programa)."""
+    if carpeta_local and os.path.isfile(carpeta_local):
+        return carpeta_local                      # ruta completa a un ffmpeg concreto (alternativa elegida por el usuario)
+    for carpeta in ([carpeta_local] if carpeta_local else [_carpeta_programa()]):
         for nombre in ("ffmpeg.exe", "ffmpeg"):
-            ruta = os.path.join(carpeta_local, nombre)
+            ruta = os.path.join(carpeta, nombre)
             if os.path.exists(ruta):
                 return ruta
     return shutil.which("ffmpeg")
