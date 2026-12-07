@@ -33,11 +33,10 @@ jobs:
       - name: Compilar
         working-directory: YTLoader_Android
         run: |
-          sed -i "s|^android.api = 34|android.api = 34
-android.sdk_path = $ANDROID_SDK_ROOT
-android.skip_update = True|" buildozer.spec
           sed -i '/^android.build_tools_version/d' buildozer.spec
-          grep '^android\.' buildozer.spec
+          sed -i "/^android.api = 34/a android.sdk_path = $ANDROID_SDK_ROOT" buildozer.spec
+          sed -i "/^android.api = 34/a android.skip_update = True" buildozer.spec
+          grep '^android' buildozer.spec
           yes | buildozer -v android debug
       - uses: actions/upload-artifact@v4
         with:
