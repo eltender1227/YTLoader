@@ -1,0 +1,41 @@
+name: Compilar YTLoader Linux
+
+on:
+  push:
+    branches: [apk-build]
+    paths: ['YTLoader.pyw', 'ytl_mds/**', '.github/workflows/linux.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependencias
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-tk
+          pip install pyinstaller pillow pystray "yt-dlp[default]" mutagen psutil
+      - name: Compilar
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name YTLoader \
+            --add-data "banner.png:." --add-data "icon.png:." --add-data "icon.ico:." \
+            --collect-all yt_dlp --collect-all yt_dlp_ejs \
+            --collect-submodules mutagen --collect-submodules ytl_mds \
+            --add-data "ytl_mds/bloqueo_dominios.txt:ytl_mds" \
+            YTLoader.pyw
+      - name: Empaquetar
+        run: |
+          mkdir -p YTLoader-linux
+          cp dist/YTLoader YTLoader-linux/
+          curl -sL -o YTLoader-linux/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
+          chmod +x YTLoader-linux/YTLoader YTLoader-linux/yt-dlp
+          cp icon.png YTLoader-linux/
+          printf 'YTLoader para Linux\n\n1. Instala ffmpeg:  sudo apt install ffmpeg\n2. Ejecuta:  ./YTLoader\n' > YTLoader-linux/LEEME.txt
+          tar czf YTLoader-linux-x64.tar.gz YTLoader-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTLoader-linux
+          path: YTLoader-linux-x64.tar.gz

@@ -82,7 +82,10 @@ def _resolve_app_dir() -> Path:
 
 
 APP_DIR = _resolve_app_dir()
-YTDLP = APP_DIR / "yt-dlp.exe"
+EXE = ".exe" if sys.platform == "win32" else ""
+YTDLP = APP_DIR / f"yt-dlp{EXE}"
+if not EXE and not YTDLP.is_file() and shutil.which("yt-dlp"):
+    YTDLP = Path(shutil.which("yt-dlp"))
 TEMP_DIR = APP_DIR / "temp"
 KIND_DIRS = {"music": TEMP_DIR / "Musica", "video": TEMP_DIR / "Videos"}
 CRASH_LOG = APP_DIR / "error_log.txt"
@@ -427,7 +430,7 @@ JS_RUNTIMES = ("deno", "node", "bun") if IS_64BIT else ("node", "bun", "deno")
 def js_runtime() -> tuple[str, str]:
     """(nombre, ruta) del primer runtime de JavaScript encontrado: junto al programa o en el PATH."""
     for name in JS_RUNTIMES:
-        local = APP_DIR / f"{name}.exe"
+        local = APP_DIR / f"{name}{EXE}"
         if local.is_file():
             return name, str(local)
     for name in JS_RUNTIMES:
@@ -604,7 +607,10 @@ def status_text(job: Job) -> str:
 def open_folder(path: Path) -> None:
     try:
         path.mkdir(parents=True, exist_ok=True)
-        os.startfile(str(path))  # type: ignore[attr-defined]
+        if sys.platform == "win32":
+            os.startfile(str(path))  # type: ignore[attr-defined]
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
     except Exception:
         write_crash_log(traceback.format_exc())
 
@@ -1023,7 +1029,7 @@ def set_ffmpeg_custom(path: str | None) -> None:
 def ffmpeg_path() -> str | None:
     if FFMPEG_OVERRIDE:
         return FFMPEG_OVERRIDE
-    local = APP_DIR / "ffmpeg.exe"
+    local = APP_DIR / f"ffmpeg{EXE}"
     if local.is_file():
         return str(local)
     return shutil.which("ffmpeg")
@@ -1399,7 +1405,7 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
         cmd += ["--hls-use-mpegts"]
     if FFMPEG_OVERRIDE:
         cmd += ["--ffmpeg-location", FFMPEG_OVERRIDE]
-    elif (APP_DIR / "ffmpeg.exe").is_file():
+    elif (APP_DIR / f"ffmpeg{EXE}").is_file():
         cmd += ["--ffmpeg-location", str(APP_DIR)]
 
     if job.kind == "music":
