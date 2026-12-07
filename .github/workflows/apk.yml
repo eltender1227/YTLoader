@@ -1,0 +1,23 @@
+name: Compilar APK (Kivy)
+
+on:
+  push:
+    branches: [apk-build]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar con Buildozer
+        id: buildozer
+        uses: ArtemSBulgakov/buildozer-action@v1
+        with:
+          workdir: YTLoader_Android
+          command: buildozer android debug
+          buildozer_version: stable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTLoader-apk
+          path: YTLoader_Android/bin/*.apk
