@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 MUSIC_QUALITIES = {"max": "Máxima", "320": "320 kbps", "192": "192 kbps", "128": "128 kbps"}
-VIDEO_QUALITIES = {"max": "Mejor disponible", "1080": "1080p", "720": "720p", "480": "480p", "360": "360p"}
+VIDEO_QUALITIES = {"max": "Mejor disponible", "2160": "4K", "1440": "1440p", "1080": "1080p", "720": "720p", "480": "480p", "360": "360p"}
 
 
 def video_height(quality: str) -> int:

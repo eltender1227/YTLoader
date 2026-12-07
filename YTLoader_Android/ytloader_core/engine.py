@@ -163,7 +163,7 @@ class DownloadEngine:
             return ProbeResult("playlist", title=str(info.get("title") or "Lista"), items=items,
                                entry_count=len(entries))
         live = bool(info.get("is_live")) or info.get("live_status") == "is_live"
-        heights = {0, 1080, 720, 480, 360}
+        heights = {0, 2160, 1440, 1080, 720, 480, 360}
         return ProbeResult("video", title=str(info.get("track") or info.get("title") or ""),
                            duration=float(info.get("duration") or 0), live=live,
                            est_music=_estimate(info, "music", 0),
@@ -226,20 +226,28 @@ class DownloadEngine:
         """Video y audio por separado (permite 1080p+) y se unen con MediaMuxer sin recodificar."""
         height = video_height(job.quality)
         hf = f"[height<={height}]" if height else ""
-        vopts = dict(opts, outtmpl=str(out_dir / "%(title).120s.video.%(ext)s"),
-                     format=f"bv*[ext=mp4][vcodec^=avc1]{hf}/bv*[ext=mp4]{hf}/b[ext=mp4]{hf}/b{hf}/b")
+        avc = f"bv*[ext=mp4][vcodec^=avc1]{hf}"  # H.264: YouTube lo da hasta 1080p
+        vp9 = f"bv*[ext=webm][vcodec~='^vp0?9']{hf}"  # VP9 en WebM: 1440p / 4K (MediaMuxer WebM, Android 5+)
+        if height == 0 or height > 1080:
+            fmt = f"{vp9}[dynamic_range=SDR]/{vp9}/{avc}/b{hf}/b"
+        else:
+            fmt = f"{avc}/bv*[ext=mp4]{hf}/b[ext=mp4]{hf}/b{hf}/b"
+        vopts = dict(opts, outtmpl=str(out_dir / "%(title).120s.video.%(ext)s"), format=fmt)
         with yt.YoutubeDL(vopts) as ydl:
             info = ydl.extract_info(job.url, download=True) or {}
             vfiles = self._collect_files(ydl, info)
         if not vfiles:
             return info, []
         video = Path(vfiles[0])
-        final = unique_path(video.with_name(video.name.replace(".video.", ".", 1)).with_suffix(".mp4"))
+        webm = video.suffix.lower() == ".webm"
+        clean = video.with_name(video.name.replace(".video.", ".", 1))
         if (info.get("acodec") or "none") != "none":  # el formato elegido ya traía audio
-            os.replace(video, final.with_suffix(video.suffix))
-            return info, [str(final.with_suffix(video.suffix))]
+            final = unique_path(clean)
+            os.replace(video, final)
+            return info, [str(final)]
+        final = unique_path(clean.with_suffix(".webm" if webm else ".mp4"))
         aopts = dict(opts, outtmpl=str(out_dir / "%(title).120s.audio.%(ext)s"),
-                     format="ba[ext=m4a]/ba[acodec^=mp4a]/ba")
+                     format="ba[ext=webm]/ba[acodec=opus]" if webm else "ba[ext=m4a]/ba[acodec^=mp4a]/ba")
         with yt.YoutubeDL(aopts) as ydl:
             ainfo = ydl.extract_info(job.url, download=True) or {}
             afiles = self._collect_files(ydl, ainfo)

@@ -50,7 +50,8 @@ public class MediaTools {
     }
 
     // ------------------------------------------------------------------ unir video + audio
-    /** Une una pista de video y una de audio en un MP4 sin volver a codificar (sin pérdida). */
+    /** Une una pista de video y una de audio sin volver a codificar (sin pérdida).
+     *  Salida .webm (VP9 + Opus, para 1440p/4K) o .mp4 (H.264 + AAC). */
     public static String mux(String videoPath, String audioPath, String outPath) {
         MediaExtractor ve = new MediaExtractor();
         MediaExtractor ae = new MediaExtractor();
@@ -66,10 +67,12 @@ public class MediaTools {
             ve.selectTrack(vt);
             ae.selectTrack(at);
             MediaFormat vf = ve.getTrackFormat(vt);
-            muxer = new MediaMuxer(outPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            boolean webm = outPath.toLowerCase().endsWith(".webm");
+            muxer = new MediaMuxer(outPath, webm ? MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM
+                                                 : MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             int vOut = muxer.addTrack(vf);
             int aOut = muxer.addTrack(ae.getTrackFormat(at));
-            if (vf.containsKey(MediaFormat.KEY_ROTATION)) {
+            if (!webm && vf.containsKey(MediaFormat.KEY_ROTATION)) {
                 muxer.setOrientationHint(vf.getInteger(MediaFormat.KEY_ROTATION));
             }
             muxer.start();
