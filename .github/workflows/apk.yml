@@ -10,13 +10,21 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Compilar con Buildozer
-        id: buildozer
-        uses: ArtemSBulgakov/buildozer-action@v1
+      - uses: actions/setup-python@v5
         with:
-          workdir: YTLoader_Android
-          command: buildozer android debug
-          buildozer_version: stable
+          python-version: '3.10'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip autoconf automake libtool pkg-config libffi-dev libssl-dev zlib1g-dev libltdl-dev cmake build-essential
+          pip install --upgrade pip cython==0.29.36 buildozer
+      - name: Compilar
+        working-directory: YTLoader_Android
+        run: buildozer -v android debug
       - uses: actions/upload-artifact@v4
         with:
           name: YTLoader-apk
