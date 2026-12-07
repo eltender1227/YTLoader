@@ -1,7 +1,7 @@
 [app]
 title = YTLoader
-package.name = ytloader
-package.domain = org.ytloader
+package.name = minionpapoi
+package.domain = com.ElTender1227
 source.dir = .
 source.include_exts = py,png,jpg,json,xml
 source.exclude_dirs = tests, bin, .buildozer
