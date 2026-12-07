@@ -27,6 +27,7 @@ import android_bridge as bridge
 from ytloader_core import models as M
 from ytloader_core.controller import Controller
 from ytloader_core.engine import DownloadEngine
+from ytloader_core.media_android import load as load_media
 from ytloader_core.options import MUSIC_QUALITIES, VIDEO_QUALITIES
 
 UI_STATUS = {M.PENDING: "Pendiente", M.RUNNING: "Descargando", M.DONE: "Completado", M.ERROR: "Error",
@@ -170,7 +171,8 @@ class YTLoaderApp(App):
 
     # ------------------------------------------------------------ arranque
     def build(self):
-        engine = DownloadEngine(ffmpeg=find_ffmpeg())
+        ffmpeg = find_ffmpeg()
+        engine = DownloadEngine(ffmpeg=ffmpeg, media=None if ffmpeg else load_media())
         self.ctl = Controller(engine, bridge.default_download_dir(), os.path.join(self.user_data_dir, "settings.json"))
         self.t = THEMES[self.ctl.settings["theme"]]
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None

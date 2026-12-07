@@ -52,7 +52,9 @@ def _square(data: bytes) -> bytes:
 
 
 def embed_cover(path: str, info: dict, fetch=_download) -> bool:
-    """Incrusta portada + título/artista en un .m4a. Devuelve True si quedó la carátula."""
+    """Incrusta portada + título/artista en un .m4a o .mp3. Devuelve True si quedó la carátula."""
+    if path.lower().endswith(".mp3"):
+        return _embed_mp3(path, info, fetch)
     if not path.lower().endswith((".m4a", ".mp4")):
         return False
     try:
@@ -74,6 +76,35 @@ def embed_cover(path: str, info: dict, fetch=_download) -> bool:
         if data:
             tags["covr"] = [MP4Cover(_square(data), imageformat=MP4Cover.FORMAT_JPEG)]
         tags.save()
+        return bool(data)
+    except Exception:
+        log.exception("No se pudo incrustar la carátula en %s", path)
+        return False
+
+
+def _embed_mp3(path: str, info: dict, fetch=_download) -> bool:
+    """Igual que embed_cover pero con etiquetas ID3 (MP3)."""
+    try:
+        from mutagen.id3 import APIC, ID3, ID3NoHeaderError, TALB, TIT2, TPE1
+    except ImportError:
+        return False
+    try:
+        data = next((d for d in (fetch(u) for u in candidate_urls(info)) if d), None)
+        try:
+            tags = ID3(path)
+        except ID3NoHeaderError:
+            tags = ID3()
+        title = info.get("track") or info.get("title")
+        if title:
+            tags.setall("TIT2", [TIT2(encoding=3, text=str(title))])
+        artist = info.get("artist") or info.get("uploader") or info.get("channel")
+        if artist:
+            tags.setall("TPE1", [TPE1(encoding=3, text=str(artist))])
+        if info.get("album"):
+            tags.setall("TALB", [TALB(encoding=3, text=str(info["album"]))])
+        if data:
+            tags.setall("APIC", [APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=_square(data))])
+        tags.save(path, v2_version=3)
         return bool(data)
     except Exception:
         log.exception("No se pudo incrustar la carátula en %s", path)

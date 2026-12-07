@@ -18,7 +18,7 @@ from pathlib import Path
 from .covers import embed_cover
 from .files import discard_partials, real_size, unique_path
 from .models import Job
-from .options import build_ydl_opts
+from .options import build_ydl_opts, video_height
 from .urls import InvalidURL, validate_url
 
 log = logging.getLogger("ytloader.engine")
@@ -31,6 +31,10 @@ class EngineUnavailable(RuntimeError):
 
 class ProbeError(RuntimeError):
     pass
+
+
+class MergeError(RuntimeError):
+    """No se pudo unir video + audio con las herramientas de Android."""
 
 
 def import_yt_dlp():
@@ -113,9 +117,10 @@ def _estimate(info: dict, kind: str, height: int) -> float:
 
 
 class DownloadEngine:
-    def __init__(self, yt_dlp_module=None, ffmpeg: str | None = None) -> None:
+    def __init__(self, yt_dlp_module=None, ffmpeg: str | None = None, media=None) -> None:
         self._yt = yt_dlp_module
         self.ffmpeg = ffmpeg
+        self.media = media  # media_android.MediaTools: alternativa a ffmpeg en Android (o None)
 
     @property
     def yt_dlp(self):
@@ -189,10 +194,17 @@ class DownloadEngine:
 
         opts = build_ydl_opts(job, out_dir, ffmpeg=self.ffmpeg, hook=hook, logger=logger)
         info: dict = {}
+        split = job.kind == "video" and self.media is not None and not self.ffmpeg and not job.live
         try:
-            with yt.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(job.url, download=True) or {}
-                files = self._collect_files(ydl, info)
+            if split:
+                info, files = self._download_split(yt, opts, job, out_dir)
+            else:
+                with yt.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(job.url, download=True) or {}
+                    files = self._collect_files(ydl, info)
+        except MergeError as exc:
+            job.error = str(exc)
+            return "error"
         except Exception as exc:  # noqa: BLE001
             return self._on_exception(exc, job, control, logger, out_dir)
         if control.cancel.is_set() and job.live and control.mode == "stop_live":
@@ -204,8 +216,69 @@ class DownloadEngine:
         job.files = files
         job.validated = True
         if job.kind == "music" and not self.ffmpeg and not job.live:
+            if self.media is not None:
+                job.files = files = self._convert_mp3(job, files)
             job.cover_embedded = embed_cover(files[0], info)
         return "ok"
+
+    # ------------------------------------------------------------ alternativa a ffmpeg (Android)
+    def _download_split(self, yt, opts: dict, job: Job, out_dir: Path) -> tuple[dict, list[str]]:
+        """Video y audio por separado (permite 1080p+) y se unen con MediaMuxer sin recodificar."""
+        height = video_height(job.quality)
+        hf = f"[height<={height}]" if height else ""
+        vopts = dict(opts, outtmpl=str(out_dir / "%(title).120s.video.%(ext)s"),
+                     format=f"bv*[ext=mp4][vcodec^=avc1]{hf}/bv*[ext=mp4]{hf}/b[ext=mp4]{hf}/b{hf}/b")
+        with yt.YoutubeDL(vopts) as ydl:
+            info = ydl.extract_info(job.url, download=True) or {}
+            vfiles = self._collect_files(ydl, info)
+        if not vfiles:
+            return info, []
+        video = Path(vfiles[0])
+        final = unique_path(video.with_name(video.name.replace(".video.", ".", 1)).with_suffix(".mp4"))
+        if (info.get("acodec") or "none") != "none":  # el formato elegido ya traía audio
+            os.replace(video, final.with_suffix(video.suffix))
+            return info, [str(final.with_suffix(video.suffix))]
+        aopts = dict(opts, outtmpl=str(out_dir / "%(title).120s.audio.%(ext)s"),
+                     format="ba[ext=m4a]/ba[acodec^=mp4a]/ba")
+        with yt.YoutubeDL(aopts) as ydl:
+            ainfo = ydl.extract_info(job.url, download=True) or {}
+            afiles = self._collect_files(ydl, ainfo)
+        if not afiles:
+            raise MergeError("Se descargó el video, pero no se encontró una pista de audio.")
+        err = self.media.mux(str(video), afiles[0], str(final))
+        if err:
+            try:
+                final.unlink()
+            except OSError:
+                pass
+            raise MergeError(err)
+        for tmp in (str(video), afiles[0]):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        return info, [str(final)]
+
+    def _convert_mp3(self, job: Job, files: list[str]) -> list[str]:
+        """Convierte el audio descargado a MP3. Si falla, se conserva el original (m4a)."""
+        src = files[0]
+        if src.lower().endswith(".mp3"):
+            return files
+        kbps = int(job.quality) if str(job.quality).isdigit() else 320
+        out = unique_path(Path(src).with_suffix(".mp3"))
+        err = self.media.to_mp3(src, str(out), kbps)
+        if err or not out.is_file() or out.stat().st_size <= 0:
+            log.warning("No se pudo convertir a MP3 (%s): %s", src, err)
+            try:
+                out.unlink()
+            except OSError:
+                pass
+            return files
+        try:
+            os.remove(src)
+        except OSError:
+            pass
+        return [str(out)] + files[1:]
 
     @staticmethod
     def _on_hook(job: Job, d: dict, before: set, started: float, notify, throttle: dict) -> None:
