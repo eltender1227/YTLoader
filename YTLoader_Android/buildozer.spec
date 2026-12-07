@@ -9,7 +9,7 @@ version = 0.1.0
 
 # yt-dlp y mutagen son Python puro. Sin ffmpeg: MP3 con jump3r y video 1080p+ unido con MediaMuxer (javasrc/).
 # Opcional: añade «pillow» para recortar la carátula a cuadrado (necesita compilarse y alarga la construcción).
-requirements = python3,kivy==2.3.1,pyjnius,android,certifi,mutagen,yt-dlp
+requirements = python3,kivy==2.3.1,filetype,pyjnius,android,certifi,mutagen,yt-dlp
 
 orientation = portrait
 fullscreen = 0
