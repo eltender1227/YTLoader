@@ -20,6 +20,8 @@ android.api = 34
 android.build_tools_version = 34.0.0
 android.minapi = 24
 android.archs = arm64-v8a, armeabi-v7a
+android.ndk = 25b
+p4a.branch = v2024.01.21
 android.accept_sdk_license = True
 android.manifest.intent_filters = intent_filters.xml
 
