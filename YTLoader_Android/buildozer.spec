@@ -9,7 +9,7 @@ version = 0.1.0
 
 # yt-dlp y mutagen son Python puro. NO hay ffmpeg: música = m4a con carátula (mutagen); video = formato ya mezclado.
 # Opcional: añade «pillow» para recortar la carátula a cuadrado (necesita compilarse y alarga la construcción).
-requirements = python3,kivy==2.3.0,pyjnius,android,certifi,mutagen,yt-dlp
+requirements = python3==3.11.9,hostpython3==3.11.9,kivy==2.3.0,pyjnius,android,certifi,mutagen,yt-dlp
 
 orientation = portrait
 fullscreen = 0
