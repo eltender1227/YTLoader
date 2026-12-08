@@ -279,9 +279,9 @@
       archivos: [
         { so: "windows", arq: "x64", titulo: "Windows 64 bits", nombre: "YTLoader-1.3.0-setup-x64.exe", bytes: 288750123, sha: "0055f22ac37deb896c1e7e2a1ea4aa4f85f1fe805108611f58befca3060cefbf", puntos: P64 },
         { so: "windows", arq: "x32", titulo: "Windows 32 bits", nombre: "YTLoader-1.3.0-setup-x32.exe", bytes: 270358821, sha: "2e403aeefad7e91d0b2c7fe08bd29521922819adeb30f7e278bbf4fbf8581ae4", puntos: P32 },
-        { so: "linux", arq: "x64", pronto: true, titulo: "Linux 64 bits", nombre: "YTLoader-1.3.0-linux-x64-ubuntu.tar.gz", bytes: 0, sha: "",
+        { so: "linux", arq: "x64", titulo: "Linux 64 bits", etiqueta: "v1.3.0-linux", nombre: "YTLoader-1.3.0-linux-x64-ubuntu.tar.gz", bytes: 421328168, sha: "43d52584c2507badeb37cdde5047e19292215f05c2365c7586c834f4711f3423",
           puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Ubuntu 22.04: sirve para la mayoría de distribuciones"] },
-        { so: "linux", arq: "x64", alt: true, pronto: true, titulo: "Linux 64 bits · Arch", nombre: "YTLoader-1.3.0-linux-x64-arch.tar.gz", bytes: 0, sha: "",
+        { so: "linux", arq: "x64", alt: true, titulo: "Linux 64 bits · Arch", etiqueta: "v1.3.0-linux", nombre: "YTLoader-1.3.0-linux-x64-arch.tar.gz", bytes: 415310889, sha: "b7563e665f6a5585572b3af35d4cadad8e749d24fbb5526b5e1a5b1e5aef8b55",
           puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Arch Linux"] },
         { so: "linux", arq: "x32", pronto: true, titulo: "Linux 32 bits", nombre: "YTLoader-1.3.0-linux-x32-debian.tar.gz", bytes: 0, sha: "",
           puntos: ["Compilado en Debian (i386)", "yt-dlp va en su versión de Python: necesita python3 instalado; para YouTube instala también nodejs"] }
@@ -355,7 +355,7 @@
     vt.title = a.sha ? "Abre el informe de este archivo en VirusTotal" : "Descarga el archivo y súbelo a VirusTotal para analizarlo";
     t.appendChild(vt);
     var enlace = el("a", "boton enlace-descarga", "Descargar " + (a.arq === "x64" ? "64" : "32") + " bits");
-    enlace.href = BASE + "v" + versionActual().v + "/" + a.nombre;
+    enlace.href = BASE + (a.etiqueta || "v" + versionActual().v) + "/" + a.nombre;
     t.appendChild(enlace);
     return t;
   }
@@ -386,7 +386,7 @@
       boton.href = "#descargas";
       $("textoBotonPrincipal").textContent = "Linux " + v.v + ": próximamente";
     } else if (principal) {
-      boton.href = BASE + "v" + v.v + "/" + principal.nombre;
+      boton.href = BASE + (principal.etiqueta || "v" + v.v) + "/" + principal.nombre;
       $("textoBotonPrincipal").textContent = "Descargar " + v.v + " para " + (estado.so === "linux" ? "Linux" : "Windows") +
         " (" + (principal.arq === "x64" ? "64" : "32") + " bits)";
     } else {
