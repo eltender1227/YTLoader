@@ -99,6 +99,20 @@
 
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .boton { transition: none; } }
   @media (max-width: 560px) { header.barra .contenedor { flex-direction: column; } .tarjeta { padding: 20px; } }
+  .carrusel { position: relative; max-width: min(100%, 760px); margin: 0 auto 18px; border-radius: 14px; overflow: hidden; background: #000; }
+  .carrusel .diapo { display: none; position: relative; }
+  .carrusel .miniatura { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s; pointer-events: none; }
+  .carrusel .diapo video { transition: opacity .6s; }
+  .carrusel .diapo.fin video { opacity: 0; }
+  .carrusel .diapo.fin .miniatura { opacity: 1; }
+  .carrusel .diapo.activa { display: block; }
+  .carrusel video { width: 100%; display: block; }
+  .carrusel .flecha { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; font-size: 22px; cursor: pointer; }
+  .carrusel .prev { left: 10px; }
+  .carrusel .next { right: 10px; }
+  .carrusel .puntos { position: absolute; left: 0; right: 0; bottom: 10px; z-index: 2; display: flex; justify-content: center; gap: 6px; }
+  .carrusel .punto { width: 9px; height: 9px; border-radius: 50%; border: 0; padding: 0; background: rgba(255,255,255,.55); cursor: pointer; }
+  .carrusel .punto.activo { background: #FFF200; }
 </style>
 </head>
 <body>
@@ -113,7 +127,7 @@
       <a href="#descargas">Descargas</a>
       <a href="#caracteristicas">Características</a>
       <a href="#instalacion">Instalación</a>
-      <a href="https://github.com/eltender1227/YTLoader-elTender1227" rel="noopener">GitHub</a>
+      <a href="https://github.com/eltender1227/YTLoader" rel="noopener">GitHub</a>
     </nav>
   </div>
 </header>
@@ -121,15 +135,28 @@
 <main id="inicio">
   <div class="heroe">
     <div class="contenedor">
-      <img class="banner" src="data:image/png;base64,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" alt="Logotipo de YTLoader en amarillo sobre fondo azul" width="623" height="335">
+      <div class="carrusel" aria-roledescription="carrusel" aria-label="Vídeos de YTLoader">
+        <div class="diapo activa">
+          <video controls playsinline preload="metadata" poster="videos/banner.png"><source src="videos/YTLoader_anuncio_horizontal_1920x1080.mp4" type="video/mp4"></video><img class="miniatura" src="videos/banner.png" alt="">
+        </div>
+        <div class="diapo">
+          <video controls playsinline preload="metadata" poster="videos/banner.png"><source src="videos/YTLoader_historia_Carlos_horizontal_1920x1080_con_voz_estirado.mp4" type="video/mp4"></video><img class="miniatura" src="videos/banner.png" alt="">
+        </div>
+        <button class="flecha prev" type="button" aria-label="Anterior">&#10094;</button>
+        <button class="flecha next" type="button" aria-label="Siguiente">&#10095;</button>
+        <div class="puntos">
+          <button class="punto activo" type="button" aria-label="Vídeo 1"></button>
+          <button class="punto" type="button" aria-label="Vídeo 2"></button>
+        </div>
+      </div>
       <h1>Descarga música y video, rápido y sin complicaciones</h1>
       <p class="lema">YTLoader es un descargador para Windows con interfaz gráfica, playlists como carpetas, calidad hasta 4K y dos motores de descarga.</p>
-      <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader-elTender1227/releases/download/v1.1.1/YTLoader-1.1.1-setup-x64.exe">
+      <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader/releases/download/v1.1.1/YTLoader-1.1.1-setup-x64.exe">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
         <span id="textoBotonPrincipal">Descargar para Windows (64 bits)</span>
       </a>
       <p class="detalle-hero" id="detalleHero" aria-live="polite">Versión 1.1.1 · Windows 10 y 11 · gratis</p>
-      <p style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><a class="boton" href="https://github.com/eltender1227/YTLoader-elTender1227/issues/new" target="_blank" rel="noopener">Enviar feedback (issues)</a><a class="boton" href="https://github.com/eltender1227/YTLoader-elTender1227" target="_blank" rel="noopener">Ver el repositorio en GitHub</a></p>
+      <p style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><a class="boton" href="https://github.com/eltender1227/YTLoader/issues/new" target="_blank" rel="noopener">Enviar feedback (issues)</a><a class="boton" href="https://github.com/eltender1227/YTLoader" target="_blank" rel="noopener">Ver el repositorio en GitHub</a></p>
     </div>
   </div>
 
@@ -148,7 +175,7 @@
             <li>Conversión de formatos y YouTube listos</li>
           </ul>
           <div class="hash"><b>SHA-256</b><span class="sha">325aa75400029fad27e116d5805c1cd13a49141a6f30e52bcf5df3f539eef595</span><br><button class="copiar" type="button">Copiar</button></div>
-          <a class="boton enlace-descarga" href="https://github.com/eltender1227/YTLoader-elTender1227/releases/download/v1.1.1/YTLoader-1.1.1-setup-x64.exe">Descargar 64 bits</a>
+          <a class="boton enlace-descarga" href="https://github.com/eltender1227/YTLoader/releases/download/v1.1.1/YTLoader-1.1.1-setup-x64.exe">Descargar 64 bits</a>
         </article>
 
         <article class="tarjeta" id="tarjetaX86">
@@ -160,7 +187,7 @@
             <li>Sin ffmpeg ni deno (solo existen en 64 bits): no hay conversión de formatos ni YouTube</li>
           </ul>
           <div class="hash"><b>SHA-256</b><span class="sha">4f7164a812f7e36c871d6277a0e5617488c0d713608142325e00c933a5c474f9</span><br><button class="copiar" type="button">Copiar</button></div>
-          <a class="boton enlace-descarga" href="https://github.com/eltender1227/YTLoader-elTender1227/releases/download/v1.1.1/YTLoader-1.1.1-setup-x32.exe">Descargar 32 bits</a>
+          <a class="boton enlace-descarga" href="https://github.com/eltender1227/YTLoader/releases/download/v1.1.1/YTLoader-1.1.1-setup-x32.exe">Descargar 32 bits</a>
         </article>
       </div>
 
@@ -209,7 +236,7 @@
 <footer>
   <div class="contenedor">
     Hecho con Python y Tkinter por <a href="https://github.com/eltender1227" rel="noopener">eltender1227</a> ·
-    <a href="https://github.com/eltender1227/YTLoader-elTender1227/issues" rel="noopener">Reportar un error</a>
+    <a href="https://github.com/eltender1227/YTLoader/issues" rel="noopener">Reportar un error</a>
     <p class="legal">Usa esta herramienta solo para contenido que tengas derecho a descargar. Respeta los términos de servicio de cada plataforma y las leyes de derechos de autor de tu país.</p>
   </div>
 </footer>
@@ -217,7 +244,7 @@
 <script>
 (function () {
   "use strict";
-  var REPO = "eltender1227/YTLoader-elTender1227";
+  var REPO = "eltender1227/YTLoader";
   var botonPrincipal = document.getElementById("botonPrincipal");
   var textoBoton = document.getElementById("textoBotonPrincipal");
   var detalle = document.getElementById("detalleHero");
@@ -258,6 +285,37 @@
   });
 
   // Los datos (versión, tamaños, SHA-256 y enlaces) están escritos en la página: no hace falta conexión a la API.
+})();
+</script>
+<script>
+(function(){
+  var c = document.querySelector('.carrusel'); if (!c) return;
+  var diapos = [].slice.call(c.querySelectorAll('.diapo'));
+  var puntos = [].slice.call(c.querySelectorAll('.punto'));
+  var actual = 0, temporizador = null;
+  function ir(n, reproducir) {
+    clearTimeout(temporizador);
+    actual = (n + diapos.length) % diapos.length;
+    diapos.forEach(function (d, k) {
+      d.classList.toggle('activa', k === actual);
+      d.querySelectorAll('video, .miniatura').forEach(function (e) { e.getAnimations().forEach(function (an) { an.cancel(); }); });
+      d.classList.remove('fin');
+      puntos[k].classList.toggle('activo', k === actual);
+      if (k !== actual) { d.querySelector('video').pause(); }
+    });
+    if (reproducir) { var v = diapos[actual].querySelector('video'); v.muted = false; v.volume = 1; v.play().catch(function () {}); }
+  }
+  diapos.forEach(function (d, k) {
+    d.querySelector('video').addEventListener('ended', function () {
+      d.classList.add('fin');
+      d.querySelector('video').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, fill: 'forwards' });
+      d.querySelector('.miniatura').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, fill: 'forwards' });   // desvanecido a la miniatura
+      temporizador = setTimeout(function () { ir(k + 1, true); }, 3000);
+    });
+  });
+  c.querySelector('.prev').addEventListener('click', function () { ir(actual - 1, true); });
+  c.querySelector('.next').addEventListener('click', function () { ir(actual + 1, true); });
+  puntos.forEach(function (b, k) { b.addEventListener('click', function () { ir(k, true); }); });
 })();
 </script>
 </body>
