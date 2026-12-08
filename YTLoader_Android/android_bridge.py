@@ -15,6 +15,22 @@ log = logging.getLogger("ytloader.android")
 IS_ANDROID = "ANDROID_ARGUMENT" in os.environ or hasattr(sys, "getandroidapilevel")
 
 
+def use_certifi() -> None:
+    """Android no da a Python los certificados del sistema: sin esto, urllib (portadas, ytl-mds) falla en HTTPS.
+    yt-dlp ya usa certifi por su cuenta; esto lo extiende a todo el programa. Solo en Android."""
+    if not IS_ANDROID:
+        return
+    try:
+        import ssl
+
+        import certifi
+
+        os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+        ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        log.exception("No se pudieron cargar los certificados de certifi")
+
+
 def _activity():
     from jnius import autoclass
 

@@ -24,6 +24,8 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.togglebutton import ToggleButton
 
 import android_bridge as bridge
+
+bridge.use_certifi()
 from ytloader_core import models as M
 from ytloader_core.controller import Controller
 from ytloader_core.engine import DownloadEngine
