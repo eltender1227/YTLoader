@@ -82,6 +82,22 @@
   .aviso b { color: var(--blanco); }
   .aviso.noWindows { display: none; border-left-color: var(--blanco); }
 
+  /* Selector de versión y de sistema */
+  .selectores { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; margin: 0 0 22px; }
+  .selectores label { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--blanco); }
+  .selectores select { font: inherit; font-weight: 700; color: var(--azul-profundo); background: var(--amarillo); border: 3px solid var(--azul-profundo); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+  .so { display: inline-flex; border: 3px solid var(--amarillo); border-radius: 999px; overflow: hidden; }
+  .so-boton { font: inherit; font-weight: 800; background: transparent; color: var(--amarillo); border: 0; padding: 8px 20px; cursor: pointer; }
+  .so-boton[aria-pressed="true"] { background: var(--amarillo); color: var(--azul-profundo); }
+  .etiqueta-version { display: inline-block; margin-left: 8px; background: var(--amarillo); color: var(--azul-profundo); font-size: .75rem; font-weight: 800; padding: 2px 10px; border-radius: 999px; vertical-align: middle; }
+  .verificar { display: inline-block; margin-top: 2px; color: var(--amarillo); font-size: .9rem; font-weight: 700; }
+  .verificar:hover { color: var(--blanco); }
+  .seguridad { border-left-color: var(--blanco); }
+  .seguridad ul { margin: 8px 0 0; padding-left: 20px; }
+  .seguridad li { margin: 4px 0; }
+  .seguridad a { color: var(--amarillo); font-weight: 700; }
+  .vacio { background: var(--azul-oscuro); border: 3px dashed var(--azul-profundo); border-radius: var(--radio); padding: 22px; color: var(--texto-suave); grid-column: 1 / -1; }
+
   /* Características */
   .rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
   .caract { background: var(--azul-oscuro); border-radius: var(--radio); padding: 18px 20px; border-top: 5px solid var(--amarillo); }
@@ -137,6 +153,9 @@
     <div class="contenedor">
       <div class="carrusel" aria-roledescription="carrusel" aria-label="Vídeos de YTLoader">
         <div class="diapo activa">
+          <video controls playsinline preload="metadata" poster="videos/banner.png"><source src="videos/YTLoader_1.3.0_temas_ytl_linux_1920x1080.mp4" type="video/mp4"></video><img class="miniatura" src="videos/banner.png" alt="">
+        </div>
+        <div class="diapo">
           <video controls playsinline preload="metadata" poster="videos/banner.png"><source src="videos/YTLoader_anuncio_horizontal_1920x1080.mp4" type="video/mp4"></video><img class="miniatura" src="videos/banner.png" alt="">
         </div>
         <div class="diapo">
@@ -145,12 +164,13 @@
         <button class="flecha prev" type="button" aria-label="Anterior">&#10094;</button>
         <button class="flecha next" type="button" aria-label="Siguiente">&#10095;</button>
         <div class="puntos">
-          <button class="punto activo" type="button" aria-label="Vídeo 1"></button>
+          <button class="punto activo" type="button" aria-label="Vídeo 1: novedades de la 1.3.0"></button>
           <button class="punto" type="button" aria-label="Vídeo 2"></button>
+          <button class="punto" type="button" aria-label="Vídeo 3"></button>
         </div>
       </div>
       <h1>Descarga música y video, rápido y sin complicaciones</h1>
-      <p class="lema">YTLoader es un descargador para Windows con interfaz gráfica, playlists como carpetas, calidad hasta 4K y dos motores de descarga.</p>
+      <p class="lema">YTLoader es un descargador para Windows y Linux con interfaz gráfica, playlists como carpetas, calidad hasta 4K y dos motores de descarga.</p>
       <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader/releases/download/v1.1.1/YTLoader-1.1.1-setup-x64.exe">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
         <span id="textoBotonPrincipal">Descargar para Windows (64 bits)</span>
@@ -162,44 +182,41 @@
 
   <section id="descargas">
     <div class="contenedor">
-      <h2>Elige tu instalador</h2>
-      <p class="subtitulo">Si no sabes cuál es el tuyo, elige el de 64 bits: es el de casi todos los equipos actuales.</p>
+      <h2>Elige tu versión</h2>
+      <p class="subtitulo">Si no sabes cuál es la tuya, elige la de 64 bits: es la de casi todos los equipos actuales. Puedes bajar también versiones anteriores.</p>
 
-      <div class="tarjetas">
-        <article class="tarjeta" id="tarjetaX64">
-          <span class="insignia">Recomendado para tu equipo</span>
-          <h3>Windows 64 bits</h3>
-          <p class="meta"><span class="version">v1.1.1</span> · <span class="tamano">271,7 MB</span></p>
-          <ul>
-            <li>Incluye yt-dlp, ffmpeg, ffprobe y deno</li>
-            <li>Conversión de formatos y YouTube listos</li>
-          </ul>
-          <div class="hash"><b>SHA-256</b><span class="sha">325aa75400029fad27e116d5805c1cd13a49141a6f30e52bcf5df3f539eef595</span><br><button class="copiar" type="button">Copiar</button></div>
-          <a class="boton enlace-descarga" href="https://github.com/eltender1227/YTLoader/releases/download/v1.1.1/YTLoader-1.1.1-setup-x64.exe">Descargar 64 bits</a>
-        </article>
-
-        <article class="tarjeta" id="tarjetaX86">
-          <span class="insignia">Recomendado para tu equipo</span>
-          <h3>Windows 32 bits</h3>
-          <p class="meta"><span class="version">v1.1.1</span> · <span class="tamano">257,8 MB</span></p>
-          <ul>
-            <li>Incluye yt-dlp de 32 bits</li>
-            <li>Sin ffmpeg ni deno (solo existen en 64 bits): no hay conversión de formatos ni YouTube</li>
-          </ul>
-          <div class="hash"><b>SHA-256</b><span class="sha">4f7164a812f7e36c871d6277a0e5617488c0d713608142325e00c933a5c474f9</span><br><button class="copiar" type="button">Copiar</button></div>
-          <a class="boton enlace-descarga" href="https://github.com/eltender1227/YTLoader/releases/download/v1.1.1/YTLoader-1.1.1-setup-x32.exe">Descargar 32 bits</a>
-        </article>
+      <div class="selectores">
+        <label>Versión
+          <select id="selVersion" aria-label="Versión de YTLoader"></select>
+        </label>
+        <div class="so" role="group" aria-label="Sistema operativo">
+          <button type="button" class="so-boton" data-so="windows" aria-pressed="true">Windows</button>
+          <button type="button" class="so-boton" data-so="linux" aria-pressed="false">Linux</button>
+        </div>
       </div>
+
+      <div class="tarjetas" id="tarjetas" aria-live="polite"></div>
+      <noscript><p class="aviso">Activa JavaScript para elegir la versión, o entra en <a href="https://github.com/eltender1227/YTLoader/releases">todas las versiones en GitHub</a>.</p></noscript>
 
       <div class="aviso" id="avisoNoWindows" role="note">
-        <b>Estás en un sistema que no es Windows.</b> YTLoader solo funciona en Windows 10 y 11 por ahora. La versión para Android está en camino.
+        <b>Tu sistema no es Windows ni Linux.</b> YTLoader funciona en Windows 10 y 11 y en Linux (64 y 32 bits). La versión para Android está en camino.
       </div>
-      <div class="aviso" role="note">
-        <b>Windows SmartScreen puede mostrar una advertencia</b> porque el instalador aún no está firmado digitalmente. Pulsa «Más información» y luego «Ejecutar de todos modos». Puedes comprobar que el archivo es el original comparando su SHA-256 (en PowerShell: <code>Get-FileHash .\YTLoader-1.1.1-setup-x64.exe</code>).
+      <div class="aviso" id="avisoWindows" role="note">
+        <b>Windows SmartScreen puede mostrar una advertencia</b> porque el instalador aún no está firmado digitalmente. Pulsa «Más información» y luego «Ejecutar de todos modos». Puedes comprobar que el archivo es el original comparando su SHA-256 (en PowerShell: <code id="ejemploHash">Get-FileHash .\YTLoader-setup.exe</code>).
       </div>
-      <div class="aviso" role="note">
-        <b>Novedades de la 1.1.1 (parche):</b> el vídeo y el audio vuelven a unirse (ffmpeg 9.1), YouTube funciona en Windows de 32 bits (node.exe) y puedes elegir otro ffmpeg en <i>Archivo → Usar otro ffmpeg…</i>. Si ya tienes la 1.1.0, instala la nueva encima y conserva tu configuración.
+      <div class="aviso seguridad" id="avisoSeguridad" role="note">
+        <b>¿Es seguro? Compruébalo tú mismo:</b>
+        <ul>
+          <li><a href="https://www.virustotal.com/gui/home/upload" target="_blank" rel="noopener">Analiza el archivo en VirusTotal</a>: sube el instalador que descargaste y verás qué dicen decenas de antivirus. Cada tarjeta de arriba tiene su enlace directo.</li>
+          <li><b>Compara el SHA-256</b> del archivo descargado con el que aparece en la tarjeta: si coincide, es exactamente el que publicamos.</li>
+          <li><a href="https://github.com/eltender1227/YTLoader" target="_blank" rel="noopener">El código fuente está publicado en GitHub</a>: puedes leer qué hace el programa.</li>
+          <li>YTLoader se empaqueta con PyInstaller y aún no tiene firma digital, así que algún antivirus puede marcarlo por error (<i>falso positivo</i>). Si ves una alerta, <a href="https://github.com/eltender1227/YTLoader/issues/new" target="_blank" rel="noopener">cuéntanoslo</a> y revisa el informe de VirusTotal.</li>
+        </ul>
       </div>
+      <div class="aviso" id="avisoLinux" role="note" style="display:none">
+        <b>Instalar en Linux:</b> descomprime con <code>tar -xzf archivo.tar.gz</code>, entra en la carpeta y ejecuta <code>./YTLoader</code> (o <code>./instalar.sh</code> para añadirlo al menú de aplicaciones, sin sudo). Necesita un entorno gráfico. La variante «Arch» se compila en Arch Linux; la «Ubuntu» vale para la mayoría de distribuciones. Comprueba el archivo con el <code>.sha256</code> de la release: <code>sha256sum -c archivo.tar.gz.sha256</code>.
+      </div>
+      <div class="aviso" id="notasVersion" role="note"></div>
     </div>
   </section>
 
@@ -215,6 +232,9 @@
         <div class="caract"><h3>Pausa y reanuda</h3><p>Continúa desde donde se quedó, o cancela y borra los parciales.</p></div>
         <div class="caract"><h3>Cortador de clips</h3><p>Quita la intro o el final desde un archivo o una URL, y recorta también los subtítulos.</p></div>
         <div class="caract"><h3>Seguridad</h3><p>Escaneo de cada descarga con Windows Defender y bloqueo de contenido para adultos.</p></div>
+        <div class="caract"><h3>Temas de la comunidad</h3><p>Crea tu tema con el creador (colores y fuente), compártelo como archivo <code>.ytltema</code> e importa los de otros. Solo llevan datos, nunca código.</p></div>
+        <div class="caract"><h3>Listas .ytl</h3><p>Guarda una lista de descargas como <code>musica-cristiana.ytl</code>, pásasela a un amigo e impórtala: se crea la carpeta y queda lista para descargar.</p></div>
+        <div class="caract"><h3>Windows y Linux</h3><p>Instaladores para Windows de 64 y 32 bits, y paquetes para Linux de 64 y 32 bits (también para Arch).</p></div>
         <div class="caract"><h3>Tu estilo</h3><p>Modo claro y oscuro, varios temas y una vista al estilo JDownloader 2.</p></div>
       </div>
     </div>
@@ -245,43 +265,171 @@
 (function () {
   "use strict";
   var REPO = "eltender1227/YTLoader";
-  var botonPrincipal = document.getElementById("botonPrincipal");
-  var textoBoton = document.getElementById("textoBotonPrincipal");
-  var detalle = document.getElementById("detalleHero");
-  var tarjetas = { x64: document.getElementById("tarjetaX64"), x86: document.getElementById("tarjetaX86") };
-  var estado = { arq: "x64", esWindows: true };
+  var BASE = "https://github.com/" + REPO + "/releases/download/";
 
-  function formatoMB(bytes) {
-    return (bytes / 1048576).toFixed(1).replace(".", ",") + " MB";
+  // Datos de cada versión: nombre del archivo, tamaño en bytes y SHA-256 (los publica GitHub en cada release).
+  // Para añadir una versión nueva, copia un bloque y ponlo el primero de la lista.
+  var P64 = ["Incluye yt-dlp, ffmpeg, ffprobe y deno", "Conversión de formatos y YouTube listos"];
+  var P32 = ["Incluye yt-dlp, ffmpeg de 32 bits y node.exe", "Conversión de formatos y YouTube funcionan (HandBrake y deno solo existen en 64 bits)"];
+  var P32_VIEJO = ["Incluye yt-dlp de 32 bits", "Sin ffmpeg ni deno: no hay conversión de formatos ni YouTube (se corrigió en la 1.1.1)"];
+  var VERSIONES = [
+    {
+      v: "1.3.0",
+      notas: "<b>Novedades de la 1.3.0:</b> temas personalizados (creador de temas y archivos <code>.ytltema</code> para compartirlos), listas de descargas <code>.ytl</code> que se exportan e importan (el instalador de Windows las abre con doble clic) y la primera versión para <b>Linux</b>, de 64 y 32 bits. Instálala encima de tu versión anterior: conserva tu configuración.",
+      archivos: [
+        { so: "windows", arq: "x64", titulo: "Windows 64 bits", nombre: "YTLoader-1.3.0-setup-x64.exe", bytes: 288750123, sha: "0055f22ac37deb896c1e7e2a1ea4aa4f85f1fe805108611f58befca3060cefbf", puntos: P64 },
+        { so: "windows", arq: "x32", titulo: "Windows 32 bits", nombre: "YTLoader-1.3.0-setup-x32.exe", bytes: 270358821, sha: "2e403aeefad7e91d0b2c7fe08bd29521922819adeb30f7e278bbf4fbf8581ae4", puntos: P32 },
+        { so: "linux", arq: "x64", pronto: true, titulo: "Linux 64 bits", nombre: "YTLoader-1.3.0-linux-x64-ubuntu.tar.gz", bytes: 0, sha: "",
+          puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Ubuntu 22.04: sirve para la mayoría de distribuciones"] },
+        { so: "linux", arq: "x64", alt: true, pronto: true, titulo: "Linux 64 bits · Arch", nombre: "YTLoader-1.3.0-linux-x64-arch.tar.gz", bytes: 0, sha: "",
+          puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Arch Linux"] },
+        { so: "linux", arq: "x32", pronto: true, titulo: "Linux 32 bits", nombre: "YTLoader-1.3.0-linux-x32-debian.tar.gz", bytes: 0, sha: "",
+          puntos: ["Compilado en Debian (i386)", "yt-dlp va en su versión de Python: necesita python3 instalado; para YouTube instala también nodejs"] }
+      ]
+    },
+    {
+      v: "1.1.1",
+      notas: "<b>Novedades de la 1.1.1 (parche):</b> el vídeo y el audio vuelven a unirse (ffmpeg 9.1), YouTube funciona en Windows de 32 bits (node.exe) y puedes elegir otro ffmpeg en <i>Archivo → Usar otro ffmpeg…</i>. Si ya tienes la 1.1.0, instala la nueva encima y conserva tu configuración.",
+      archivos: [
+        { so: "windows", arq: "x64", titulo: "Windows 64 bits", nombre: "YTLoader-1.1.1-setup-x64.exe", bytes: 284891017, sha: "325aa75400029fad27e116d5805c1cd13a49141a6f30e52bcf5df3f539eef595", puntos: P64 },
+        { so: "windows", arq: "x32", titulo: "Windows 32 bits", nombre: "YTLoader-1.1.1-setup-x32.exe", bytes: 270345557, sha: "4f7164a812f7e36c871d6277a0e5617488c0d713608142325e00c933a5c474f9", puntos: P32 }
+      ]
+    },
+    {
+      v: "1.1.0",
+      notas: "<b>La 1.1.0</b> es la primera versión con instalador para Windows de 64 y 32 bits. Se recomienda la 1.1.1 o posterior, que corrige la unión de audio y vídeo.",
+      archivos: [
+        { so: "windows", arq: "x64", titulo: "Windows 64 bits", nombre: "YTLoader-1.1.0-setup-x64.exe", bytes: 241328680, sha: "21173ccfe5e7027dd3b5dd9f298dfaec308e2c5e922d552c242e2116caee5dcc", puntos: P64 },
+        { so: "windows", arq: "x32", titulo: "Windows 32 bits", nombre: "YTLoader-1.1.0-setup-x86.exe", bytes: 189570544, sha: "e06af00a50db82b27dc30488a470db57e7353bffd909fe0acfb22fce5f867739", puntos: P32_VIEJO }
+      ]
+    }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var estado = { arq: "x64", so: "windows", sistemaConocido: true, version: 0 };
+
+  function formatoMB(bytes) { return (bytes / 1048576).toFixed(1).replace(".", ",") + " MB"; }
+  function el(tag, clase, texto) {
+    var e = document.createElement(tag);
+    if (clase) { e.className = clase; }
+    if (texto != null) { e.textContent = texto; }
+    return e;
+  }
+  function versionActual() { return VERSIONES[estado.version]; }
+  function archivosDeSo() {
+    return versionActual().archivos.filter(function (a) { return a.so === estado.so; });
+  }
+  function recomendado(lista) {
+    for (var i = 0; i < lista.length; i++) { if (lista[i].arq === estado.arq && !lista[i].alt) { return lista[i]; } }
+    return null;
   }
 
-  function pintarRecomendacion() {
-    tarjetas.x64.classList.toggle("recomendada", estado.esWindows && estado.arq === "x64");
-    tarjetas.x86.classList.toggle("recomendada", estado.esWindows && estado.arq === "x86");
-    var enlace = tarjetas[estado.arq].querySelector(".enlace-descarga").href;
-    botonPrincipal.href = enlace;
-    textoBoton.textContent = "Descargar para Windows (" + (estado.arq === "x64" ? "64" : "32") + " bits)";
-    document.getElementById("avisoNoWindows").style.display = estado.esWindows ? "none" : "block";
+  function tarjeta(a, esReco) {
+    var t = el("article", "tarjeta" + (esReco ? " recomendada" : ""));
+    t.appendChild(el("span", "insignia", "Recomendado para tu equipo"));
+    t.appendChild(el("h3", null, a.titulo));
+    t.appendChild(el("p", "meta", "v" + versionActual().v + (a.bytes ? " · " + formatoMB(a.bytes) : "")));
+    var ul = el("ul");
+    a.puntos.forEach(function (p) { ul.appendChild(el("li", null, p)); });
+    t.appendChild(ul);
+    var h = el("div", "hash");
+    h.appendChild(el("b", null, "SHA-256"));
+    if (a.sha) {
+      h.appendChild(el("span", "sha", a.sha));
+      h.appendChild(document.createElement("br"));
+      var c = el("button", "copiar", "Copiar"); c.type = "button"; h.appendChild(c);
+    } else {
+      h.appendChild(el("span", null, "Se publica junto al archivo en la release (.sha256)."));
+    }
+    t.appendChild(h);
+    if (a.pronto) {  // el archivo aún no está publicado en la release: sin enlace para no dar un 404
+      var pr = el("span", "boton secundario", "Próximamente");
+      pr.setAttribute("aria-disabled", "true"); pr.style.pointerEvents = "none"; pr.style.opacity = ".75";
+      t.appendChild(pr);
+      return t;
+    }
+    // Comprobación en VirusTotal: con el SHA-256 se abre el informe del archivo (si ya se analizó); sin él, la página para subirlo
+    var vt = el("a", "verificar", "🛡 Comprobar en VirusTotal");
+    vt.href = a.sha ? "https://www.virustotal.com/gui/file/" + a.sha : "https://www.virustotal.com/gui/home/upload";
+    vt.target = "_blank"; vt.rel = "noopener";
+    vt.title = a.sha ? "Abre el informe de este archivo en VirusTotal" : "Descarga el archivo y súbelo a VirusTotal para analizarlo";
+    t.appendChild(vt);
+    var enlace = el("a", "boton enlace-descarga", "Descargar " + (a.arq === "x64" ? "64" : "32") + " bits");
+    enlace.href = BASE + "v" + versionActual().v + "/" + a.nombre;
+    t.appendChild(enlace);
+    return t;
   }
 
-  // 1) Detectar el sistema y la arquitectura
+  function pintar() {
+    var v = versionActual(), lista = archivosDeSo(), reco = recomendado(lista);
+    var cont = $("tarjetas");
+    cont.textContent = "";
+    if (!lista.length) {
+      var nombreSo = estado.so === "linux" ? "Linux" : "Windows";
+      cont.appendChild(el("div", "vacio", "La versión " + v.v + " no tiene versión para " + nombreSo + ". Elige la " + VERSIONES[0].v + " o una posterior."));
+    }
+    lista.forEach(function (a) { cont.appendChild(tarjeta(a, a === reco)); });
+
+    Array.prototype.forEach.call(document.querySelectorAll(".so-boton"), function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-so") === estado.so ? "true" : "false");
+    });
+    $("notasVersion").innerHTML = v.notas;
+    $("avisoWindows").style.display = estado.so === "windows" ? "block" : "none";
+    $("avisoLinux").style.display = estado.so === "linux" ? "block" : "none";
+    $("avisoNoWindows").style.display = estado.sistemaConocido ? "none" : "block";
+    var ejemplo = (v.archivos.filter(function (a) { return a.so === "windows"; })[0] || {}).nombre;
+    if (ejemplo) { $("ejemploHash").textContent = "Get-FileHash .\\" + ejemplo; }
+
+    // Botón principal de arriba: sigue la versión y el sistema elegidos
+    var principal = reco || lista[0], boton = $("botonPrincipal");
+    if (principal && principal.pronto) {
+      boton.href = "#descargas";
+      $("textoBotonPrincipal").textContent = "Linux " + v.v + ": próximamente";
+    } else if (principal) {
+      boton.href = BASE + "v" + v.v + "/" + principal.nombre;
+      $("textoBotonPrincipal").textContent = "Descargar " + v.v + " para " + (estado.so === "linux" ? "Linux" : "Windows") +
+        " (" + (principal.arq === "x64" ? "64" : "32") + " bits)";
+    } else {
+      boton.href = "#descargas";
+      $("textoBotonPrincipal").textContent = "Elegir versión";
+    }
+    $("detalleHero").textContent = "Versión " + v.v + " · " + (estado.so === "linux" ? "Linux" : "Windows 10 y 11") + " · gratis";
+  }
+
+  // 1) Versiones en el desplegable
+  var sel = $("selVersion");
+  VERSIONES.forEach(function (v, i) {
+    var o = document.createElement("option");
+    o.value = String(i);
+    o.textContent = v.v + (i === 0 ? " (última)" : "");
+    sel.appendChild(o);
+  });
+  sel.addEventListener("change", function () { estado.version = parseInt(sel.value, 10) || 0; pintar(); });
+  Array.prototype.forEach.call(document.querySelectorAll(".so-boton"), function (b) {
+    b.addEventListener("click", function () { estado.so = b.getAttribute("data-so"); pintar(); });
+  });
+
+  // 2) Detectar el sistema y la arquitectura
   var ua = navigator.userAgent || "";
-  estado.esWindows = /Windows/i.test(ua);
-  estado.arq = /Win64|x64|WOW64|x86_64|amd64|ARM64/i.test(ua) ? "x64" : (/Windows/i.test(ua) ? "x86" : "x64");
-  pintarRecomendacion();
+  var esWin = /Windows/i.test(ua), esLinux = /Linux|X11/i.test(ua) && !/Android/i.test(ua);
+  estado.so = esLinux && !esWin ? "linux" : "windows";
+  estado.sistemaConocido = esWin || esLinux;
+  var es64 = /Win64|x64|WOW64|x86_64|amd64|ARM64|aarch64/i.test(ua);
+  estado.arq = esWin ? (es64 ? "x64" : "x32") : (esLinux ? (/i[3-6]86/i.test(ua) ? "x32" : "x64") : "x64");
+  pintar();
   if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
-    navigator.userAgentData.getHighEntropyValues(["architecture", "bitness"]).then(function (v) {
-      if (v.bitness) { estado.arq = v.bitness === "32" ? "x86" : "x64"; pintarRecomendacion(); }
+    navigator.userAgentData.getHighEntropyValues(["architecture", "bitness"]).then(function (d) {
+      if (d.bitness) { estado.arq = d.bitness === "32" ? "x32" : "x64"; pintar(); }
     }).catch(function () {});
   }
 
-  // 2) Botones «Copiar» del SHA-256
-  Array.prototype.forEach.call(document.querySelectorAll(".copiar"), function (b) {
-    b.addEventListener("click", function () {
-      var texto = b.parentNode.querySelector(".sha").textContent;
-      var listo = function () { b.textContent = "¡Copiado!"; setTimeout(function () { b.textContent = "Copiar"; }, 1800); };
-      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(texto).then(listo, function () {}); }
-    });
+  // 3) Botones «Copiar» del SHA-256 (las tarjetas se crean al cambiar de versión, así que se escucha en el contenedor)
+  $("tarjetas").addEventListener("click", function (ev) {
+    var b = ev.target;
+    if (!b.classList || !b.classList.contains("copiar")) { return; }
+    var texto = b.parentNode.querySelector(".sha").textContent;
+    var listo = function () { b.textContent = "¡Copiado!"; setTimeout(function () { b.textContent = "Copiar"; }, 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(texto).then(listo, function () {}); }
   });
 
   // Los datos (versión, tamaños, SHA-256 y enlaces) están escritos en la página: no hace falta conexión a la API.
