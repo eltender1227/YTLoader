@@ -83,6 +83,7 @@ def publish_to_downloads(path: str, base_dir: str, move: bool = True) -> bool:
         from jnius import autoclass
 
         if _sdk() >= 29:
+            Integer = autoclass("java.lang.Integer")  # pyjnius no adivina el tipo de un int de Python en put()
             MediaStore = autoclass("android.provider.MediaStore")
             values = autoclass("android.content.ContentValues")()
             resolver = _activity().getContentResolver()
@@ -92,7 +93,7 @@ def publish_to_downloads(path: str, base_dir: str, move: bool = True) -> bool:
             values.put("_display_name", os.path.basename(path))
             values.put("mime_type", mime)
             values.put("relative_path", "/".join(["Download", DOWNLOADS_SUBDIR] + sub) + "/")
-            values.put("is_pending", 1)
+            values.put("is_pending", Integer(1))
             uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             if uri is None:
                 return False
@@ -106,7 +107,7 @@ def publish_to_downloads(path: str, base_dir: str, move: bool = True) -> bool:
                 log.warning("Copia incompleta a Descargas (%s de %s bytes): %s", copied, size, path)
                 return False
             values.clear()
-            values.put("is_pending", 0)
+            values.put("is_pending", Integer(0))
             resolver.update(uri, values, None, None)
         else:
             import shutil
@@ -205,7 +206,7 @@ def publish_to_media_store(path: str, kind: str) -> bool:
         values.put("_display_name", os.path.basename(path))
         values.put("mime_type", mime)
         values.put("relative_path", "Music/YTLoader" if music else "Movies/YTLoader")
-        values.put("is_pending", 1)
+        values.put("is_pending", autoclass("java.lang.Integer")(1))
         uri = resolver.insert(collection, values)
         if uri is None:
             return False
@@ -215,7 +216,7 @@ def publish_to_media_store(path: str, kind: str) -> bool:
         source.close()
         target.close()
         values.clear()
-        values.put("is_pending", 0)
+        values.put("is_pending", autoclass("java.lang.Integer")(0))
         resolver.update(uri, values, None, None)
         return True
     except Exception:
