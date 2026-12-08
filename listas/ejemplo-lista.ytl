@@ -1,0 +1,12 @@
+{
+  "ytl": 1,
+  "nombre": "Ejemplo de lista",
+  "tipo": "music",
+  "formato": "mp3",
+  "calidad": "320 kbps",
+  "caratula": true,
+  "elementos": [
+    { "titulo": "Ejemplo 1 (cambia este enlace)", "enlace": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "titulo": "Ejemplo 2 (cambia este enlace)", "enlace": "https://www.youtube.com/watch?v=jNQXAC9IVRw" }
+  ]
+}

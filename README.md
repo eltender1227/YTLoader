@@ -6,19 +6,20 @@
 
 **Fast, Portable & Seamless Downloader**
 
-Descargador de música y video para Windows, portable y con interfaz gráfica.
+Descargador de música y video para Windows y Linux, con interfaz gráfica.
 
-[![Release](https://img.shields.io/github/v/release/eltender1227/YTLoader-elTender1227?style=for-the-badge&color=2ea44f)](https://github.com/eltender1227/YTLoader-elTender1227/releases)
-[![Descargas](https://img.shields.io/github/downloads/eltender1227/YTLoader-elTender1227/total?style=for-the-badge&color=1f6feb)](https://github.com/eltender1227/YTLoader-elTender1227/releases)
-[![Issues](https://img.shields.io/github/issues/eltender1227/YTLoader-elTender1227?style=for-the-badge&color=d29922)](https://github.com/eltender1227/YTLoader-elTender1227/issues)
+[![Release](https://img.shields.io/github/v/release/eltender1227/YTLoader?style=for-the-badge&color=2ea44f)](https://github.com/eltender1227/YTLoader/releases)
+[![Descargas](https://img.shields.io/github/downloads/eltender1227/YTLoader/total?style=for-the-badge&color=1f6feb)](https://github.com/eltender1227/YTLoader/releases)
+[![Issues](https://img.shields.io/github/issues/eltender1227/YTLoader?style=for-the-badge&color=d29922)](https://github.com/eltender1227/YTLoader/issues)
 ![Plataforma](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-64%20y%2032%20bits-FCC624?style=for-the-badge&logo=linux&logoColor=black)
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![yt-dlp](https://img.shields.io/badge/Motor-yt--dlp-FF0000?style=for-the-badge)
 
-[Descargar](https://github.com/eltender1227/YTLoader-elTender1227/releases/latest) ·
-[Reportar un error](https://github.com/eltender1227/YTLoader-elTender1227/issues/new) ·
-[Ver novedades](https://github.com/eltender1227/YTLoader-elTender1227/releases) ·
-[Ver el video](https://github.com/eltender1227/YTLoader-elTender1227/blob/main/YTLoader-motion.mp4)
+[Descargar](https://github.com/eltender1227/YTLoader/releases/latest) ·
+[Reportar un error](https://github.com/eltender1227/YTLoader/issues/new) ·
+[Ver novedades](https://github.com/eltender1227/YTLoader/releases) ·
+[Ver el video](https://github.com/eltender1227/YTLoader/blob/main/YTLoader-motion.mp4)
 
 <br>
 
@@ -54,13 +55,15 @@ YTLoader usa [yt-dlp](https://github.com/yt-dlp/yt-dlp) como motor de descarga y
 | **Control** | Descargas en segundo plano con pausa, reanudación y cancelación, con borrado de parciales. |
 | **Cortador de clips** | Quita la intro o el final desde un archivo local o desde una URL, y recorta también los subtítulos. |
 | **Seguridad** | Escaneo de cada descarga con Windows Defender. |
-| **Apariencia** | Modo claro y oscuro, varios temas y una vista al estilo JDownloader 2. |
+| **Apariencia** | Modo claro y oscuro, varios temas (incluido «YTLoader azul y amarillo») y una vista al estilo JDownloader 2. |
+| **Temas de la comunidad** | **Ver → Tema → Crear tema…**: editor de 20 colores y de la fuente, con vista previa en vivo. Se comparte como archivo `.ytltema` (un zip con un `tema.json`) y se carga con *Importar tema…* o dejándolo en la carpeta `temas`. Un tema solo lleva datos (colores y nombre de una fuente), nunca código. |
+| **Listas de descargas** | **Archivo → Exportar/Importar lista de descargas (.ytl)**: un JSON pequeño con el nombre de la carpeta, el formato, la calidad y los enlaces, para compartirlo (por ejemplo `musica-cristiana.ytl`). Al importarlo se crea la carpeta lista para descargar. Solo acepta enlaces `http`/`https` y pasa por el mismo bloqueo de contenido para adultos. En Windows, doble clic en un `.ytl` lo abre en YTLoader. |
 | **Monitoreo** | Ventana de registro, gráficas de velocidad y disco. |
 | **Actualizaciones** | Botón para actualizar yt-dlp y buscador de nuevas versiones de YTLoader. |
 
 ## Instalación
 
-1. Ve a [Releases](https://github.com/eltender1227/YTLoader-elTender1227/releases/latest).
+1. Ve a [Releases](https://github.com/eltender1227/YTLoader/releases/latest).
 2. Descarga el instalador de tu Windows y ejecútalo:
    - `YTLoader-<versión>-setup-x64.exe` para Windows de 64 bits (lo normal).
    - `YTLoader-<versión>-setup-x32.exe` para Windows de 32 bits. Trae su propio ffmpeg de 32 bits y usa node.exe como runtime de JavaScript para YouTube (deno solo existe en 64 bits).
@@ -73,6 +76,33 @@ El instalador no pide permisos de administrador: instala para tu usuario en `%LO
 > [!NOTE]
 > Windows SmartScreen puede mostrar una advertencia porque el instalador aún no está firmado digitalmente. Pulsa "Más información" y luego "Ejecutar de todos modos".
 
+## Instalación en Linux
+
+Descarga el `.tar.gz` de tu equipo desde [Releases](https://github.com/eltender1227/YTLoader/releases/latest):
+
+- `YTLoader-<versión>-linux-x64-ubuntu.tar.gz`: 64 bits, compilado en Ubuntu 22.04 (sirve para la mayoría de distribuciones).
+- `YTLoader-<versión>-linux-x64-arch.tar.gz`: 64 bits, compilado en Arch Linux.
+- `YTLoader-<versión>-linux-x32-debian.tar.gz`: 32 bits, compilado en Debian i386. Aquí `yt-dlp` va en su versión de Python, así que hace falta `python3`; para YouTube instala también `nodejs` (deno no existe para 32 bits).
+
+```bash
+tar -xzf YTLoader-*-linux-*.tar.gz
+cd YTLoader-*-linux-*
+./YTLoader            # ejecutar sin instalar
+./instalar.sh         # o instalar para tu usuario (sin sudo) y añadirlo al menú de aplicaciones
+```
+
+Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su `.sha256`: `sha256sum -c archivo.tar.gz.sha256`.
+
+> [!WARNING]
+> La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
+
+## Novedades en 1.3.0
+
+- **Temas de la comunidad**: creador de temas con selectores de color y de fuente, archivos `.ytltema` para compartirlos y un nuevo tema integrado «YTLoader (azul y amarillo)». Los temas son solo datos: se rechazan archivos corruptos, enormes o con colores mal escritos, y no se ejecuta nada.
+- **Listas de descargas `.ytl`**: exporta e importa listas de enlaces para compartirlas. El instalador de Windows asocia la extensión `.ytl`.
+- **Linux (64 y 32 bits)**: primera versión para Linux, compilada en GitHub Actions (Ubuntu, Arch Linux y Debian i386). Ver «Instalación en Linux».
+- **Página de descargas** con selector de versión y enlace para comprobar los archivos en VirusTotal: <https://eltender1227.github.io/YTLoader/>.
+
 ## Novedades en 1.1.1 (parche)
 
 - **Vídeo y audio separados**: el instalador trae ffmpeg 9.1, así que la unión de vídeo y audio vuelve a funcionar.
@@ -83,8 +113,8 @@ El instalador no pide permisos de administrador: instala para tu usuario en `%LO
 
 ## Requisitos
 
-- Windows 10 u 11.
-- `yt-dlp.exe` junto al programa.
+- Windows 10 u 11, o Linux con entorno gráfico (los paquetes `.tar.gz` ya traen todo lo demás).
+- `yt-dlp.exe` junto al programa (`yt-dlp` en Linux).
 - `ffmpeg.exe` para convertir formatos.
 - `deno.exe` junto a `yt-dlp.exe`, necesario para YouTube en versiones recientes de yt-dlp.
 
@@ -114,7 +144,7 @@ YTLoader consulta la última release de este repositorio al abrir y desde **Ayud
 
 ## Contribuir
 
-Los reportes de errores y las ideas son bienvenidos en [Issues](https://github.com/eltender1227/YTLoader-elTender1227/issues). Si reportas un error, incluye tu versión de Windows, la versión de YTLoader y el contenido de `error_log.txt`.
+Los reportes de errores y las ideas son bienvenidos en [Issues](https://github.com/eltender1227/YTLoader/issues). Si reportas un error, incluye tu versión de Windows, la versión de YTLoader y el contenido de `error_log.txt`.
 
 ## Aviso legal
 

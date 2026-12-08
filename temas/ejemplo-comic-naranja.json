@@ -1,0 +1,21 @@
+{
+    "nombre":  "Ejemplo: Comic Sans naranja",
+    "base":  "claro",
+    "bg":  "#FFE9C7",
+    "surface":  "#FFF6E6",
+    "surface_alt":  "#FFD9A0",
+    "fg":  "#3B1F00",
+    "fg_muted":  "#7A4A12",
+    "border":  "#E59A2F",
+    "button_bg":  "#FF9F1C",
+    "button_fg":  "#3B1F00",
+    "button_hover":  "#FFB347",
+    "button_active":  "#E58600",
+    "accent":  "#E85D04",
+    "accent_fg":  "#FFFFFF",
+    "entry_bg":  "#FFFFFF",
+    "entry_fg":  "#3B1F00",
+    "select_bg":  "#FFB347",
+    "select_fg":  "#3B1F00",
+    "fuente":  "Comic Sans MS"
+}

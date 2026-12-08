@@ -1,4 +1,4 @@
-﻿; Instalador de YTLoader (Inno Setup 6). Un solo script para 64 y 32 bits:
+; Instalador de YTLoader (Inno Setup 6). Un solo script para 64 y 32 bits:
 ;   ISCC /DArch=x64 /DExeDir=<carpeta con YTLoader.exe de 64 bits> YTLoader.iss
 ;   ISCC /DArch=x86 /DExeDir=<carpeta con YTLoader.exe de 32 bits> YTLoader.iss
 ; Lo más cómodo es usar ..\construir_parche.ps1, que compila los dos .exe y los dos instaladores.
@@ -15,7 +15,7 @@
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.1.1"
+  #define AppVersion "1.3.0"
 #endif
 ; Nombre visible de la arquitectura (archivo del instalador y panel de programas): x64 / x32
 #if Arch == "x86"
@@ -39,9 +39,9 @@ AppName=YTLoader
 AppVersion={#AppVersion}
 AppVerName=YTLoader {#AppVersion} ({#ArchName})
 AppPublisher=Tender1227 not inc
-AppPublisherURL=https://github.com/eltender1227/YTLoader-elTender1227
-AppSupportURL=https://github.com/eltender1227/YTLoader-elTender1227/issues
-AppUpdatesURL=https://github.com/eltender1227/YTLoader-elTender1227/releases
+AppPublisherURL=https://github.com/eltender1227/YTLoader
+AppSupportURL=https://github.com/eltender1227/YTLoader/issues
+AppUpdatesURL=https://github.com/eltender1227/YTLoader/releases
 DefaultDirName={autopf}\YTLoader
 DefaultGroupName=YTLoader
 DisableProgramGroupPage=yes
@@ -56,6 +56,7 @@ SolidCompression=yes
 LZMAUseSeparateProcess=yes
 WizardStyle=modern
 CloseApplications=yes
+ChangesAssociations=yes
 #if Arch == "x64"
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -73,6 +74,9 @@ Name: "getcompress"; Description: "Descargar e instalar GetCompress desde getcom
 Source: "{#ExeDir}\YTLoader.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Raiz}\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SoundsDir}\*.wav"; DestDir: "{app}\sounds"; Flags: ignoreversion skipifsourcedoesntexist
+; Temas y listas de ejemplo (el usuario puede añadir los suyos en estas carpetas)
+Source: "{#Raiz}\temas\*"; DestDir: "{app}\temas"; Flags: onlyifdoesntexist skipifsourcedoesntexist
+Source: "{#Raiz}\listas\*"; DestDir: "{app}\listas"; Flags: onlyifdoesntexist skipifsourcedoesntexist
 #if Arch == "x64"
 Source: "{#Deps64}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Deps64}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -96,6 +100,13 @@ Source: "{#Deps64}\HandBrake\*"; DestDir: "{app}\HandBrake"; Flags: ignoreversio
 Name: "{autoprograms}\YTLoader"; Filename: "{app}\YTLoader.exe"
 Name: "{autodesktop}\YTLoader"; Filename: "{app}\YTLoader.exe"; Tasks: desktopicon
 Name: "{autoprograms}\HandBrake (YTLoader)"; Filename: "{app}\HandBrake\HandBrake.exe"; Tasks: handbrakeicon
+
+[Registry]
+; Doble clic en un .ytl (lista de descargas) → se abre en YTLoader (solo para este usuario)
+Root: HKCU; Subkey: "Software\Classes\.ytl"; ValueType: string; ValueName: ""; ValueData: "YTLoader.Lista"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\YTLoader.Lista"; ValueType: string; ValueName: ""; ValueData: "Lista de descargas de YTLoader"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\YTLoader.Lista\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\YTLoader.exe,0"
+Root: HKCU; Subkey: "Software\Classes\YTLoader.Lista\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\YTLoader.exe"" ""%1"""
 
 [Run]
 Filename: "{tmp}\GetCompress-setup.exe"; StatusMsg: "Instalando GetCompress…"; Tasks: getcompress; Flags: skipifdoesntexist waituntilterminated

@@ -62,6 +62,7 @@ import time
 import traceback
 import urllib.request
 import webbrowser
+import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -71,8 +72,8 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.1.1"                 # ← sube este número en cada versión nueva
-GITHUB_REPO = "eltender1227/YTLoader-elTender1227"   # usuario/repositorio de GitHub
+APP_VERSION = "1.3.0"                # ← sube este número en cada versión nueva
+GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
 def _resolve_app_dir() -> Path:
@@ -82,7 +83,19 @@ def _resolve_app_dir() -> Path:
 
 
 APP_DIR = _resolve_app_dir()
-YTDLP = APP_DIR / "yt-dlp.exe"
+IS_WINDOWS = sys.platform == "win32"
+EXE = ".exe" if IS_WINDOWS else ""  # sufijo de los ejecutables (en Linux/macOS no llevan extensión)
+
+
+def _buscar_ytdlp() -> Path:
+    """yt-dlp junto al programa; en Linux/macOS, si no está, el que haya instalado en el sistema (PATH)."""
+    local = APP_DIR / f"yt-dlp{EXE}"
+    if local.is_file() or IS_WINDOWS:
+        return local
+    return Path(shutil.which("yt-dlp") or local)
+
+
+YTDLP = _buscar_ytdlp()
 TEMP_DIR = APP_DIR / "temp"
 KIND_DIRS = {"music": TEMP_DIR / "Musica", "video": TEMP_DIR / "Videos"}
 CRASH_LOG = APP_DIR / "error_log.txt"
@@ -105,7 +118,8 @@ def fetch_latest_release(repo: str = GITHUB_REPO, timeout: float = 10.0) -> dict
         data = json.loads(resp.read().decode("utf-8"))
     tag = str(data.get("tag_name") or "")
     asset_url, asset_name, asset_sha = "", "", ""
-    exes = [a for a in data.get("assets", []) if str(a.get("name", "")).lower().endswith(".exe")]
+    # Solo Windows se actualiza solo (instalador .exe); en Linux se abre la página de la release
+    exes = [a for a in data.get("assets", []) if str(a.get("name", "")).lower().endswith(".exe")] if IS_WINDOWS else []
     # Primero los instaladores y, entre ellos, el de la misma arquitectura que este programa (x64 / x86)
     # El instalador de 32 bits se llama «x32» desde la 1.1.1 (antes «x86»)
     arch, other = (("x64",), ("x86", "x32")) if sys.maxsize > 2 ** 32 else (("x32", "x86"), ("x64",))
@@ -147,7 +161,8 @@ def fatal_error(message: str) -> None:
 
 try:
     import tkinter as tk
-    from tkinter import filedialog, messagebox, simpledialog, ttk
+    from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
+    from tkinter import font as tkfont
 except Exception:  # Tkinter ausente o roto
     write_crash_log(traceback.format_exc())
     fatal_error("No se pudo cargar Tkinter. Reinstala Python marcando la opción 'tcl/tk'.")
@@ -427,7 +442,7 @@ JS_RUNTIMES = ("deno", "node", "bun") if IS_64BIT else ("node", "bun", "deno")
 def js_runtime() -> tuple[str, str]:
     """(nombre, ruta) del primer runtime de JavaScript encontrado: junto al programa o en el PATH."""
     for name in JS_RUNTIMES:
-        local = APP_DIR / f"{name}.exe"
+        local = APP_DIR / f"{name}{EXE}"
         if local.is_file():
             return name, str(local)
     for name in JS_RUNTIMES:
@@ -455,8 +470,8 @@ def _export_js_runtime() -> None:
         os.environ["YTL_JS_RUNTIME"] = f"{name}:{path}"
 
 
-JS_MISSING_MSG = ("YouTube necesita deno.exe (64 bits) o node.exe (32 bits) "
-                  "en la misma carpeta que yt-dlp.exe.")
+JS_MISSING_MSG = (f"YouTube necesita deno{EXE} (64 bits) o node{EXE} (32 bits) "
+                  f"en la misma carpeta que yt-dlp{EXE}" + ("." if IS_WINDOWS else " (o instalado en el sistema)."))
 
 
 def _host(url: str) -> str:
@@ -601,10 +616,20 @@ def status_text(job: Job) -> str:
     return job.status
 
 
+def open_path(path: Path) -> None:
+    """Abre un archivo o carpeta con el programa del sistema (Windows: startfile · macOS: open · Linux: xdg-open)."""
+    if IS_WINDOWS:
+        os.startfile(str(path))  # type: ignore[attr-defined]
+        return
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    subprocess.Popen([opener, str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def open_folder(path: Path) -> None:
     try:
         path.mkdir(parents=True, exist_ok=True)
-        os.startfile(str(path))  # type: ignore[attr-defined]
+        open_path(path)
     except Exception:
         write_crash_log(traceback.format_exc())
 
@@ -914,7 +939,17 @@ def save_config(data: dict) -> None:
 
 
 def _known_folder(reg_name: str, fallback: str) -> Path:
-    """Carpeta de usuario (respeta redirecciones como OneDrive)."""
+    """Carpeta de usuario (respeta redirecciones como OneDrive; en Linux, las carpetas XDG del usuario)."""
+    if not IS_WINDOWS:
+        try:
+            xdg = "MUSIC" if "Music" in reg_name else "VIDEOS"
+            res = subprocess.run(["xdg-user-dir", xdg], capture_output=True, text=True, timeout=5)
+            ruta = Path(res.stdout.strip()) if res.returncode == 0 and res.stdout.strip() else None
+            if ruta and ruta != Path.home():
+                return ruta
+        except Exception:
+            pass
+        return Path.home() / fallback
     try:
         import winreg
 
@@ -1023,7 +1058,7 @@ def set_ffmpeg_custom(path: str | None) -> None:
 def ffmpeg_path() -> str | None:
     if FFMPEG_OVERRIDE:
         return FFMPEG_OVERRIDE
-    local = APP_DIR / "ffmpeg.exe"
+    local = APP_DIR / f"ffmpeg{EXE}"
     if local.is_file():
         return str(local)
     return shutil.which("ffmpeg")
@@ -1399,7 +1434,7 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
         cmd += ["--hls-use-mpegts"]
     if FFMPEG_OVERRIDE:
         cmd += ["--ffmpeg-location", FFMPEG_OVERRIDE]
-    elif (APP_DIR / "ffmpeg.exe").is_file():
+    elif (APP_DIR / f"ffmpeg{EXE}").is_file():
         cmd += ["--ffmpeg-location", str(APP_DIR)]
 
     if job.kind == "music":
@@ -1854,7 +1889,8 @@ class DownloadManager:
     def _scan(self, target: Path) -> str:
         exe = find_defender()
         if exe is None:
-            self.log("🛡 Windows Defender (MpCmdRun.exe) no encontrado: se omite el escaneo.", "warn")
+            self.log("🛡 Windows Defender (MpCmdRun.exe) no encontrado: se omite el escaneo." if IS_WINDOWS
+                     else "🛡 El escaneo con antivirus solo existe en Windows: se omite.", "warn")
             return "skipped"
         self.log(f"🛡 Escaneando con Windows Defender: {target}", "info")
         self.emit("statusbar", "Escaneando con Windows Defender…")
@@ -2088,6 +2124,7 @@ class Palette:
     warn: str
     error: str
     info: str
+    font: str = ""  # familia de letra del tema ("" = la del sistema)
 
 
 DARK = Palette(
@@ -2121,7 +2158,197 @@ MAC_GLASS = Palette(
     accent="#3478f6", accent_fg="#ffffff", entry_bg="#ffffff", entry_fg="#24262a", select_bg="#3478f6",
     select_fg="#ffffff", ok="#248a50", warn="#a86b00", error="#c43c35", info="#3478f6",
 )
-PALETTES = {"light": LIGHT, "dark": DARK, "aero": AERO, "metro": METRO, "macglass": MAC_GLASS}
+YTLOADER = Palette(
+    name="ytloader", bg="#3F48CC", surface="#2E36A8", surface_alt="#1A1F6B", fg="#FFF200", fg_muted="#C9CDF5",
+    border="#1A1F6B", button_bg="#FFF200", button_fg="#1A1F6B", button_hover="#FFF866", button_active="#E6DA00",
+    accent="#FFF200", accent_fg="#1A1F6B", entry_bg="#2A31A0", entry_fg="#FFF200", select_bg="#FFF200",
+    select_fg="#1A1F6B", ok="#7CFC8A", warn="#FFF200", error="#FF8A80", info="#9BD4FF",
+)
+PALETTES = {"light": LIGHT, "dark": DARK, "aero": AERO, "metro": METRO, "macglass": MAC_GLASS,
+            "ytloader": YTLOADER}
+
+# ── Temas de la comunidad ────────────────────────────────────────────────────
+# Un tema es un archivo de DATOS (nunca código): «temas\<nombre>.json» o «temas\<nombre>.ytltema»
+# (un zip con un «tema.json» dentro). Solo se leen colores y el nombre de una fuente instalada.
+TEMAS_DIR = APP_DIR / "temas"
+TEMA_MAX_BYTES = 64 * 1024            # tamaño máximo del tema.json
+TEMA_MAX_ARCHIVO = 5 * 1024 * 1024    # tamaño máximo del archivo .ytltema / .json
+TEMA_CAMPOS_COLOR = ("bg", "surface", "surface_alt", "fg", "fg_muted", "border", "button_bg", "button_fg",
+                     "button_hover", "button_active", "accent", "accent_fg", "entry_bg", "entry_fg",
+                     "select_bg", "select_fg", "ok", "warn", "error", "info")
+TEMAS_PERSONALIZADOS: dict[str, str] = {}  # id → nombre visible
+TEMAS_ERRORES: list[str] = []
+_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def _es_oscuro(hex_color: str) -> bool:
+    h = hex_color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5
+
+
+def validar_tema(datos: object, ident: str, familias: set[str]) -> tuple[str, Palette]:
+    """Convierte el JSON de un tema en una paleta. Lo que falta se toma del modo claro (o del oscuro con "base": "oscuro")."""
+    if not isinstance(datos, dict):
+        raise ValueError("el tema debe ser un objeto JSON")
+    base = DARK if datos.get("base") == "oscuro" else LIGHT
+    valores = {}
+    for campo in TEMA_CAMPOS_COLOR:
+        valor = datos.get(campo, getattr(base, campo))
+        if not isinstance(valor, str) or not _COLOR_RE.fullmatch(valor):
+            raise ValueError(f"color no válido en «{campo}»: {valor!r} (usa #RRGGBB)")
+        valores[campo] = valor
+    fuente = datos.get("fuente")
+    fuente = fuente if isinstance(fuente, str) and fuente in familias else ""  # fuente no instalada → la del sistema
+    nombre = "".join(c for c in str(datos.get("nombre") or ident) if c.isprintable())[:40].strip() or ident
+    return nombre, Palette(name=ident, font=fuente, **valores)
+
+
+def leer_tema(ruta: Path, familias: set[str]) -> tuple[str, str, Palette]:
+    """Lee un tema (.json o .ytltema) y devuelve (id, nombre visible, paleta). Lanza ValueError si no es válido."""
+    if ruta.stat().st_size > TEMA_MAX_ARCHIVO:
+        raise ValueError("el archivo es demasiado grande")
+    sufijo = ruta.suffix.lower()
+    try:
+        if sufijo == ".json":
+            if ruta.stat().st_size > TEMA_MAX_BYTES:
+                raise ValueError("el tema.json es demasiado grande")
+            crudo = ruta.read_bytes()
+        elif sufijo == ".ytltema":
+            with zipfile.ZipFile(ruta) as z:       # solo se lee «tema.json»; no se extrae nada a disco
+                try:
+                    info = z.getinfo("tema.json")
+                except KeyError:
+                    raise ValueError("falta «tema.json» dentro del .ytltema") from None
+                if info.file_size > TEMA_MAX_BYTES:
+                    raise ValueError("el tema.json es demasiado grande")
+                crudo = z.read(info)
+        else:
+            raise ValueError("solo se admiten archivos .json y .ytltema")
+        datos = json.loads(crudo.decode("utf-8-sig"))
+    except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"archivo dañado o con formato incorrecto ({exc})") from None
+    ident = "tema-" + (re.sub(r"[^a-z0-9]+", "-", ruta.stem.lower()).strip("-")[:30] or "sin-nombre")
+    nombre, paleta = validar_tema(datos, ident, familias)
+    return ident, nombre, paleta
+
+
+def registrar_tema(ident: str, nombre: str, paleta: Palette) -> None:
+    PALETTES[ident] = paleta
+    TEMAS_PERSONALIZADOS[ident] = nombre
+
+
+def cargar_temas(familias: set[str]) -> None:
+    """Carga los temas de la carpeta «temas»; los que fallan se anotan en TEMAS_ERRORES y se ignoran."""
+    if not TEMAS_DIR.is_dir():
+        return
+    for ruta in sorted(list(TEMAS_DIR.glob("*.json")) + list(TEMAS_DIR.glob("*.ytltema"))):
+        try:
+            registrar_tema(*leer_tema(ruta, familias))
+        except Exception as exc:  # un tema roto nunca debe impedir que arranque YTLoader
+            TEMAS_ERRORES.append(f"{ruta.name}: {exc}")
+
+
+# ── Listas de descargas compartibles (.ytl) ──────────────────────────────────
+# Un .ytl es un JSON de DATOS: nombre de carpeta, tipo, formato, calidad y una lista de {titulo, enlace}.
+# Al importarlo se aplican los mismos filtros que a un enlace pegado (solo http/https y bloqueo de adultos).
+YTL_VERSION = 1
+YTL_MAX_BYTES = 2 * 1024 * 1024
+YTL_MAX_ELEMENTOS = 2000
+YTL_MAX_ENLACE = 2048
+_NOMBRES_RESERVADOS = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
+
+
+def nombre_carpeta_seguro(texto: object, por_defecto: str = "Lista") -> str:
+    """Nombre válido como carpeta de Windows: sin rutas, sin caracteres prohibidos, sin nombres reservados."""
+    limpio = "".join(c for c in str(texto or "") if c.isprintable() and c not in '<>:"/\\|?*')
+    limpio = re.sub(r"\s+", " ", limpio).strip(" .")[:80].strip(" .")
+    if not limpio or limpio.split(".")[0].lower() in _NOMBRES_RESERVADOS:
+        return por_defecto
+    return limpio
+
+
+def enlace_valido(url: object) -> str:
+    """Devuelve el enlace limpio si es http/https con servidor; si no, ''."""
+    if not isinstance(url, str):
+        return ""
+    url = url.strip()
+    if not url or len(url) > YTL_MAX_ENLACE or any(c.isspace() or ord(c) < 32 for c in url):
+        return ""
+    try:
+        partes = urlparse(url)
+    except ValueError:
+        return ""
+    return url if partes.scheme in ("http", "https") and partes.netloc and "@" not in partes.netloc else ""
+
+
+def leer_lista_ytl(ruta: Path) -> dict:
+    """Lee y valida un .ytl. Devuelve {nombre, tipo, formato, calidad, caratula, elementos:[(titulo, url)], omitidos}.
+    Lanza ValueError si el archivo no sirve."""
+    if ruta.suffix.lower() != ".ytl":
+        raise ValueError("solo se admiten archivos .ytl")
+    if ruta.stat().st_size > YTL_MAX_BYTES:
+        raise ValueError("el archivo es demasiado grande")
+    try:
+        datos = json.loads(ruta.read_bytes().decode("utf-8-sig"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"archivo dañado o con formato incorrecto ({exc})") from None
+    if not isinstance(datos, dict) or datos.get("ytl") != YTL_VERSION:
+        raise ValueError("no es una lista de YTLoader (falta «ytl»: 1)")
+    tipo = datos.get("tipo")
+    if tipo not in ("music", "video"):
+        raise ValueError("«tipo» debe ser «music» o «video»")
+    crudos = datos.get("elementos")
+    if not isinstance(crudos, list) or not crudos:
+        raise ValueError("la lista no tiene elementos")
+    if len(crudos) > YTL_MAX_ELEMENTOS:
+        raise ValueError(f"demasiados elementos (máximo {YTL_MAX_ELEMENTOS})")
+    vistos: set[str] = set()
+    elementos: list[tuple[str, str]] = []
+    omitidos = 0
+    for el in crudos:
+        url = enlace_valido(el.get("enlace") if isinstance(el, dict) else el)
+        if not url or url in vistos:
+            omitidos += 1
+            continue
+        vistos.add(url)
+        titulo = el.get("titulo") if isinstance(el, dict) else ""
+        titulo = "".join(c for c in str(titulo or "") if c.isprintable())[:120].strip() or url
+        elementos.append((titulo, url))
+    if not elementos:
+        raise ValueError("ningún enlace de la lista es válido (solo se admiten http:// y https://)")
+    formatos = AUDIO_FORMATS if tipo == "music" else VIDEO_FORMATS
+    calidades = AUDIO_QUALITIES if tipo == "music" else VIDEO_QUALITIES
+    formato, calidad = datos.get("formato"), datos.get("calidad")
+    return {
+        "nombre": nombre_carpeta_seguro(datos.get("nombre"), "Lista importada"), "tipo": tipo,
+        "formato": formato if isinstance(formato, str) and formato in formatos else "",
+        "calidad": calidad if isinstance(calidad, str) and calidad in calidades else "",
+        "caratula": datos.get("caratula") is not False, "elementos": elementos, "omitidos": omitidos,
+    }
+
+
+def escribir_lista_ytl(ruta: Path, nombre: str, tipo: str, formato: str, calidad: str, caratula: bool,
+                       elementos: list[tuple[str, str]]) -> None:
+    datos = {"ytl": YTL_VERSION, "nombre": nombre, "tipo": tipo, "formato": formato, "calidad": calidad,
+             "caratula": caratula, "elementos": [{"titulo": t, "enlace": u} for t, u in elementos]}
+    ruta.write_text(json.dumps(datos, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+_TK_FUENTES = ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont",
+               "TkSmallCaptionFont", "TkIconFont", "TkTooltipFont")
+_FUENTES_BASE: dict[str, str] = {}
+
+
+def aplicar_fuente(root: tk.Misc, familia: str) -> None:
+    """Cambia la familia de las fuentes por defecto de Tk ("" = vuelve a la original del sistema)."""
+    for nombre in _TK_FUENTES:
+        try:
+            f = tkfont.nametofont(nombre, root=root)
+        except tk.TclError:
+            continue
+        _FUENTES_BASE.setdefault(nombre, f.actual("family"))
+        f.configure(family=familia or _FUENTES_BASE[nombre])
 
 
 def _hex_to_colorref(hex_color: str) -> int:
@@ -2187,7 +2414,7 @@ def apply_titlebar_theme(window, palette: "Palette") -> None:
     if hwnd is None:
         return
     # Modo oscuro/claro (todos los temas excepto light son oscuros o de color, no "white")
-    dark_mode = 1 if palette.name != "light" else 0
+    dark_mode = 1 if _es_oscuro(palette.bg) else 0
     try:
         import ctypes
 
@@ -2249,12 +2476,13 @@ class ThemeManager:
             self.root.configure(bg=self.palette.bg)
         except tk.TclError:
             pass
+        aplicar_fuente(self.root, self.palette.font)
         self._configure_ttk()
         self._register_options()
         self._walk(self.root)
         for child in self._children(self.root):
             if self._class(child) == "Toplevel":
-                _dark_titlebar(child, self.mode == "dark")
+                _dark_titlebar(child, _es_oscuro(self.palette.bg))
         apply_titlebar_theme(self.root, self.palette)
         if self.on_palette is not None:
             self.on_palette(self.palette)
@@ -4134,7 +4362,7 @@ def ask_missing_binary(root: tk.Tk) -> str:
     """Diálogo interactivo cuando falta yt-dlp.exe. Devuelve 'open', 'retry' o 'exit'."""
     result = {"value": "exit"}
     win = tk.Toplevel(root)
-    win.title("Falta yt-dlp.exe")
+    win.title(f"Falta {YTDLP.name}")
     win.resizable(False, False)
     try:
         win.attributes("-topmost", True)
@@ -4144,7 +4372,7 @@ def ask_missing_binary(root: tk.Tk) -> str:
     frame = ttk.Frame(win, padding=16)
     frame.pack()
     ttk.Label(frame, text="⚠", font=("Segoe UI", 28)).grid(row=0, column=0, rowspan=2, padx=(0, 12))
-    ttk.Label(frame, text="No se encontró 'yt-dlp.exe'", font=("Segoe UI", 11, "bold")).grid(
+    ttk.Label(frame, text=f"No se encontró '{YTDLP.name}'", font=("Segoe UI", 11, "bold")).grid(
         row=0, column=1, sticky="w")
     ttk.Label(frame, justify="left",
               text=f"Cópialo en la misma carpeta que este programa:\n{APP_DIR}").grid(
@@ -5254,12 +5482,214 @@ class CortadorVideoApp:
             pass
 
 
+TEMA_ETIQUETAS = {  # campo de la paleta → texto que ve quien crea el tema
+    "bg": "Fondo de la ventana", "surface": "Tablas y paneles", "surface_alt": "Pestañas inactivas y surcos",
+    "fg": "Texto", "fg_muted": "Texto secundario", "border": "Bordes",
+    "button_bg": "Botones: fondo", "button_fg": "Botones: texto", "button_hover": "Botones: al pasar el ratón",
+    "button_active": "Botones: al pulsar", "accent": "Casillas marcadas y acento",
+    "accent_fg": "Texto sobre el acento", "entry_bg": "Campos de texto: fondo",
+    "entry_fg": "Campos de texto: texto", "select_bg": "Selección en tablas: fondo",
+    "select_fg": "Selección en tablas: texto", "ok": "Correcto", "warn": "Aviso", "error": "Error",
+    "info": "Información",
+}
+TEMA_SIN_FUENTE = "(la del sistema)"
+
+
+class ThemeCreator:
+    """Ver → Tema → Crear tema…: editor de colores y fuente con vista previa en vivo sobre la propia app.
+
+    El tema en edición vive como «borrador»: se aplica a la ventana principal mientras se toca y, si se cierra
+    sin guardar, se vuelve al tema anterior. Al guardar se crea «temas\\<nombre>.json» (y, si se quiere, un
+    .ytltema para compartir)."""
+
+    BORRADOR = "tema-borrador"
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        self.previo = app.theme.mode
+        pal = app.theme.palette
+        self.colores = {c: getattr(pal, c) for c in TEMA_CAMPOS_COLOR}
+        self._guardado = False
+        self._job: str | None = None
+
+        win = self.win = tk.Toplevel(app.root)
+        win.title("Creador de temas")
+        win.transient(app.root)
+        win.resizable(False, False)
+        win.protocol("WM_DELETE_WINDOW", self.cerrar)
+
+        cab = ttk.Frame(win, padding=(12, 10, 12, 4))
+        cab.pack(fill="x")
+        ttk.Label(cab, text="Nombre del tema:").grid(row=0, column=0, sticky="w")
+        self.nombre_var = tk.StringVar(value="Mi tema")
+        ttk.Entry(cab, textvariable=self.nombre_var, width=28).grid(row=0, column=1, sticky="w", padx=(8, 18))
+        ttk.Label(cab, text="Partir de:").grid(row=0, column=2, sticky="w")
+        self.bases = self._bases()
+        self.base_var = tk.StringVar(value=self._etiqueta_base(self.previo))
+        base = ttk.Combobox(cab, textvariable=self.base_var, state="readonly", width=26,
+                            values=[etq for etq, _ in self.bases])
+        base.grid(row=0, column=3, sticky="w", padx=8)
+        base.bind("<<ComboboxSelected>>", self._partir_de)
+        ttk.Label(cab, text="Fuente:").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        familias = sorted(set(tkfont.families(app.root)), key=str.lower)
+        self.fuente_var = tk.StringVar(value=pal.font or TEMA_SIN_FUENTE)
+        fuente = ttk.Combobox(cab, textvariable=self.fuente_var, state="readonly", width=26,
+                              values=[TEMA_SIN_FUENTE] + [f for f in familias if not f.startswith("@")])
+        fuente.grid(row=1, column=1, sticky="w", padx=(8, 18), pady=(8, 0))
+        fuente.bind("<<ComboboxSelected>>", lambda _e: self._programar_vista_previa())
+
+        cuerpo = ttk.Frame(win, padding=(12, 4, 12, 4))
+        cuerpo.pack(fill="both", expand=True)
+        self.muestras: dict[str, tk.Button] = {}
+        self.hex_vars: dict[str, tk.StringVar] = {}
+        campos = list(TEMA_CAMPOS_COLOR)
+        mitad = (len(campos) + 1) // 2
+        for i, campo in enumerate(campos):
+            col, fila = (i // mitad) * 3, i % mitad
+            ttk.Label(cuerpo, text=TEMA_ETIQUETAS[campo]).grid(row=fila, column=col, sticky="w", pady=2, padx=(0, 8))
+            boton = tk.Button(cuerpo, width=4, relief="solid", bd=1, cursor="hand2",
+                              command=lambda c=campo: self._elegir(c))
+            boton.grid(row=fila, column=col + 1, padx=4, pady=2)
+            self.muestras[campo] = boton
+            var = tk.StringVar()
+            var.trace_add("write", lambda *_a, c=campo: self._hex_cambiado(c))
+            self.hex_vars[campo] = var
+            ttk.Entry(cuerpo, textvariable=var, width=9).grid(row=fila, column=col + 2, padx=(0, 22), pady=2)
+        self._cargar_en_campos()
+
+        pie = ttk.Frame(win, padding=(12, 8, 12, 12))
+        pie.pack(fill="x")
+        ttk.Label(pie, text="Los cambios se ven al instante en la ventana principal.",
+                  foreground="gray").pack(side="left")
+        ttk.Button(pie, text="Cancelar", command=self.cerrar).pack(side="right")
+        ttk.Button(pie, text="Guardar y compartir (.ytltema)…",
+                   command=lambda: self.guardar(compartir=True)).pack(side="right", padx=6)
+        ttk.Button(pie, text="Guardar", command=self.guardar).pack(side="right")
+        self._aplicar_borrador()  # no es modal: hay que poder ver la ventana principal mientras se edita
+
+    # ── bases y campos ─────────────────────────────────────────────────────
+    @staticmethod
+    def _bases() -> list[tuple[str, str]]:
+        fijas = [("Modo claro", "light"), ("Modo oscuro", "dark"), ("Frutiger Aero", "aero"),
+                 ("Frutiger Metro", "metro"), ("macOS Glass", "macglass"), ("YTLoader (azul y amarillo)", "ytloader")]
+        return fijas + [(nombre, ident) for ident, nombre in TEMAS_PERSONALIZADOS.items()]
+
+    def _etiqueta_base(self, ident: str) -> str:
+        for etiqueta, valor in self.bases:
+            if valor == ident:
+                return etiqueta
+        return self.bases[0][0]
+
+    def _partir_de(self, _event=None) -> None:
+        ident = dict(self.bases).get(self.base_var.get(), "light")
+        pal = PALETTES.get(ident, LIGHT)
+        self.colores = {c: getattr(pal, c) for c in TEMA_CAMPOS_COLOR}
+        self.fuente_var.set(pal.font or TEMA_SIN_FUENTE)
+        self._cargar_en_campos()
+        self._programar_vista_previa()
+
+    def _cargar_en_campos(self) -> None:
+        for campo, valor in self.colores.items():
+            self.hex_vars[campo].set(valor)
+            self._pintar_muestra(campo)
+
+    def _pintar_muestra(self, campo: str) -> None:
+        color = self.colores[campo]
+        try:
+            self.muestras[campo].configure(bg=color, activebackground=color)
+        except tk.TclError:
+            pass
+
+    def _elegir(self, campo: str) -> None:
+        _rgb, hexa = colorchooser.askcolor(color=self.colores[campo], parent=self.win,
+                                           title=TEMA_ETIQUETAS[campo])
+        if hexa:
+            self.hex_vars[campo].set(hexa.upper())
+
+    def _hex_cambiado(self, campo: str) -> None:
+        valor = self.hex_vars[campo].get().strip()
+        if _COLOR_RE.fullmatch(valor):  # solo cuando el código está completo y es válido
+            self.colores[campo] = valor
+            self._pintar_muestra(campo)
+            self._programar_vista_previa()
+
+    # ── vista previa ───────────────────────────────────────────────────────
+    def _programar_vista_previa(self) -> None:
+        if self._job is not None:
+            self.win.after_cancel(self._job)
+        self._job = self.win.after(150, self._aplicar_borrador)
+
+    def _paleta(self) -> Palette:
+        fuente = self.fuente_var.get()
+        return Palette(name=self.BORRADOR, font="" if fuente == TEMA_SIN_FUENTE else fuente, **self.colores)
+
+    def _aplicar_borrador(self) -> None:
+        self._job = None
+        PALETTES[self.BORRADOR] = self._paleta()
+        self.app.theme.aplicar(self.BORRADOR)
+
+    # ── guardar / cerrar ───────────────────────────────────────────────────
+    def _datos(self) -> dict:
+        datos = {"nombre": self.nombre_var.get().strip(), "base": "oscuro" if _es_oscuro(self.colores["bg"]) else "claro",
+                 **self.colores}
+        if self.fuente_var.get() != TEMA_SIN_FUENTE:
+            datos["fuente"] = self.fuente_var.get()
+        return datos
+
+    def guardar(self, compartir: bool = False) -> None:
+        nombre = self.nombre_var.get().strip()
+        if not nombre:
+            messagebox.showerror(APP_TITLE, "Ponle un nombre al tema.", parent=self.win)
+            return
+        slug = re.sub(r"[^a-z0-9]+", "-", nombre.lower()).strip("-")[:30] or "mi-tema"
+        ruta = TEMAS_DIR / f"{slug}.json"
+        if ruta.exists() and not messagebox.askyesno(
+                APP_TITLE, f"Ya existe un tema «{slug}».\n¿Reemplazarlo?", parent=self.win):
+            return
+        texto = json.dumps(self._datos(), indent=2, ensure_ascii=False)
+        try:
+            TEMAS_DIR.mkdir(parents=True, exist_ok=True)
+            ruta.write_text(texto, encoding="utf-8")
+            ident, nombre_ok, paleta = leer_tema(ruta, set(tkfont.families(self.app.root)))  # comprobación de ida y vuelta
+        except (OSError, ValueError) as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo guardar el tema:\n{exc}", parent=self.win)
+            return
+        if compartir:
+            destino = filedialog.asksaveasfilename(
+                parent=self.win, title="Guardar el tema para compartirlo", defaultextension=".ytltema",
+                initialfile=f"{slug}.ytltema", filetypes=[("Tema de YTLoader", "*.ytltema")])
+            if destino:
+                try:
+                    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as z:
+                        z.writestr("tema.json", texto)
+                except OSError as exc:
+                    messagebox.showerror(APP_TITLE, f"No se pudo crear el .ytltema:\n{exc}", parent=self.win)
+        registrar_tema(ident, nombre_ok, paleta)
+        self._guardado = True
+        PALETTES.pop(self.BORRADOR, None)
+        self.app._fill_theme_menu()
+        self.app._set_theme(ident)
+        self.app.log(f"🎨 Tema guardado: {nombre_ok} ({ruta})", "info")
+        self.win.destroy()
+
+    def cerrar(self) -> None:
+        if self._job is not None:
+            self.win.after_cancel(self._job)
+            self._job = None
+        if not self._guardado:  # se cierra sin guardar: se vuelve al tema de antes
+            PALETTES.pop(self.BORRADOR, None)
+            self.app.theme.aplicar(self.previo if self.previo in PALETTES else "light")
+            self.app.theme_var.set(self.app.theme.mode)
+        self.win.destroy()
+
+
 class App:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.settings = load_config()
         set_cookies(self.settings.get("cookies"))
         set_ffmpeg_custom(self.settings.get("ffmpeg_custom"))
+        cargar_temas(set(tkfont.families(root)))  # temas de la comunidad (carpeta «temas»); antes de leer el tema guardado
         self.events: "queue.Queue[tuple]" = queue.Queue()
         # Motor de descarga (Archivo → Motor de descarga). Si ytl-mds no está disponible, se usa el clásico.
         self.engine = self.settings.get("engine") if self.settings.get("engine") in ENGINES else "classic"
@@ -5305,6 +5735,8 @@ class App:
         self._build_main_area()
         self.theme = ThemeManager(root, self.theme_mode, self._on_palette)
         self.theme.aplicar()
+        for error in TEMAS_ERRORES:
+            self.log(f"⚠ Tema ignorado: {error}", "warn")
         self._apply_ui_style(self.ui_style)
         self.update_counts()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -5341,7 +5773,7 @@ class App:
             if not path.is_file():
                 continue
             try:
-                if path.suffix.lower() == ".ico":
+                if path.suffix.lower() == ".ico" and IS_WINDOWS:
                     self.root.iconbitmap(default=str(path))
                     return
                 image = ImageTk.PhotoImage(Image.open(path)) if PIL_OK else tk.PhotoImage(file=str(path))
@@ -5367,6 +5799,9 @@ class App:
         file_menu.add_command(label="Mover temporales a Música/Videos…", command=self.move_now)
         file_menu.add_command(label="Borrar temporales…", command=self.delete_now)
         file_menu.add_separator()
+        file_menu.add_command(label="Importar lista de descargas (.ytl)…", command=self.importar_lista)
+        file_menu.add_command(label="Exportar lista de descargas (.ytl)…", command=self.exportar_lista)
+        file_menu.add_separator()
         file_menu.add_command(label="Abrir navegador", command=self.open_browser)
         file_menu.add_command(label="Cortador de clips…", command=self.open_clip_editor)
         file_menu.add_command(label="Sesión / cookies…", command=self.open_cookies)
@@ -5390,19 +5825,9 @@ class App:
         self.view_menu.add_command(label="Mostrar registro", command=lambda: self.log_window.toggle())  # índice 0
         self.view_menu.add_command(label="Gráficas de velocidad y disco", command=self.open_monitor)
         self.view_menu.add_separator()
-        theme_menu = make_menu(self.view_menu, tearoff=0)
-        theme_menu.add_radiobutton(label="Modo claro", value="light", variable=self.theme_var,
-                                   command=lambda: self._set_theme(self.theme_var.get()))
-        theme_menu.add_radiobutton(label="Modo oscuro", value="dark", variable=self.theme_var,
-                                   command=lambda: self._set_theme(self.theme_var.get()))
-        theme_menu.add_separator()
-        theme_menu.add_radiobutton(label="Frutiger Aero (azul cristal)", value="aero", variable=self.theme_var,
-                                   command=lambda: self._set_theme(self.theme_var.get()))
-        theme_menu.add_radiobutton(label="Frutiger Metro", value="metro", variable=self.theme_var,
-                                   command=lambda: self._set_theme(self.theme_var.get()))
-        theme_menu.add_radiobutton(label="macOS Glass (claro)", value="macglass", variable=self.theme_var,
-                                   command=lambda: self._set_theme(self.theme_var.get()))
-        self.view_menu.add_cascade(label="Tema", menu=theme_menu)
+        self.theme_menu = make_menu(self.view_menu, tearoff=0)
+        self._fill_theme_menu()
+        self.view_menu.add_cascade(label="Tema", menu=self.theme_menu)
         self.view_menu.add_command(label="Alternar claro / oscuro   (Ctrl+D)", command=self._toggle_theme)
         self.view_menu.add_command(
             label="Reaplicar tema a barra de título",
@@ -5557,7 +5982,7 @@ class App:
             "scan": bool(self.scan_var.get()),
             "playlist_numbering": bool(self.playlist_numbering_var.get()),
             "cookies": dict(COOKIES),
-            "theme": self.theme.mode if hasattr(self, "theme") else self.theme_mode,
+            "theme": self._tema_a_guardar(),
             "ui_style": self.ui_style,
             "sounds": bool(self.sounds_var.get()),
             "engine": self.engine,
@@ -5574,7 +5999,8 @@ class App:
             return
         ruta = filedialog.askopenfilename(
             parent=self.root, title="Elige el ejecutable de ffmpeg",
-            filetypes=[("ffmpeg", "ffmpeg*.exe ffmpeg"), ("Ejecutables", "*.exe"), ("Todos", "*.*")])
+            filetypes=[("ffmpeg", "ffmpeg*.exe ffmpeg"), ("Ejecutables", "*.exe"), ("Todos", "*")] if IS_WINDOWS
+            else [("ffmpeg", "ffmpeg*"), ("Todos", "*")])
         if not ruta:
             return
         ok, detalle = comprobar_ffmpeg(ruta)
@@ -5639,6 +6065,16 @@ class App:
 
     def open_handbrake(self) -> None:
         """HandBrake (GPL) va incluido en la carpeta del programa; solo existe para Windows de 64 bits."""
+        if not IS_WINDOWS:  # en Linux HandBrake se instala con el gestor de paquetes (ghb = interfaz gráfica)
+            ghb = shutil.which("ghb") or shutil.which("handbrake") or shutil.which("HandBrake")
+            if ghb:
+                subprocess.Popen([ghb], stdin=subprocess.DEVNULL, start_new_session=True)
+                self.log("HandBrake abierto.", "info")
+            elif messagebox.askyesno(APP_TITLE, "HandBrake no está instalado.\nInstálalo con el gestor de paquetes "
+                                                "(por ejemplo «sudo pacman -S handbrake» o «sudo apt install handbrake»).\n\n"
+                                                "¿Abrir la página de descarga?"):
+                webbrowser.open("https://handbrake.fr/downloads.php")
+            return
         exe = APP_DIR / "HandBrake" / "HandBrake.exe"
         if not exe.is_file():
             exe = next((Path(p) / "HandBrake" / "HandBrake.exe" for p in
@@ -5657,6 +6093,10 @@ class App:
 
     def open_getcompress(self) -> None:
         """GetCompress es de pago y su licencia no permite redistribuirlo: se abre si está instalado."""
+        if not IS_WINDOWS:
+            messagebox.showinfo(APP_TITLE, "GetCompress solo existe para Windows 10+ de 64 bits.\n"
+                                           "En Linux puedes comprimir con HandBrake (Herramientas → HandBrake).")
+            return
         bases = [os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", ""),
                  os.environ.get("ProgramW6432", "")]
         exe = None
@@ -5684,14 +6124,14 @@ class App:
 
     def _startup_checks(self) -> None:
         self.log(f"Carpeta de la aplicación: {APP_DIR}", "dim")
-        self.log("yt-dlp.exe localizado ✔", "ok")
+        self.log(f"{YTDLP.name} localizado ✔", "ok")
         self.log(f"Motor de descarga: {ENGINES[self.engine]}", "info")
         if FFMPEG_OVERRIDE:
             self.log(f"ffmpeg alternativo: {FFMPEG_OVERRIDE}", "info")
         if self._engine_warning:
             self.log(f"⚠ ytl-mds no está disponible ({self._engine_warning}); se usa el motor clásico.", "warn")
         if ffmpeg_path() is None:
-            self.log("⚠ No se encontró ffmpeg.exe: sin él no se podrán convertir formatos.", "warn")
+            self.log(f"⚠ No se encontró ffmpeg{EXE}: sin él no se podrán convertir formatos.", "warn")
         if find_defender() is None:
             self.log("⚠ No se encontró MpCmdRun.exe: el escaneo se omitirá.", "warn")
         runtime_name, _runtime_path = js_runtime()
@@ -5852,6 +6292,82 @@ class App:
             except Exception:
                 pass
 
+    def _fill_theme_menu(self) -> None:
+        """Ver → Tema: los temas integrados, los de la carpeta «temas» y las opciones para importar."""
+        menu = self.theme_menu
+        menu.delete(0, "end")
+
+        def radio(label: str, value: str) -> None:
+            menu.add_radiobutton(label=label, value=value, variable=self.theme_var,
+                                 command=lambda: self._set_theme(self.theme_var.get()))
+
+        radio("Modo claro", "light")
+        radio("Modo oscuro", "dark")
+        menu.add_separator()
+        radio("Frutiger Aero (azul cristal)", "aero")
+        radio("Frutiger Metro", "metro")
+        radio("macOS Glass (claro)", "macglass")
+        radio("YTLoader (azul y amarillo)", "ytloader")
+        if TEMAS_PERSONALIZADOS:
+            menu.add_separator()
+            for ident, nombre in TEMAS_PERSONALIZADOS.items():
+                radio(nombre, ident)
+        menu.add_separator()
+        menu.add_command(label="Crear tema…", command=self.crear_tema)
+        menu.add_command(label="Importar tema…", command=self.importar_tema)
+        menu.add_command(label="Abrir carpeta de temas", command=self._open_themes_dir)
+
+    def _tema_a_guardar(self) -> str:
+        """El tema que se guarda en la configuración; un borrador del creador nunca se guarda."""
+        if not hasattr(self, "theme"):
+            return self.theme_mode
+        if self.theme.mode == ThemeCreator.BORRADOR:
+            creador = getattr(self, "_creador_temas", None)
+            return creador.previo if creador is not None else "light"
+        return self.theme.mode
+
+    def crear_tema(self) -> None:
+        """Ver → Tema → Crear tema…: abre el creador (una sola ventana a la vez)."""
+        actual = getattr(self, "_creador_temas", None)
+        if actual is not None and actual.win.winfo_exists():
+            actual.win.lift()
+            return
+        self._creador_temas = ThemeCreator(self)
+
+    def _open_themes_dir(self) -> None:
+        try:
+            TEMAS_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo crear la carpeta de temas:\n{exc}")
+            return
+        open_folder(TEMAS_DIR)
+
+    def importar_tema(self) -> None:
+        """Ver → Tema → Importar tema…: valida el archivo, lo copia a «temas» y lo aplica."""
+        ruta = filedialog.askopenfilename(
+            parent=self.root, title="Elige un tema de YTLoader",
+            filetypes=[("Temas de YTLoader", "*.ytltema *.json"), ("Todos", "*.*")])
+        if not ruta:
+            return
+        origen = Path(ruta)
+        try:
+            ident, nombre, paleta = leer_tema(origen, set(tkfont.families(self.root)))
+        except (ValueError, OSError) as exc:
+            messagebox.showerror(APP_TITLE, f"Ese tema no es válido:\n{exc}")
+            return
+        try:
+            TEMAS_DIR.mkdir(parents=True, exist_ok=True)
+            destino = TEMAS_DIR / origen.name
+            if origen.resolve() != destino.resolve():
+                shutil.copy2(origen, destino)
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo guardar el tema:\n{exc}")
+            return
+        registrar_tema(ident, nombre, paleta)
+        self._fill_theme_menu()
+        self._set_theme(ident)
+        self.log(f"🎨 Tema importado: {nombre}", "info")
+
     def _set_theme(self, mode: str) -> None:
         self.theme.aplicar(mode)
         self.theme_var.set(self.theme.mode)
@@ -5915,6 +6431,92 @@ class App:
         if any(f.kind == kind and f.source_url == url for f in self.folders.values()):
             return True
         return any(j.kind == kind and j.url == url and j.status != STATUS_OK for j in self.jobs.values())
+
+    # ---- listas de descargas compartibles (.ytl)
+    def exportar_lista(self) -> None:
+        """Archivo → Exportar lista (.ytl): guarda la carpeta (o las filas) seleccionada del tipo activo."""
+        kind = self.active_kind()
+        vista = self.jd if (self.ui_style == "jd2" and self.jd is not None) else self.tabs[kind]
+        jobs, folders = vista.selected_rows()
+        jobs = [j for j in jobs if j.kind == kind]
+        folders = [f for f in folders if f.kind == kind]
+        if not jobs and not folders:  # sin selección: todo lo del tipo activo que siga pendiente
+            folders = [f for f in self.folders.values() if f.kind == kind]
+            jobs = [j for j in self.jobs.values() if j.kind == kind and j.folder is None and j.status != STATUS_OK]
+        elementos: list[tuple[str, str]] = []
+        vistos: set[str] = set()
+        for job in [c for f in folders for c in f.children] + jobs:
+            url = enlace_valido(job.url)
+            if url and url not in vistos and not job.removed and not job.blocked:
+                vistos.add(url)
+                elementos.append(((job.music_title or job.title or url), url))
+        if not elementos:
+            messagebox.showinfo(APP_TITLE, "No hay enlaces para exportar en esta pestaña.\n"
+                                           "Agrega enlaces o selecciona una carpeta.")
+            return
+        modelo = folders[0] if len(folders) == 1 and not jobs else None
+        nombre = modelo.name if modelo is not None else simpledialog.askstring(
+            APP_TITLE, "Nombre de la lista:", initialvalue="Mi lista", parent=self.root)
+        if not nombre or not nombre.strip():
+            return
+        nombre = nombre_carpeta_seguro(nombre)
+        origen = modelo or (jobs[0] if jobs else folders[0])
+        ruta = filedialog.asksaveasfilename(
+            parent=self.root, title="Guardar lista de descargas", defaultextension=".ytl",
+            initialfile=f"{nombre}.ytl", filetypes=[("Lista de YTLoader", "*.ytl")])
+        if not ruta:
+            return
+        try:
+            escribir_lista_ytl(Path(ruta), nombre, kind, origen.fmt, origen.quality,
+                               bool(getattr(origen, "cover", True)), elementos)
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo guardar la lista:\n{exc}")
+            return
+        self.log(f"📤 Lista «{nombre}» exportada: {len(elementos)} enlace(s) → {ruta}", "info")
+
+    def importar_lista(self, ruta: str | None = None) -> None:
+        """Archivo → Importar lista (.ytl): crea una carpeta con los enlaces y la deja lista para descargar."""
+        if not ruta:
+            ruta = filedialog.askopenfilename(parent=self.root, title="Elige una lista de YTLoader",
+                                              filetypes=[("Lista de YTLoader", "*.ytl"), ("Todos", "*.*")])
+        if not ruta:
+            return
+        try:
+            lista = leer_lista_ytl(Path(ruta))
+        except (ValueError, OSError) as exc:
+            messagebox.showerror(APP_TITLE, f"Esa lista no es válida:\n{exc}", parent=self.root)
+            return
+        kind = lista["tipo"]
+        elementos = [(t, u) for t, u in lista["elementos"] if not motivo_bloqueo(u)]
+        bloqueados = len(lista["elementos"]) - len(elementos)
+        elementos = [(t, u) for t, u in elementos if not self.has_job(kind, u)]
+        repetidos = len(lista["elementos"]) - bloqueados - len(elementos)
+        if not elementos:
+            messagebox.showinfo(APP_TITLE, "No se importó nada: todos los enlaces estaban repetidos o bloqueados.",
+                                parent=self.root)
+            return
+        tab = self.tabs[kind]
+        etiqueta = "música" if kind == "music" else "videos"
+        if not messagebox.askyesno(
+                APP_TITLE, f"Lista «{lista['nombre']}» ({etiqueta})\n\n{len(elementos)} enlace(s) nuevo(s)"
+                           + (f"\n{bloqueados} bloqueado(s) por contenido para adultos" if bloqueados else "")
+                           + (f"\n{repetidos} ya estaban en la cola" if repetidos else "")
+                           + "\n\nSolo importa listas de personas de confianza. ¿Agregarla a la cola?",
+                parent=self.root):
+            return
+        dest = tab._resolve_dest()
+        if dest is None:
+            return
+        folder = self.add_folder(kind, lista["nombre"], lista["formato"] or tab.fmt_var.get(),
+                                 lista["calidad"] or tab.quality_var.get(), dest, cover=lista["caratula"])
+        for titulo, url in elementos:
+            self.add_child(folder, url, titulo, 0.0)
+        self.rows(kind).refresh_folder(folder)
+        self.update_counts()
+        self.notebook.select(0 if kind == "music" else 1)
+        self.save_settings()
+        self.log(f"📥 Lista «{folder.name}» importada: {len(elementos)} enlace(s)"
+                 + (f", {bloqueados} bloqueado(s)" if bloqueados else "") + ". Elige «Descargar» cuando quieras.", "info")
 
     def add_job(self, kind: str, url: str, fmt: str, quality: str, dest: str, cover: bool = True,
                 subtitles: bool = False, sub_langs: str = "es,en.*", sub_format: str = "srt",
@@ -6594,7 +7196,10 @@ def main() -> None:
     show_splash_screen(root)
 
     root.deiconify()
-    App(root)
+    app = App(root)
+    abrir = next((a for a in sys.argv[1:] if a.lower().endswith(".ytl") and os.path.isfile(a)), None)
+    if abrir:  # «YTLoader.exe lista.ytl»: se importa en cuanto la ventana está lista
+        root.after(800, lambda: app.importar_lista(abrir))
     root.mainloop()
 
 

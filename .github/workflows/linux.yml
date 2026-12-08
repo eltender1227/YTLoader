@@ -1,0 +1,81 @@
+name: Compilar YTLoader para Linux
+
+# Se lanza a mano (Actions → «Compilar YTLoader para Linux» → Run workflow) o al publicar una etiqueta vX.Y.Z.
+# GitHub no ofrece máquinas con Arch Linux, así que la variante «arch» corre dentro de un contenedor archlinux.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # solo para adjuntar los archivos a la release cuando se lanza por etiqueta
+
+jobs:
+  ubuntu:
+    name: Linux (Ubuntu 22.04, vale para la mayoría de distros)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Dependencias del sistema
+        run: sudo apt-get update && sudo apt-get install -y python3-tk tk-dev xz-utils unzip curl
+      - name: Compilar y empaquetar
+        run: bash instalador/linux/construir_linux.sh ubuntu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTLoader-linux-ubuntu
+          path: dist/linux/*
+
+  arch:
+    name: Linux (Arch Linux, contenedor)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Dependencias del sistema
+        run: pacman -Syu --noconfirm --needed base-devel python python-pip tk git xz unzip curl
+      - uses: actions/checkout@v4
+      - name: Compilar y empaquetar
+        run: bash instalador/linux/construir_linux.sh arch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTLoader-linux-arch
+          path: dist/linux/*
+
+  i386:
+    name: Linux 32 bits (Debian i386 en Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # No se usa «container:» porque las acciones de GitHub (node de 64 bits) no arrancan dentro de una imagen de 32 bits.
+      # Se lanza Docker a mano y «linux32» hace que uname devuelva i686.
+      - name: Compilar y empaquetar en Debian i386
+        run: |
+          docker run --rm --platform linux/386 -v "$PWD:/work" -w /work i386/debian:bookworm bash -c '
+            set -e
+            apt-get update
+            apt-get install -y --no-install-recommends python3 python3-venv python3-pip python3-tk python3-pil \
+              python3-pil.imagetk python3-numpy python3-psutil gcc zlib1g-dev python3-dev xz-utils unzip curl \
+              ca-certificates binutils
+            linux32 bash instalador/linux/construir_linux.sh debian
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTLoader-linux-i386
+          path: dist/linux/*
+
+  publicar:
+    name: Adjuntar a la release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ubuntu, arch, i386]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: salida
+          merge-multiple: true
+      - name: Subir a la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" salida/* --clobber --repo "${{ github.repository }}"
