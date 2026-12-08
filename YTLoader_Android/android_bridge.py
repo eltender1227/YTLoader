@@ -31,16 +31,108 @@ def default_download_dir() -> str:
     return os.path.join(os.path.expanduser("~"), "YTLoader_downloads")
 
 
+def _sdk() -> int:
+    from jnius import autoclass
+
+    return int(autoclass("android.os.Build$VERSION").SDK_INT)
+
+
 def request_permissions() -> None:
-    """Android 13+: permiso para mostrar notificaciones (no hace falta ninguno para descargar a la carpeta propia)."""
+    """Android 13+: notificaciones. Android 9 o menos: escribir en Descargas (en 10+ no hace falta permiso)."""
     if not IS_ANDROID:
         return
     try:
         from android.permissions import request_permissions as request
 
-        request(["android.permission.POST_NOTIFICATIONS"])
+        perms = ["android.permission.POST_NOTIFICATIONS"]
+        if _sdk() < 29:
+            perms.append("android.permission.WRITE_EXTERNAL_STORAGE")
+        request(perms)
     except Exception:
         log.exception("No se pudieron pedir permisos")
+
+
+DOWNLOADS_SUBDIR = "YTLoader"
+
+
+def public_folder(private_dir: str, base_dir: str) -> str:
+    """Ruta que verá el usuario en Descargas para una carpeta de la app (para mostrarla en los avisos)."""
+    try:
+        rel = os.path.relpath(private_dir, base_dir)
+    except ValueError:
+        rel = "."
+    parts = ["Descargas", DOWNLOADS_SUBDIR] + ([] if rel in (".", "") or rel.startswith("..") else rel.split(os.sep))
+    return "/".join(parts)
+
+
+def publish_to_downloads(path: str, base_dir: str, move: bool = True) -> bool:
+    """
+    Pone el archivo en Descargas/YTLoader/<Musica|Videos>/<lista> (visible en «Archivos», galería y reproductores).
+    Android 10+: MediaStore.Downloads (sin permisos). Android 7-9: copia directa a la carpeta pública.
+    move=True borra la copia de la carpeta privada SOLO si la copia pública quedó completa.
+    """
+    if not IS_ANDROID or not os.path.isfile(path):
+        return False
+    try:
+        rel = os.path.relpath(os.path.dirname(path), base_dir)
+    except ValueError:
+        rel = "."
+    sub = [] if rel in (".", "") or rel.startswith("..") else rel.split(os.sep)
+    size = os.path.getsize(path)
+    try:
+        from jnius import autoclass
+
+        if _sdk() >= 29:
+            MediaStore = autoclass("android.provider.MediaStore")
+            values = autoclass("android.content.ContentValues")()
+            resolver = _activity().getContentResolver()
+            mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
+            if path.lower().endswith(".ts"):
+                mime = "video/mp2t"
+            values.put("_display_name", os.path.basename(path))
+            values.put("mime_type", mime)
+            values.put("relative_path", "/".join(["Download", DOWNLOADS_SUBDIR] + sub) + "/")
+            values.put("is_pending", 1)
+            uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            if uri is None:
+                return False
+            source = autoclass("java.io.FileInputStream")(path)
+            target = resolver.openOutputStream(uri)
+            copied = int(autoclass("android.os.FileUtils").copy(source, target))
+            source.close()
+            target.close()
+            if copied != size:
+                resolver.delete(uri, None, None)
+                log.warning("Copia incompleta a Descargas (%s de %s bytes): %s", copied, size, path)
+                return False
+            values.clear()
+            values.put("is_pending", 0)
+            resolver.update(uri, values, None, None)
+        else:
+            import shutil
+
+            Environment = autoclass("android.os.Environment")
+            root = str(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath())
+            folder = os.path.join(root, DOWNLOADS_SUBDIR, *sub)
+            os.makedirs(folder, exist_ok=True)
+            name, ext = os.path.splitext(os.path.basename(path))
+            dest, n = os.path.join(folder, name + ext), 1
+            while os.path.exists(dest):
+                dest, n = os.path.join(folder, f"{name} ({n}){ext}"), n + 1
+            shutil.copyfile(path, dest)
+            if os.path.getsize(dest) != size:
+                os.remove(dest)
+                return False
+            autoclass("android.media.MediaScannerConnection").scanFile(_activity(), [dest], None, None)
+        if move:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        return True
+    except Exception:
+        log.exception("No se pudo mover %s a Descargas", path)
+        return False
 
 
 def _text_from_intent(intent) -> str:

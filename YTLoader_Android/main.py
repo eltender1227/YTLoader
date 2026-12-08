@@ -464,7 +464,9 @@ class YTLoaderApp(App):
                 names = [os.path.basename(f) for f in item["files"]]
                 lines = [f"Archivos ({len(names)}):"] + ["  " + n for n in names[:6]]
                 lines += ([f"  ... y {len(names) - 6} mas"] if len(names) > 6 else [])
-                lines += ["", f"Tamano final: {M.human_size(item['size'], 2)}", f"Carpeta: {item['folder']}"]
+                folder = (bridge.public_folder(item["folder"], self.ctl.settings.get("download_dir") or self.ctl.default_dir)
+                          if bridge.IS_ANDROID else item["folder"])
+                lines += ["", f"Tamano final: {M.human_size(item['size'], 2)}", f"Carpeta: {folder}"]
                 if item["failed"]:
                     lines.append(f"{item['failed']} elemento(s) fallaron.")
                 self.dialog("Descarga completa", lines, [("Aceptar", None)])
@@ -480,9 +482,13 @@ class YTLoaderApp(App):
                 self.dialog("Error en la descarga", lines, [("Aceptar", None)])
 
     def _publish(self, jobs):
+        base = self.ctl.settings.get("download_dir") or self.ctl.default_dir
         for job in jobs:
             for path in job.files:
-                bridge.publish_to_media_store(path, job.kind)
+                # Los directos se quedan también en la app hasta que el usuario decide si los conserva.
+                if bridge.publish_to_downloads(path, base, move=not job.live):
+                    self.ctl.log_lines.append("Guardado en " + bridge.public_folder(os.path.dirname(path), base)
+                                              + "/" + os.path.basename(path))
 
 
 if __name__ == "__main__":
