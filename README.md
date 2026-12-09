@@ -19,7 +19,10 @@ Descargador de música y video para Windows y Linux, con interfaz gráfica.
 [Descargar](https://github.com/eltender1227/YTLoader/releases/latest) ·
 [Reportar un error](https://github.com/eltender1227/YTLoader/issues/new) ·
 [Ver novedades](https://github.com/eltender1227/YTLoader/releases) ·
-[Ver el video](https://github.com/eltender1227/YTLoader/blob/main/YTLoader-motion.mp4)
+[Ver el video](https://github.com/eltender1227/YTLoader/blob/main/YTLoader-motion.mp4) ·
+[YTLoader Flasher (versión ligera)](https://github.com/eltender1227/YTLoaderFlasher)
+
+> **¿PC vieja o lenta?** Prueba [YTLoader Flasher](https://github.com/eltender1227/YTLoaderFlasher): una versión reescrita en Rust que pesa unos 33 MB y usa unos 25 MB de memoria. Es un proyecto aparte, con menos funciones y todavía en desarrollo.
 
 <br>
 
