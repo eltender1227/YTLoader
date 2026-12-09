@@ -15,7 +15,7 @@
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.3.0"
+  #define AppVersion "1.3.1"
 #endif
 ; Nombre visible de la arquitectura (archivo del instalador y panel de programas): x64 / x32
 #if Arch == "x86"

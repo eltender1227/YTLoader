@@ -1,0 +1,33 @@
+name: Compilar YTLoader para macOS (experimental)
+
+# Se lanza a mano (Actions → «Compilar YTLoader para macOS» → Run workflow).
+# Genera un .zip por arquitectura (Intel y Apple Silicon); se descargan de los artefactos de la ejecución.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS ${{ matrix.etiqueta }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            etiqueta: Intel
+          - runner: macos-latest
+            etiqueta: Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compilar y empaquetar
+        run: bash instalador/macos/construir_macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTLoader-macos-${{ matrix.etiqueta }}
+          path: dist/macos/*

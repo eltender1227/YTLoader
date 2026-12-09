@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 YTLoader: Fast, Portable & Seamless Downloader (Música y Video)
 ===============================================================
@@ -72,7 +72,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.3.0"                # ← sube este número en cada versión nueva
+APP_VERSION = "1.3.1"                # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
@@ -940,6 +940,8 @@ def save_config(data: dict) -> None:
 
 def _known_folder(reg_name: str, fallback: str) -> Path:
     """Carpeta de usuario (respeta redirecciones como OneDrive; en Linux, las carpetas XDG del usuario)."""
+    if sys.platform == "darwin":  # macOS: ~/Music y ~/Movies
+        return Path.home() / ("Music" if "Music" in reg_name else "Movies")
     if not IS_WINDOWS:
         try:
             xdg = "MUSIC" if "Music" in reg_name else "VIDEOS"
@@ -2244,7 +2246,10 @@ def cargar_temas(familias: set[str]) -> None:
         return
     for ruta in sorted(list(TEMAS_DIR.glob("*.json")) + list(TEMAS_DIR.glob("*.ytltema"))):
         try:
-            registrar_tema(*leer_tema(ruta, familias))
+            ident, nombre, paleta = leer_tema(ruta, familias)
+            if ident in TEMAS_PERSONALIZADOS:  # mismo nombre de archivo (.json y .ytltema): se queda el primero
+                raise ValueError("ya hay otro tema con el mismo nombre de archivo; renombra uno de los dos")
+            registrar_tema(ident, nombre, paleta)
         except Exception as exc:  # un tema roto nunca debe impedir que arranque YTLoader
             TEMAS_ERRORES.append(f"{ruta.name}: {exc}")
 
@@ -2293,7 +2298,8 @@ def leer_lista_ytl(ruta: Path) -> dict:
         datos = json.loads(ruta.read_bytes().decode("utf-8-sig"))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise ValueError(f"archivo dañado o con formato incorrecto ({exc})") from None
-    if not isinstance(datos, dict) or datos.get("ytl") != YTL_VERSION:
+    version = datos.get("ytl") if isinstance(datos, dict) else None
+    if isinstance(version, bool) or version != YTL_VERSION:  # True == 1 en Python: no vale como versión
         raise ValueError("no es una lista de YTLoader (falta «ytl»: 1)")
     tipo = datos.get("tipo")
     if tipo not in ("music", "video"):
@@ -4521,6 +4527,8 @@ class TrayIcon:
 
     @staticmethod
     def available() -> bool:
+        if IS_MAC:  # pystray en macOS exige el hilo principal, donde ya corre Tk: se usa el respaldo (minimizar)
+            return False
         try:
             import pystray  # noqa: F401
             from PIL import Image as _Image  # noqa: F401
@@ -6359,6 +6367,15 @@ class App:
             TEMAS_DIR.mkdir(parents=True, exist_ok=True)
             destino = TEMAS_DIR / origen.name
             if origen.resolve() != destino.resolve():
+                if destino.exists() and not messagebox.askyesno(
+                        APP_TITLE, f"Ya existe un tema llamado «{origen.name}» en la carpeta de temas.\n¿Reemplazarlo?",
+                        parent=self.root):
+                    return
+                for otro in TEMAS_DIR.glob(origen.stem + ".*"):  # .json y .ytltema con el mismo nombre chocan
+                    if otro.suffix.lower() in (".json", ".ytltema") and otro.name != origen.name:
+                        messagebox.showerror(APP_TITLE, f"Ya existe «{otro.name}» con el mismo nombre.\n"
+                                                        "Renombra uno de los dos archivos.", parent=self.root)
+                        return
                 shutil.copy2(origen, destino)
         except OSError as exc:
             messagebox.showerror(APP_TITLE, f"No se pudo guardar el tema:\n{exc}")
@@ -6695,6 +6712,10 @@ class App:
         if self.manager.running:
             messagebox.showinfo(APP_TITLE, "Ya hay una descarga en curso. Espera a que termine o pulsa «Detener».")
             return
+        if self.reading_info():  # seguro por si se llega aquí sin pasar por el botón (menús, doble clic, reanudar)
+            messagebox.showinfo(APP_TITLE, "Todavía se está leyendo la información de los enlaces.\n"
+                                           "Espera un momento: las playlists se convierten en carpetas al terminar.")
+            return
         candidates = list(self.jobs.values()) if jobs is None else jobs
         # Un enlace que ytl-mds rechazó queda bloqueado aunque luego se cambie de motor
         pending = [j for j in candidates if j.status != STATUS_OK and not j.removed and j.include and not j.blocked]
@@ -6790,6 +6811,27 @@ class App:
         self._drain_events()  # que los estados finales ya estén aplicados antes de seguir
         callback()
 
+    def reading_info(self) -> bool:
+        """True mientras algún enlace (p. ej. una playlist) sigue leyendo su información: aún no se sabe si es
+        un solo archivo o una carpeta, y descargarlo ahora lo trataría como un único archivo."""
+        return any(j.meta_state == "loading" and not j.removed and j.status != STATUS_OK
+                   for j in self.jobs.values())
+
+    def _sync_start_buttons(self) -> None:
+        """Bloquea «Descargar» mientras se recopila la información de los enlaces o hay una descarga en curso."""
+        leyendo, busy = self.reading_info(), self.manager.running
+        if (leyendo, busy) == getattr(self, "_estado_inicio", None):
+            return  # sin cambios (se llama cada 100 ms)
+        self._estado_inicio = (leyendo, busy)
+        estado = "disabled" if (busy or leyendo) else "normal"
+        textos = ((self.start_btn, "▶ Iniciar descargas"),) + (((self.jd.start_btn, "⏬ Descargar todo"),)
+                                                              if self.jd is not None else ())
+        for boton, original in textos:
+            try:
+                boton.configure(state=estado, text="⏳ Leyendo información…" if (leyendo and not busy) else original)
+            except tk.TclError:
+                pass
+
     def _set_busy(self, busy: bool) -> None:
         self.start_btn.configure(state="disabled" if busy else "normal")
         self.stop_btn.configure(state="normal" if busy else "disabled")
@@ -6873,6 +6915,7 @@ class App:
             pass
         except Exception:
             write_crash_log(traceback.format_exc())
+        self._sync_start_buttons()
         self.root.after(100, self._poll_events)
 
     def _handle_event(self, event: tuple) -> None:
