@@ -129,6 +129,27 @@
   .carrusel .puntos { position: absolute; left: 0; right: 0; bottom: 10px; z-index: 2; display: flex; justify-content: center; gap: 6px; }
   .carrusel .punto { width: 9px; height: 9px; border-radius: 50%; border: 0; padding: 0; background: rgba(255,255,255,.55); cursor: pointer; }
   .carrusel .punto.activo { background: #FFF200; }
+  /* Botón estilo Windows 98 hacia YTLoader Flasher */
+  a.btn98 {
+    display: inline-block;
+    font: 700 12px Tahoma, "MS Sans Serif", Geneva, sans-serif;
+    color: #000;
+    background: #c0c0c0;
+    padding: 5px 14px;
+    text-decoration: none;
+    border-radius: 0;
+    border: 2px solid;
+    border-color: #fff #404040 #404040 #fff;
+    box-shadow: inset -1px -1px #808080, inset 1px 1px #dfdfdf;
+    white-space: nowrap;
+  }
+  a.btn98:hover { color: #000; background: #c0c0c0; }
+  a.btn98:active {
+    border-color: #404040 #fff #fff #404040;
+    box-shadow: inset 1px 1px #808080, inset -1px -1px #dfdfdf;
+    padding: 6px 13px 4px 15px;
+  }
+  a.btn98:focus-visible { outline: 1px dotted #000; outline-offset: -5px; border-radius: 0; }
 </style>
 </head>
 <body>
@@ -144,6 +165,7 @@
       <a href="#caracteristicas">Características</a>
       <a href="#instalacion">Instalación</a>
       <a href="https://github.com/eltender1227/YTLoader" rel="noopener">GitHub</a>
+      <a class="btn98" href="https://eltender1227.github.io/YTLoaderFlasher/" rel="noopener">Ve YTLoader Flasher</a>
     </nav>
   </div>
 </header>
@@ -261,6 +283,7 @@
   <div class="contenedor">
     Hecho con Python y Tkinter por <a href="https://github.com/eltender1227" rel="noopener">eltender1227</a> ·
     <a href="https://github.com/eltender1227/YTLoader/issues" rel="noopener">Reportar un error</a>
+    <p style="margin:14px 0 4px"><a class="btn98" href="https://eltender1227.github.io/YTLoaderFlasher/" rel="noopener">Ve YTLoader Flasher</a></p>
     <p class="legal">Usa esta herramienta solo para contenido que tengas derecho a descargar. Respeta los términos de servicio de cada plataforma y las leyes de derechos de autor de tu país.</p>
   </div>
 </footer>
