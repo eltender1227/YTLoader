@@ -52,7 +52,7 @@ jobs:
       # Se lanza Docker a mano y «linux32» hace que uname devuelva i686.
       - name: Compilar y empaquetar en Debian i386
         run: |
-          docker run --rm --network host --platform linux/386 -v "$PWD:/work" -w /work i386/debian:bookworm bash -c '
+          docker run --rm --dns 8.8.8.8 --dns 1.1.1.1 --platform linux/386 -v "$PWD:/work" -w /work i386/debian:bookworm bash -c '
             set -e
             apt-get update
             apt-get install -y --no-install-recommends python3 python3-venv python3-pip python3-tk python3-pil \
@@ -67,7 +67,7 @@ jobs:
 
   publicar:
     name: Adjuntar a la release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.ubuntu.result == 'success' && needs.arch.result == 'success' }}
     needs: [ubuntu, arch, i386]
     runs-on: ubuntu-latest
     steps:
