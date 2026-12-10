@@ -696,5 +696,93 @@
   saltar.addEventListener("click", function () { if (sonando) tocar(); });
 })();
 </script>
+<!-- ===== Día de los Inocentes (28 de diciembre, según el reloj del equipo): «YTLoader PRO», cola falsa y rickroll.
+     Es una broma: no cobra nada ni pide datos. Para verla otro día: añade ?inocentes a la dirección. ===== -->
+<style>
+  .pro-caja { display: none; margin: 22px auto 0; max-width: 420px; background: linear-gradient(135deg, #ffe66b, #ffb300); color: #3a2a00; border: 4px solid #fff; border-radius: 18px; padding: 16px 20px; box-shadow: 0 0 0 4px #c98a00, 0 10px 24px rgba(0,0,0,.35); text-align: center; animation: pro-latido 1.6s ease-in-out infinite; }
+  html.inocentes .pro-caja { display: block; }
+  @keyframes pro-latido { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+  .pro-caja h3 { margin: 0; font-size: 1.5rem; }
+  .pro-caja .tachado { text-decoration: line-through; opacity: .7; }
+  .pro-caja .precio { font-size: 1.35rem; font-weight: 900; margin: 4px 0; }
+  .pro-caja .letra { font-size: .78rem; font-style: italic; opacity: .85; }
+  .pro-caja button { margin-top: 10px; font: inherit; font-weight: 900; font-size: 1.1rem; color: #fff; background: #d10000; border: 3px solid #fff; border-radius: 999px; padding: 10px 26px; cursor: pointer; box-shadow: 0 4px 0 #7a0000; }
+  .pro-caja button:active { transform: translateY(4px); box-shadow: none; }
+  .pro-fondo { position: fixed; inset: 0; z-index: 100; background: rgba(10,12,40,.82); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .pro-fondo[hidden] { display: none; }
+  .pro-ventana { background: var(--azul-oscuro); color: #fff; border: 4px solid var(--amarillo); border-radius: 18px; padding: 24px; width: min(560px, 100%); text-align: center; box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+  .pro-ventana h3 { margin: 0 0 6px; color: var(--amarillo); font-size: 1.4rem; }
+  .pro-posicion { font-size: 2.4rem; font-weight: 900; color: var(--amarillo); margin: 8px 0; font-variant-numeric: tabular-nums; }
+  .pro-barra { height: 22px; background: var(--azul-profundo); border: 2px solid var(--amarillo); border-radius: 999px; overflow: hidden; margin: 12px 0 8px; }
+  .pro-barra div { height: 100%; width: 0; background: repeating-linear-gradient(45deg, #FFF200 0 14px, #ffd000 14px 28px); transition: width .25s linear; }
+  .pro-mensaje { min-height: 1.5em; font-weight: 700; }
+  .pro-video { position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 12px 0; border-radius: 10px; overflow: hidden; background: #000; }
+  .pro-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .pro-cerrar { margin-top: 8px; font: inherit; font-weight: 800; background: var(--amarillo); color: var(--azul-profundo); border: 3px solid var(--azul-profundo); border-radius: 999px; padding: 8px 22px; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .pro-caja { animation: none; } }
+</style>
+<div class="pro-fondo" id="proFondo" role="dialog" aria-modal="true" aria-labelledby="proTitulo" hidden>
+  <div class="pro-ventana" id="proVentana"></div>
+</div>
+<script>
+(function () {
+  var hoy = new Date();
+  var forzado = /[?&]inocentes\b/.test(location.search);
+  if (!(forzado || (hoy.getMonth() === 11 && hoy.getDate() === 28))) return;   // solo el 28 de diciembre
+  document.documentElement.classList.add("inocentes");
+
+  // El botón «de compra», debajo del botón principal de descarga
+  var caja = document.createElement("div");
+  caja.className = "pro-caja";
+  caja.innerHTML = '<h3>⭐ YTLoader PRO ⭐</h3>' +
+    '<div><span class="tachado">$500 al día</span></div>' +
+    '<div class="precio">¡OFERTA! Solo $100 al día 💸</div>' +
+    '<div class="letra">(facturado diariamente, cancela cuando quieras… o no)</div>' +
+    '<button type="button" id="proComprar">Comprar ahora</button>';
+  var detalle = document.getElementById("detalleHero");
+  detalle.insertAdjacentElement("afterend", caja);
+
+  var fondo = document.getElementById("proFondo"), ventana = document.getElementById("proVentana");
+  var MENSAJES = ["Verificando tu tarjeta imaginaria…", "Contactando con el banco de Papá Noel…", "Calculando cuántos riñones cuestan $100 al día…",
+                  "Los duendes están empaquetando tu licencia…", "Pidiendo permiso a tu mamá…", "Despertando al servidor (está de vacaciones)…",
+                  "Pasando tu pago por la aduana del Polo Norte…", "Casi listo… no cierres esta ventana…"];
+  var DURACION = 30000, temporizador = null;
+
+  function cerrar() {
+    clearInterval(temporizador);
+    fondo.hidden = true; ventana.innerHTML = "";        // quita también el video, así deja de sonar
+  }
+  function rickroll() {
+    ventana.innerHTML = '<h3 id="proTitulo">💥 ¡Compra completada! 💥</h3>' +
+      '<div class="pro-video"><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&amp;rel=0" title="Rick Astley - Never Gonna Give You Up" ' +
+      'allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
+      '<p style="font-size:1.25rem;font-weight:900;color:var(--amarillo);margin:6px 0">¡Inocente, inocente! 🐣</p>' +
+      '<p style="margin:0">Hoy es 28 de diciembre, Día de los Santos Inocentes. No has pagado nada: <b>YTLoader es y será siempre gratis</b> 🎄</p>' +
+      '<button type="button" class="pro-cerrar" id="proCerrar">Cerrar</button>';
+    document.getElementById("proCerrar").addEventListener("click", cerrar);
+    document.getElementById("proCerrar").focus();
+  }
+  function cola() {
+    ventana.innerHTML = '<h3 id="proTitulo">Procesando tu compra de YTLoader PRO</h3>' +
+      '<p style="margin:0">Hay mucha gente comprando. Estás en la cola, posición:</p>' +
+      '<div class="pro-posicion" id="proPos">1337</div>' +
+      '<div class="pro-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="proBarra"><div></div></div>' +
+      '<div class="pro-mensaje" id="proMsg" aria-live="polite">' + MENSAJES[0] + '</div>';
+    fondo.hidden = false;
+    var pos = document.getElementById("proPos"), barra = document.getElementById("proBarra"), msg = document.getElementById("proMsg");
+    var inicio = Date.now();
+    temporizador = setInterval(function () {
+      var f = Math.min(1, (Date.now() - inicio) / DURACION);
+      barra.firstChild.style.width = (f * 100) + "%"; barra.setAttribute("aria-valuenow", String(Math.round(f * 100)));
+      pos.textContent = String(Math.max(1, Math.round(1337 * Math.pow(1 - f, 1.6))));
+      msg.textContent = MENSAJES[Math.min(MENSAJES.length - 1, Math.floor(f * MENSAJES.length))];
+      if (f >= 1) { clearInterval(temporizador); rickroll(); }
+    }, 250);
+  }
+  document.getElementById("proComprar").addEventListener("click", cola);
+  fondo.addEventListener("click", function (e) { if (e.target === fondo && !document.getElementById("proPos")) cerrar(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !fondo.hidden && !document.getElementById("proPos")) cerrar(); });
+})();
+</script>
 </body>
 </html>
