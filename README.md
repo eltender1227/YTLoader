@@ -71,13 +71,13 @@ YTLoader usa [yt-dlp](https://github.com/yt-dlp/yt-dlp) como motor de descarga y
    - `YTLoader-<versión>-setup-x64.exe` para Windows de 64 bits (lo normal).
    - `YTLoader-<versión>-setup-x32.exe` para Windows de 32 bits. Trae su propio ffmpeg de 32 bits y usa node.exe como runtime de JavaScript para YouTube (deno solo existe en 64 bits).
 
-Si ya tienes YTLoader instalado, el instalador de la nueva versión se pone encima y conserva tu configuración.
+Si ya tienes YTLoader instalado, el instalador de la nueva versión te propone la misma carpeta, se pone encima y conserva tu configuración.
 3. Abre YTLoader desde el escritorio o el menú Inicio.
 
 El instalador no pide permisos de administrador: instala para tu usuario en `%LOCALAPPDATA%\Programs\YTLoader`, porque YTLoader guarda su configuración y sus temporales junto al programa.
 
 > [!NOTE]
-> Windows SmartScreen puede mostrar una advertencia porque el instalador aún no está firmado digitalmente. Pulsa "Más información" y luego "Ejecutar de todos modos".
+> Windows SmartScreen puede mostrar una advertencia: desde la 1.3.1 el instalador va firmado, pero con un certificado propio, no de una autoridad reconocida. Pulsa "Más información" y luego "Ejecutar de todos modos". Puedes comprobar el SHA-256 de cada archivo en la release.
 
 ## Instalación en Linux
 
@@ -98,6 +98,18 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 
 > [!WARNING]
 > La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
+
+## Novedades en 1.3.2
+
+- **Icono de la aplicación**: en *Ver → Icono de la aplicación…* eliges el icono de YTLoader. En Windows, al pulsar «Aplicar» también cambia el icono de los accesos directos (escritorio, menú Inicio y barra de tareas). Al abrir la app solo se actualizan los accesos que siguen con el icono de fábrica, así que un icono puesto a mano en Propiedades se respeta.
+- **Instalador**: muestra siempre la página «Carpeta de destino», con la carpeta anterior ya escrita, para poder instalar en otra ruta (por ejemplo, una USB).
+- **Sin «Carpeta temporal»**: las descargas se guardan siempre en la carpeta que elijas (por defecto, Música o Videos).
+
+## Novedades en 1.3.1
+
+- **Correcciones**: el botón de descargar se bloquea mientras se lee una playlist; se corrigen detalles al importar listas `.ytl` y temas.
+- **Firma**: los instaladores de Windows van firmados con un certificado propio (no de una autoridad reconocida).
+- **macOS (experimental)**: paquetes para Mac Intel y Apple Silicon, compilados en GitHub Actions (`.github/workflows/macos.yml`), sin firmar ni probar en un Mac real.
 
 ## Novedades en 1.3.0
 
