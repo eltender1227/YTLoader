@@ -99,6 +99,11 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 > [!WARNING]
 > La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
 
+## Novedades en 1.3.3
+
+- **Día de los Inocentes** 🎭: una sorpresa que **solo se activa el 28 de diciembre**; el resto del año YTLoader funciona igual que la 1.3.2. Es inofensiva: no cobra nada, no pide datos de pago y no toca tus archivos. Al día siguiente se explica todo.
+- **Enlaces `ytloader://`**: el instalador de Windows los registra para que la web pueda comunicarse con la app durante la broma.
+
 ## Novedades en 1.3.2
 
 - **Icono de la aplicación**: en *Ver → Icono de la aplicación…* eliges el icono de YTLoader. En Windows, al pulsar «Aplicar» también cambia el icono de los accesos directos (escritorio, menú Inicio y barra de tareas). Al abrir la app solo se actualizan los accesos que siguen con el icono de fábrica, así que un icono puesto a mano en Propiedades se respeta.
