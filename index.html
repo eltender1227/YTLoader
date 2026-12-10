@@ -193,11 +193,11 @@
       </div>
       <h1>Descarga música y video, rápido y sin complicaciones</h1>
       <p class="lema">YTLoader es un descargador para Windows y Linux con interfaz gráfica, playlists como carpetas, calidad hasta 4K y dos motores de descarga.</p>
-      <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader/releases/download/v1.3.2/YTLoader-1.3.2-setup-x64.exe">
+      <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader/releases/download/v1.3.3/YTLoader-1.3.3-setup-x64.exe">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
         <span id="textoBotonPrincipal">Descargar para Windows (64 bits)</span>
       </a>
-      <p class="detalle-hero" id="detalleHero" aria-live="polite">Versión 1.3.2 · Windows 10 y 11 · gratis</p>
+      <p class="detalle-hero" id="detalleHero" aria-live="polite">Versión 1.3.3 · Windows 10 y 11 · gratis</p>
       <p style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><a class="boton" href="https://github.com/eltender1227/YTLoader/issues/new" target="_blank" rel="noopener">Enviar feedback (issues)</a><a class="boton" href="https://github.com/eltender1227/YTLoader" target="_blank" rel="noopener">Ver el repositorio en GitHub</a></p>
     </div>
   </div>
@@ -300,6 +300,24 @@
   var P32 = ["Incluye yt-dlp, ffmpeg de 32 bits y node.exe", "Conversión de formatos y YouTube funcionan (HandBrake y deno solo existen en 64 bits)"];
   var P32_VIEJO = ["Incluye yt-dlp de 32 bits", "Sin ffmpeg ni deno: no hay conversión de formatos ni YouTube (se corrigió en la 1.1.1)"];
   var VERSIONES = [
+    {
+      v: "1.3.3",
+      notas: "<b>Novedades de la 1.3.3:</b> llega una sorpresa para el <b>Día de los Inocentes</b> 🎭 (solo el 28 de diciembre; el resto del año YTLoader funciona igual que la 1.3.2). Es inofensiva: no cobra nada, no pide datos de pago y no toca tus archivos. Linux y macOS siguen <b>sin probar</b> en equipos reales.",
+      archivos: [
+        { so: "windows", arq: "x64", titulo: "Windows 64 bits", nombre: "YTLoader-1.3.3-setup-x64.exe", bytes: 288906424, sha: "853cd56f9055c93e603ef1054d6881b43be4d0f93a6660fd4e9acef4df580817", puntos: P64 },
+        { so: "windows", arq: "x32", titulo: "Windows 32 bits", nombre: "YTLoader-1.3.3-setup-x32.exe", bytes: 270529792, sha: "242d902a5edae192f3635dc19a6933d1d4640b1ef50b9f089d8d5984adf48965", puntos: P32 },
+        { so: "linux", arq: "x64", titulo: "Linux 64 bits", etiqueta: "v1.3.3-linux", nombre: "YTLoader-1.3.3-linux-x64-ubuntu.tar.gz", bytes: 422659985, sha: "bbd9926642c9ed5d242b4e9050dba709efd06e401ecf9ff5154e0e04df9cb6e8",
+          puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Ubuntu 22.04: sirve para la mayoría de distribuciones"] },
+        { so: "linux", arq: "x64", alt: true, titulo: "Linux 64 bits · Arch", etiqueta: "v1.3.3-linux", nombre: "YTLoader-1.3.3-linux-x64-arch.tar.gz", bytes: 416661898, sha: "a6be5a08655643bb95e685cf81bf3965a926c26918808d78fe8aa3be1ce3f045",
+          puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Arch Linux"] },
+        { so: "linux", arq: "x32", titulo: "Linux 32 bits", etiqueta: "v1.3.3-linux32", nombre: "YTLoader-1.3.3-linux-x32-debian.tar.gz", bytes: 86228750, sha: "f10468d403aa2eb93b0383aba35e20a61a377492c96ae9d18934f994ad6638d1",
+          puntos: ["Compilado en Debian (i386)", "yt-dlp va en su versión de Python: necesita python3 instalado; para YouTube instala también nodejs"] },
+        { so: "macos", arq: "arm64", titulo: "macOS · Apple Silicon (M1 o posterior)", etiqueta: "v1.3.3-macos", nombre: "YTLoader-1.3.3-macos-arm64.zip", bytes: 215732046, sha: "1940ff6310f560703c64499871f3f8547fa45eb3fee0b8dac7be58845da37206",
+          puntos: ["Experimental: sin firmar y sin probar en un Mac real", "Incluye yt-dlp, ffmpeg y deno"] },
+        { so: "macos", arq: "intel", titulo: "macOS · Intel", etiqueta: "v1.3.3-macos", nombre: "YTLoader-1.3.3-macos-intel.zip", bytes: 259902895, sha: "6ad330953606feadc10f9524a4d17c393425fdf3298b1542ffed5f111003ff36",
+          puntos: ["Experimental: sin firmar y sin probar en un Mac real", "Incluye yt-dlp, ffmpeg y deno"] }
+      ]
+    },
     {
       v: "1.3.2",
       notas: "<b>Novedades de la 1.3.2:</b> elige el <b>icono de la aplicación</b> en «Ver → Icono de la aplicación…»; en Windows también cambia el icono de los accesos directos (uno que pongas a mano se respeta). El instalador muestra siempre la página de <b>carpeta de destino</b>, para instalar en otra ruta. Se quita el destino «Carpeta temporal»: las descargas van siempre a la carpeta que elijas. Linux y macOS siguen <b>sin probar</b> en equipos reales.",
