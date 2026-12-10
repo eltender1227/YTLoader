@@ -193,11 +193,11 @@
       </div>
       <h1>Descarga música y video, rápido y sin complicaciones</h1>
       <p class="lema">YTLoader es un descargador para Windows y Linux con interfaz gráfica, playlists como carpetas, calidad hasta 4K y dos motores de descarga.</p>
-      <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader/releases/download/v1.1.1/YTLoader-1.1.1-setup-x64.exe">
+      <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader/releases/download/v1.3.2/YTLoader-1.3.2-setup-x64.exe">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
         <span id="textoBotonPrincipal">Descargar para Windows (64 bits)</span>
       </a>
-      <p class="detalle-hero" id="detalleHero" aria-live="polite">Versión 1.1.1 · Windows 10 y 11 · gratis</p>
+      <p class="detalle-hero" id="detalleHero" aria-live="polite">Versión 1.3.2 · Windows 10 y 11 · gratis</p>
       <p style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><a class="boton" href="https://github.com/eltender1227/YTLoader/issues/new" target="_blank" rel="noopener">Enviar feedback (issues)</a><a class="boton" href="https://github.com/eltender1227/YTLoader" target="_blank" rel="noopener">Ver el repositorio en GitHub</a></p>
     </div>
   </div>
@@ -225,7 +225,7 @@
         <b>Tu sistema no es Windows, Linux ni macOS.</b> YTLoader funciona en Windows 10 y 11, en Linux (64 y 32 bits) y, de forma experimental, en macOS. La versión para Android está en camino.
       </div>
       <div class="aviso" id="avisoWindows" role="note">
-        <b>Windows SmartScreen puede mostrar una advertencia</b> porque los instaladores de la 1.3.1 llevan una firma propia (no de una autoridad reconocida) y los anteriores no están firmados. Pulsa «Más información» y luego «Ejecutar de todos modos». Puedes comprobar que el archivo es el original comparando su SHA-256 (en PowerShell: <code id="ejemploHash">Get-FileHash .\YTLoader-setup.exe</code>).
+        <b>Windows SmartScreen puede mostrar una advertencia</b> porque los instaladores desde la 1.3.1 llevan una firma propia (no de una autoridad reconocida) y los anteriores no están firmados. Pulsa «Más información» y luego «Ejecutar de todos modos». Puedes comprobar que el archivo es el original comparando su SHA-256 (en PowerShell: <code id="ejemploHash">Get-FileHash .\YTLoader-setup.exe</code>).
       </div>
       <div class="aviso seguridad" id="avisoSeguridad" role="note">
         <b>¿Es seguro? Compruébalo tú mismo:</b>
@@ -300,6 +300,20 @@
   var P32 = ["Incluye yt-dlp, ffmpeg de 32 bits y node.exe", "Conversión de formatos y YouTube funcionan (HandBrake y deno solo existen en 64 bits)"];
   var P32_VIEJO = ["Incluye yt-dlp de 32 bits", "Sin ffmpeg ni deno: no hay conversión de formatos ni YouTube (se corrigió en la 1.1.1)"];
   var VERSIONES = [
+    {
+      v: "1.3.2",
+      notas: "<b>Novedades de la 1.3.2:</b> elige el <b>icono de la aplicación</b> en «Ver → Icono de la aplicación…»; en Windows también cambia el icono de los accesos directos (uno que pongas a mano se respeta). El instalador muestra siempre la página de <b>carpeta de destino</b>, para instalar en otra ruta. Se quita el destino «Carpeta temporal»: las descargas van siempre a la carpeta que elijas. Linux y macOS siguen <b>sin probar</b> en equipos reales.",
+      archivos: [
+        { so: "windows", arq: "x64", titulo: "Windows 64 bits", nombre: "YTLoader-1.3.2-setup-x64.exe", bytes: 288883848, sha: "2a95cab9b34212f17f0310e1942e48a4640acce8e836705c05da7285592e9a0f", puntos: P64 },
+        { so: "windows", arq: "x32", titulo: "Windows 32 bits", nombre: "YTLoader-1.3.2-setup-x32.exe", bytes: 270492024, sha: "9b959644a498f1d9569fd185db2eb4a457cde0aefd7e9de797a9ad203c947223", puntos: P32 },
+        { so: "linux", arq: "x64", titulo: "Linux 64 bits", etiqueta: "v1.3.2-linux", nombre: "YTLoader-1.3.2-linux-x64-ubuntu.tar.gz", bytes: 422597462, sha: "dace07aedbe1dfc65e1b42c909bf85ce7a82334d5e46f1bbff4213b95aa4a6a2",
+          puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Ubuntu 22.04: sirve para la mayoría de distribuciones"] },
+        { so: "linux", arq: "x64", alt: true, titulo: "Linux 64 bits · Arch", etiqueta: "v1.3.2-linux", nombre: "YTLoader-1.3.2-linux-x64-arch.tar.gz", bytes: 416592771, sha: "19fffa04c00ad40c25131840caa545165ab827c4d5bac9314ab3ae7c903eb796",
+          puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Arch Linux"] },
+        { so: "linux", arq: "x32", titulo: "Linux 32 bits", etiqueta: "v1.3.2-linux32", nombre: "YTLoader-1.3.2-linux-x32-debian.tar.gz", bytes: 86195140, sha: "d4a07002cafe23c039c10b8cb101a313edf9d8b3736b47fc30f07635f546cc14",
+          puntos: ["Compilado en Debian (i386)", "yt-dlp va en su versión de Python: necesita python3 instalado; para YouTube instala también nodejs"] }
+      ]
+    },
     {
       v: "1.3.1",
       notas: "<b>Novedades de la 1.3.1 (corrección de errores):</b> el botón de descargar se bloquea mientras se lee la información de una playlist (antes se descargaba como un solo archivo), y se corrigen detalles al importar listas <code>.ytl</code> y temas. Los instaladores de Windows van <b>firmados con un certificado propio</b> (no es de una autoridad reconocida, así que SmartScreen puede seguir avisando). Se estrena una versión <b>experimental para macOS</b> (sin firmar ni probar en un Mac real).",
