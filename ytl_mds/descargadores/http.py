@@ -26,12 +26,14 @@ class OpcionesHTTP:
     tamaño_parte: int = 4 * 1024 * 1024
     reintentos: int = 5
     espera_reintento: float = 2.0
-    tamaño_bloque: int = 64 * 1024
+    tamaño_bloque: int = 256 * 1024
     timeout: float = 15.0
     cabeceras: dict = field(default_factory=lambda: {"User-Agent": "YTLoader/ytl-mds"})
 
 
 class DescargadorHTTP:
+    AVISO_BYTES = 512 * 1024
+
     def __init__(self, opciones: Optional[OpcionesHTTP] = None,
                  al_evento: Optional[Callable[[Evento], None]] = None,
                  id_tarea: Optional[int] = None):
@@ -154,14 +156,16 @@ class DescargadorHTTP:
                         self._total = int(largo) + inicio if largo else None
                     self._descargado = self._base = inicio
                     self._t0 = time.monotonic()
+                    buf = bytearray(self.opciones.tamaño_bloque)
+                    vista = memoryview(buf)
                     with open(parcial, "ab" if inicio else "wb") as f:
                         while True:
                             self._comprobar()
-                            bloque = r.read(self.opciones.tamaño_bloque)
-                            if not bloque:
+                            n = r.readinto(buf)
+                            if not n:
                                 break
-                            f.write(bloque)
-                            self._descargado += len(bloque)
+                            f.write(vista[:n])
+                            self._descargado += n
                             self._progreso()
                 return
             except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
@@ -205,19 +209,26 @@ class DescargadorHTTP:
                         if r.status != 206:
                             raise IOError("El servidor dejó de aceptar rangos")
                         pos = ini
+                        buf = bytearray(self.opciones.tamaño_bloque)   # un único búfer reutilizado
+                        vista = memoryview(buf)
+                        sin_avisar = 0
                         with open(parcial, "r+b") as f:
                             f.seek(ini)
                             while pos <= fin:
                                 self._comprobar()
-                                bloque = r.read(min(self.opciones.tamaño_bloque, fin - pos + 1))
-                                if not bloque:
+                                n = r.readinto(vista[:min(len(buf), fin - pos + 1)])
+                                if not n:
                                     raise IOError("Parte incompleta")
-                                f.write(bloque)
-                                pos += len(bloque)
-                                contado += len(bloque)
-                                with self._candado:
-                                    self._descargado += len(bloque)
-                                    self._progreso()
+                                f.write(vista[:n])
+                                pos += n
+                                sin_avisar += n
+                                # el candado y el aviso de progreso solo cada ~512 KB, no en cada bloque
+                                if sin_avisar >= self.AVISO_BYTES or pos > fin:
+                                    with self._candado:
+                                        self._descargado += sin_avisar
+                                        self._progreso()
+                                    contado += sin_avisar
+                                    sin_avisar = 0
                     with self._candado:
                         hechas.add(i)
                         guardar_estado()

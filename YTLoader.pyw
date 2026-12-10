@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 YTLoader: Fast, Portable & Seamless Downloader (Música y Video)
 ===============================================================
@@ -53,6 +53,7 @@ import locale
 import os
 import queue
 import re
+import math
 import shutil
 import subprocess
 import sys
@@ -72,7 +73,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.3.1"                # ← sube este número en cada versión nueva
+APP_VERSION = "1.3.2"                # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
@@ -2341,6 +2342,230 @@ def escribir_lista_ytl(ruta: Path, nombre: str, tipo: str, formato: str, calidad
     ruta.write_text(json.dumps(datos, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+# ── Iconos de la aplicación: plantillas «fondo + símbolo + gorro» ────────────────────────────────────────────
+# Un icono es DATOS: {id, nombre, c1, c2 (degradado del fondo), imagen (opcional, sustituye al degradado),
+# simbolo (color del play y la bandeja), gorro ("", "navidad" o "bruja")}. Se compone en el momento con Pillow.
+ICONO_MAX_IMAGEN = 15 * 1024 * 1024
+ICONO_MAX_LADO = 8000
+ICONO_DEFECTO = "navidad"
+ICONOS_PLANTILLAS: list[dict] = [
+    {"id": "clasico", "nombre": "Clásico", "c1": "#3F48CC", "c2": "#242A96", "simbolo": "#FFF200", "gorro": ""},
+    {"id": "positivo", "nombre": "Positivo", "c1": "#FFFFFF", "c2": "#E2E6F5", "simbolo": "#3F48CC", "gorro": ""},
+    {"id": "negativo", "nombre": "Negativo", "c1": "#1A1C2E", "c2": "#080914", "simbolo": "#FFF200", "gorro": ""},
+    {"id": "navidad", "nombre": "Navidad", "c1": "#3F48CC", "c2": "#242A96", "simbolo": "#FFF200", "gorro": "navidad"},
+    {"id": "halloween", "nombre": "Halloween", "c1": "#3F48CC", "c2": "#242A96", "simbolo": "#FFF200", "gorro": "bruja"},
+    {"id": "navidad-oscuro", "nombre": "Navidad oscuro", "c1": "#1A1C2E", "c2": "#080914", "simbolo": "#FFF200", "gorro": "navidad"},
+    {"id": "halloween-oscuro", "nombre": "Halloween oscuro", "c1": "#1A1C2E", "c2": "#080914", "simbolo": "#FF8000", "gorro": "bruja"},
+    {"id": "rojo", "nombre": "Rojo", "c1": "#C62828", "c2": "#7F1010", "simbolo": "#FFFFFF", "gorro": ""},
+    {"id": "verde", "nombre": "Verde", "c1": "#2E7D32", "c2": "#12441A", "simbolo": "#FFFFFF", "gorro": ""},
+    {"id": "morado", "nombre": "Morado", "c1": "#6A1B9A", "c2": "#38006B", "simbolo": "#FFD54F", "gorro": ""},
+    {"id": "naranja", "nombre": "Naranja", "c1": "#EF6C00", "c2": "#9A3F00", "simbolo": "#FFFFFF", "gorro": ""},
+    {"id": "rosa", "nombre": "Rosa", "c1": "#D81B60", "c2": "#8A0B3A", "simbolo": "#FFFFFF", "gorro": ""},
+    {"id": "turquesa", "nombre": "Turquesa", "c1": "#00897B", "c2": "#004D40", "simbolo": "#FFFFFF", "gorro": ""},
+    {"id": "dorado", "nombre": "Dorado sobre negro", "c1": "#1A1A1A", "c2": "#000000", "simbolo": "#FFC107", "gorro": ""},
+    {"id": "atardecer", "nombre": "Atardecer", "c1": "#FF8A00", "c2": "#6A1B9A", "simbolo": "#FFFFFF", "gorro": ""},
+    {"id": "oceano", "nombre": "Océano", "c1": "#00B4D8", "c2": "#023E8A", "simbolo": "#FFFFFF", "gorro": ""},
+    {"id": "bosque", "nombre": "Bosque", "c1": "#1B5E20", "c2": "#0B2A10", "simbolo": "#FFF176", "gorro": ""},
+    {"id": "grafito", "nombre": "Grafito", "c1": "#455A64", "c2": "#1C262B", "simbolo": "#FFFFFF", "gorro": ""},
+    {"id": "menta", "nombre": "Menta", "c1": "#A7F3D0", "c2": "#34D399", "simbolo": "#064E3B", "gorro": ""},
+    {"id": "rojo-amarillo", "nombre": "Rojo y amarillo", "c1": "#D50000", "c2": "#7F0000", "simbolo": "#FFEA00", "gorro": ""},
+]
+ICONO_PERSONAL = "personal"
+ICONO_ACTUAL: dict | None = None  # plantilla en uso (la lee la bandeja del sistema)
+
+
+def _hex_rgb(valor: str) -> tuple[int, int, int]:
+    return int(valor[1:3], 16), int(valor[3:5], 16), int(valor[5:7], 16)
+
+
+def icono_spec(cfg: object) -> dict:
+    """Convierte lo guardado en la configuración en una plantilla válida; lo que no sirva vuelve al icono por defecto."""
+    defecto = next(p for p in ICONOS_PLANTILLAS if p["id"] == ICONO_DEFECTO)
+    if not isinstance(cfg, dict):
+        return dict(defecto)
+    ident = cfg.get("id")
+    if ident != ICONO_PERSONAL:
+        return dict(next((p for p in ICONOS_PLANTILLAS if p["id"] == ident), defecto))
+    spec = {"id": ICONO_PERSONAL, "nombre": "Personalizado", "imagen": ""}
+    for campo, valor_def in (("c1", defecto["c1"]), ("c2", defecto["c2"]), ("simbolo", defecto["simbolo"])):
+        valor = cfg.get(campo)
+        spec[campo] = valor if isinstance(valor, str) and _COLOR_RE.fullmatch(valor) else valor_def
+    spec["gorro"] = cfg.get("gorro") if cfg.get("gorro") in ("navidad", "bruja") else ""
+    imagen = cfg.get("imagen")
+    spec["imagen"] = imagen if isinstance(imagen, str) and imagen else ""
+    return spec
+
+
+def icono_de_temporada(hoy: "datetime | None" = None) -> str:
+    """Icono de la época (diciembre = Navidad, octubre = Halloween); '' si no toca ninguno."""
+    mes = (hoy or datetime.now()).month
+    return "navidad" if mes == 12 else ("halloween" if mes == 10 else "")
+
+
+def _bezier(p0, p1, p2, pasos: int = 40):
+    return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
+             (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]) for t in (i / pasos for i in range(pasos + 1))]
+
+
+def _gorro_capa(tipo: str, big: int):
+    """Capa RGBA (big×big) con el gorro, apoyado en la esquina superior derecha del icono."""
+    from PIL import Image as PI, ImageDraw as PD
+    W, H = (960, 760) if tipo == "navidad" else (960, 820)
+    loc = PI.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = PD.Draw(loc)
+    if tipo == "navidad":
+        rojo, osc, blanco, gris = (218, 32, 48), (165, 18, 34), (255, 255, 255), (222, 228, 240)
+        d.polygon(_bezier((70, 560), (110, 190), (440, 110)) + _bezier((440, 110), (700, 70), (800, 330)) + [(840, 560)], fill=rojo)
+        d.polygon(_bezier((470, 118), (700, 100), (800, 330)) + [(840, 560), (640, 560), (610, 300)], fill=osc)
+        d.rounded_rectangle((20, 520, 890, 690), radius=85, fill=blanco)
+        d.rounded_rectangle((20, 640, 890, 690), radius=40, fill=gris)
+        d.ellipse((700, 190, 900, 390), fill=blanco)
+        d.ellipse((740, 330, 860, 390), fill=gris)
+        giro, ancho_rel = -14, 0.60
+    else:
+        mor, osc, nar, amar = (92, 38, 140), (62, 22, 100), (255, 128, 0), (255, 214, 0)
+        d.ellipse((10, 600, 950, 800), fill=osc)
+        d.ellipse((10, 590, 950, 770), fill=mor)
+        d.polygon(_bezier((250, 640), (330, 300), (470, 130)) + _bezier((470, 130), (560, 20), (700, 40))
+                  + _bezier((700, 40), (610, 120), (640, 250)) + _bezier((640, 250), (660, 420), (720, 640)), fill=mor)
+        d.polygon(_bezier((470, 130), (560, 20), (700, 40)) + _bezier((700, 40), (610, 120), (640, 250))
+                  + [(640, 250), (700, 640), (560, 640), (560, 330)], fill=osc)
+        d.polygon([(262, 560), (718, 560), (726, 650), (252, 650)], fill=nar)
+        d.rounded_rectangle((440, 548, 550, 662), radius=14, fill=amar)
+        d.rounded_rectangle((466, 574, 524, 636), radius=8, fill=nar)
+        giro, ancho_rel = -12, 0.62
+    loc = loc.rotate(giro, resample=PI.BICUBIC, expand=True)
+    capa = PI.new("RGBA", (big, big), (0, 0, 0, 0))
+    ancho = int(big * ancho_rel)
+    alto = int(loc.height * ancho / loc.width)
+    capa.alpha_composite(loc.resize((ancho, alto), PI.LANCZOS), (big - ancho + int(big * 0.015), 0))
+    return capa
+
+
+_PS_ACCESOS = r"""
+$exe = $env:YTL_EXE; $ico = $env:YTL_ICO; $soloFabrica = $env:YTL_SOLO_FABRICA -eq '1'
+$sh = New-Object -ComObject WScript.Shell
+$carpetas = @(
+  [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory'),
+  [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('CommonPrograms'),
+  "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar")
+foreach ($c in $carpetas) {
+  if (-not $c -or -not (Test-Path $c)) { continue }
+  Get-ChildItem $c -Filter *.lnk -Recurse -Depth 1 -ErrorAction SilentlyContinue | ForEach-Object {
+    try {
+      $l = $sh.CreateShortcut($_.FullName)
+      if ($l.TargetPath -ieq $exe) {
+        # Al abrir la app solo se tocan los accesos con el icono de fábrica (vacío o el del propio .exe):
+        # así se respeta un icono que la persona puso a mano en Propiedades.
+        $actual = ($l.IconLocation -replace ',-?\d+$', '').Trim()
+        $deFabrica = ($actual -eq '') -or ($actual -ieq $exe)
+        if ((-not $soloFabrica) -or $deFabrica) { $l.IconLocation = "$ico,0"; $l.Save() }
+      }
+    } catch { }
+  }
+}
+"""
+
+
+def actualizar_accesos_directos(spec: dict, solo_fabrica: bool = False) -> None:
+    """Cambia el icono de los accesos directos de YTLoader (escritorio, menú Inicio y barra de tareas) al elegido.
+    Con `solo_fabrica` (al abrir la app) solo cambia los que siguen con el icono de fábrica, para no pisar uno
+    puesto a mano. Solo en Windows y con el programa instalado (.exe). Los accesos de «todos los usuarios» pueden
+    no ser modificables sin permisos de administrador: esos se dejan como están."""
+    if not (IS_WINDOWS and getattr(sys, "frozen", False)):
+        return
+    try:
+        ico = None
+        for carpeta in (APP_DIR, Path(os.environ.get("LOCALAPPDATA", "")) / "YTLoader"):
+            try:
+                carpeta.mkdir(parents=True, exist_ok=True)
+                destino = carpeta / "icono_elegido.ico"
+                construir_icono(spec, 256).save(destino, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+                ico = destino
+                break
+            except OSError:
+                continue
+        if ico is None:
+            return
+        entorno = dict(os.environ, YTL_EXE=str(Path(sys.executable).resolve()), YTL_ICO=str(ico),
+                       YTL_SOLO_FABRICA="1" if solo_fabrica else "0")
+        import base64
+        orden = base64.b64encode(_PS_ACCESOS.encode("utf-16-le")).decode("ascii")  # sin problemas de comillas
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", orden],
+                       env=entorno, creationflags=NO_WINDOW, timeout=60, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        import ctypes
+        ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)  # SHCNE_ASSOCCHANGED: refresca los iconos del Explorador
+    except Exception:
+        write_crash_log(traceback.format_exc())
+
+
+def construir_icono(spec: dict, n: int = 256):
+    """Compone el icono (PIL RGBA n×n): fondo (degradado o imagen) + símbolo del color pedido + gorro opcional."""
+    from PIL import Image as PI, ImageDraw as PD, ImageFilter as PF
+    k = 3
+    big = n * k
+    u = big / 100.0
+    # fondo: imagen recortada al cuadrado, o degradado vertical entre c1 y c2
+    base = None
+    if spec.get("imagen"):
+        try:
+            ruta = Path(spec["imagen"])
+            if ruta.is_file() and ruta.stat().st_size <= ICONO_MAX_IMAGEN:
+                with PI.open(ruta) as im:
+                    if max(im.size) <= ICONO_MAX_LADO:
+                        im = im.convert("RGB")
+                        w, h = im.size
+                        lado = min(w, h)
+                        base = im.crop(((w - lado) // 2, (h - lado) // 2, (w + lado) // 2, (h + lado) // 2)).resize((big, big), PI.LANCZOS).convert("RGBA")
+        except Exception:
+            base = None
+    if base is None:
+        mascara_deg = PI.linear_gradient("L").resize((big, big), PI.BILINEAR)
+        base = PI.composite(PI.new("RGB", (big, big), _hex_rgb(spec["c2"])), PI.new("RGB", (big, big), _hex_rgb(spec["c1"])), mascara_deg).convert("RGBA")
+    color = _hex_rgb(spec["simbolo"]) + (255,)
+    # símbolo: bandeja (U abierta) + play con esquinas suaves
+    capa = PI.new("RGBA", (big, big), (0, 0, 0, 0))
+    d = PD.Draw(capa)
+    grosor = int(6.2 * u)
+    izq, der, sup, inf = 21 * u, 79 * u, 52 * u, 78 * u
+    d.line([(izq, sup), (izq, inf), (der, inf), (der, sup)], fill=color, width=grosor, joint="curve")
+    for (x, y) in ((izq, sup), (der, sup), (izq, inf), (der, inf)):
+        d.ellipse((x - grosor / 2, y - grosor / 2, x + grosor / 2, y + grosor / 2), fill=color)
+    r = 2.6 * u
+    tri = [(33.5 * u, 17.5 * u), (33.5 * u, 62.5 * u), (71 * u, 40 * u)]
+    cx = sum(p[0] for p in tri) / 3
+    cy = sum(p[1] for p in tri) / 3
+    interior = []
+    for (x, y) in tri:
+        vx, vy = cx - x, cy - y
+        longitud = math.hypot(vx, vy)
+        kk = r / (longitud * 0.5)
+        interior.append((x + vx * kk, y + vy * kk))
+    d.polygon(interior, fill=color)
+    for (x, y) in interior:
+        d.ellipse((x - r, y - r, x + r, y + r), fill=color)
+    for i in range(3):
+        d.line([interior[i], interior[(i + 1) % 3]], fill=color, width=int(r * 2))
+    sombra = PI.new("RGBA", (big, big), (0, 0, 0, 0))
+    sombra.paste((0, 0, 40, 110), (0, int(1.4 * u)), capa.split()[3])
+    base = PI.alpha_composite(base, PI.alpha_composite(sombra.filter(PF.GaussianBlur(1.6 * u)), capa))
+    # ficha con esquinas redondeadas; las fichas casi blancas llevan un contorno del color del símbolo
+    claro = sum(_hex_rgb(spec["c1"])) > 690 and not spec.get("imagen")
+    if claro:
+        PD.Draw(base).rounded_rectangle((0, 0, big - 1, big - 1), radius=int(big * 0.22), outline=color, width=max(2, int(big * 0.022)))
+    mascara = PI.new("L", (big, big), 0)
+    PD.Draw(mascara).rounded_rectangle((0, 0, big - 1, big - 1), radius=int(big * 0.22), fill=255)
+    base.putalpha(mascara)
+    if spec.get("gorro") in ("navidad", "bruja"):  # el icono se encoge y el gorro puede asomar por arriba y a la derecha
+        lado = int(big * 0.86)
+        lienzo = PI.new("RGBA", (big, big), (0, 0, 0, 0))
+        lienzo.alpha_composite(base.resize((lado, lado), PI.LANCZOS), (int(big * 0.02), big - lado - int(big * 0.02)))
+        lienzo.alpha_composite(_gorro_capa(spec["gorro"], big))
+        base = lienzo
+    return base.resize((n, n), PI.LANCZOS)
+
+
 _TK_FUENTES = ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont",
                "TkSmallCaptionFont", "TkIconFont", "TkTooltipFont")
 _FUENTES_BASE: dict[str, str] = {}
@@ -2798,7 +3023,8 @@ class MediaTab(ttk.Frame):
         self.multiaudio_var = tk.BooleanVar(value=bool(saved.get("audio_multistreams", False)))
         self.audio_langs_var = tk.StringVar(value=str(saved.get("audio_langs", "all")))
         self.detected_subs: list[str] = []
-        self.dest_mode_var = tk.StringVar(value=mode if mode in ("temp", "custom") else "temp")
+        # Ya no existe el destino «carpeta temporal»: siempre se guarda en una carpeta propia (por defecto Música/Videos).
+        self.dest_mode_var = tk.StringVar(value="custom")
         self.dest_path_var = tk.StringVar(value=path if isinstance(path, str) and path else str(default_dir))
         self._build()
         # Escribir una ruta a mano activa automáticamente «carpeta propia».
@@ -2836,13 +3062,10 @@ class MediaTab(ttk.Frame):
 
         dest = ttk.LabelFrame(middle, text="Destino de la descarga", padding=8)
         dest.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
-        ttk.Radiobutton(dest, text="📦 Carpeta temporal (al cerrar decido si moverlos o borrarlos)",
-                        variable=self.dest_mode_var, value="temp").grid(row=0, column=0, columnspan=3, sticky="w")
         row = ttk.Frame(dest)
-        row.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 0))
+        row.grid(row=0, column=0, columnspan=3, sticky="ew")
         row.columnconfigure(1, weight=1)
-        ttk.Radiobutton(row, text="📁 Guardar en:", variable=self.dest_mode_var,
-                        value="custom").grid(row=0, column=0, sticky="w")
+        ttk.Label(row, text="📁 Guardar en:").grid(row=0, column=0, sticky="w")
         self.dest_entry = ttk.Entry(row, textvariable=self.dest_path_var)
         self.dest_entry.grid(row=0, column=1, sticky="ew", padx=(6, 0))
         ttk.Button(row, text="Examinar…", command=self.browse_dest).grid(row=0, column=2, padx=(6, 0))
@@ -3348,10 +3571,8 @@ class MediaTab(ttk.Frame):
         self.dest_mode_var.set("custom")
 
     def _resolve_dest(self) -> str | None:
-        """'' = temporal · ruta = carpeta propia validada · None = inválida (ya avisó)."""
-        if self.dest_mode_var.get() == "temp":
-            return ""
-        raw = self.dest_path_var.get().strip().strip('"')
+        """ruta = carpeta propia validada · None = inválida (ya avisó)."""
+        raw =self.dest_path_var.get().strip().strip('"')
         if not raw:
             messagebox.showwarning(APP_TITLE, "Escribe o elige la carpeta de destino.")
             return None
@@ -3729,10 +3950,7 @@ class JDownloaderView(ttk.Frame):
 
         row3 = ttk.Frame(panel)
         row3.pack(fill="x", pady=(8, 0))
-        self.temp_radio = ttk.Radiobutton(row3, text="📦 Temporal", value="temp")
-        self.temp_radio.pack(side="left")
-        self.custom_radio = ttk.Radiobutton(row3, text="📁 Guardar en:", value="custom")
-        self.custom_radio.pack(side="left", padx=(10, 0))
+        ttk.Label(row3, text="📁 Guardar en:").pack(side="left")
         self.dest_entry = ttk.Entry(row3)
         self.dest_entry.pack(side="left", fill="x", expand=True, padx=(6, 0))
         ttk.Button(row3, text="Examinar…", command=self.browse_dest).pack(side="left", padx=(6, 0))
@@ -3779,8 +3997,6 @@ class JDownloaderView(ttk.Frame):
         self.sub_format_combo.configure(textvariable=tab.sub_format_var, state="disabled" if is_music else "readonly")
         self.sub_mode_combo.configure(textvariable=None, state="disabled" if is_music else "readonly")
         self.sub_mode_combo.current({"external": 0, "embed": 1, "burn": 2}.get(tab.sub_mode_var.get(), 0))
-        self.temp_radio.configure(variable=tab.dest_mode_var)
-        self.custom_radio.configure(variable=tab.dest_mode_var)
         self.dest_entry.configure(textvariable=tab.dest_path_var)
 
     def open_sub_picker(self) -> None:
@@ -4514,6 +4730,116 @@ def ask_close_choice(parent, summary: str) -> str:
         default="stay", icon="⬇").show()
 
 
+class IconChooserDialog:
+    """Ver → Icono de la aplicación…: 20 plantillas y una personalizada (imagen de fondo + colores + gorro)."""
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        self.win = tk.Toplevel(app.root)
+        self.win.title("Icono de la aplicación")
+        self.win.transient(app.root)
+        self.win.resizable(False, False)
+        actual = icono_spec(app.icon_cfg)
+        self.sel = {k: actual.get(k, "") for k in ("id", "c1", "c2", "simbolo", "gorro", "imagen")}
+        self.fotos: list = []
+        pad = {"padx": 8, "pady": 4}
+        ttk.Label(self.win, text="Elige una plantilla o crea la tuya:").grid(row=0, column=0, columnspan=2, sticky="w", **pad)
+        grid = ttk.Frame(self.win)
+        grid.grid(row=1, column=0, sticky="n", **pad)
+        for i, p in enumerate(ICONOS_PLANTILLAS):
+            foto = ImageTk.PhotoImage(construir_icono(p, 56))
+            self.fotos.append(foto)
+            b = tk.Button(grid, image=foto, text=p["nombre"], compound="top", width=84, relief="flat", bd=2,
+                          command=lambda ident=p["id"]: self._plantilla(ident))
+            b.grid(row=i // 5, column=i % 5, padx=2, pady=2)
+        side = ttk.LabelFrame(self.win, text="Personalizado")
+        side.grid(row=1, column=1, sticky="n", **pad)
+        self.prev = ttk.Label(side)
+        self.prev.grid(row=0, column=0, columnspan=2, **pad)
+        self.gorro_var = tk.StringVar(value={"navidad": "Gorro de Navidad", "bruja": "Sombrero de bruja"}.get(self.sel["gorro"], "Sin gorro"))
+        for fila, (etiqueta, campo) in enumerate((("Fondo (color 1)", "c1"), ("Fondo (color 2)", "c2"), ("Símbolo", "simbolo")), start=1):
+            ttk.Button(side, text=etiqueta, command=lambda c=campo: self._color(c)).grid(row=fila, column=0, columnspan=2, sticky="ew", **pad)
+        ttk.Button(side, text="Imagen de fondo…", command=self._imagen).grid(row=4, column=0, sticky="ew", **pad)
+        ttk.Button(side, text="Quitar", command=self._quitar_imagen).grid(row=4, column=1, sticky="ew", **pad)
+        cb = ttk.Combobox(side, textvariable=self.gorro_var, state="readonly", width=20,
+                          values=("Sin gorro", "Gorro de Navidad", "Sombrero de bruja"))
+        cb.grid(row=5, column=0, columnspan=2, **pad)
+        cb.bind("<<ComboboxSelected>>", lambda _e: self._gorro())
+        botones = ttk.Frame(self.win)
+        botones.grid(row=2, column=0, columnspan=2, sticky="e", **pad)
+        ttk.Button(botones, text="Aplicar", command=self._aplicar).pack(side="left", padx=4)
+        ttk.Button(botones, text="Cerrar", command=self.win.destroy).pack(side="left", padx=4)
+        self._repintar()
+
+    def _spec(self) -> dict:
+        return icono_spec(dict(self.sel))
+
+    def _repintar(self) -> None:
+        try:
+            self._prev_foto = ImageTk.PhotoImage(construir_icono(self._spec(), 96))
+            self.prev.configure(image=self._prev_foto)
+        except Exception:
+            write_crash_log(traceback.format_exc())
+
+    def _plantilla(self, ident: str) -> None:
+        p = next(p for p in ICONOS_PLANTILLAS if p["id"] == ident)
+        self.sel = {"id": ident, "c1": p["c1"], "c2": p["c2"], "simbolo": p["simbolo"], "gorro": p["gorro"], "imagen": ""}
+        self.gorro_var.set({"navidad": "Gorro de Navidad", "bruja": "Sombrero de bruja"}.get(p["gorro"], "Sin gorro"))
+        self._repintar()
+
+    def _color(self, campo: str) -> None:
+        base = self._spec()[campo]
+        _rgb, hexa = colorchooser.askcolor(color=base, parent=self.win, title="Elige un color")
+        if hexa:
+            self._a_personal()
+            self.sel[campo] = hexa.upper()
+            if campo == "c1" and self.sel["c2"] == base:
+                pass
+            self._repintar()
+
+    def _a_personal(self) -> None:
+        if self.sel["id"] != ICONO_PERSONAL:
+            self.sel = dict(self._spec(), id=ICONO_PERSONAL)
+
+    def _gorro(self) -> None:
+        self._a_personal()
+        self.sel["gorro"] = {"Gorro de Navidad": "navidad", "Sombrero de bruja": "bruja"}.get(self.gorro_var.get(), "")
+        self._repintar()
+
+    def _imagen(self) -> None:
+        ruta = filedialog.askopenfilename(parent=self.win, title="Imagen de fondo",
+                                          filetypes=[("Imágenes", "*.png *.jpg *.jpeg *.bmp *.gif *.webp"), ("Todos", "*.*")])
+        if not ruta:
+            return
+        try:
+            if Path(ruta).stat().st_size > ICONO_MAX_IMAGEN:
+                raise ValueError("La imagen pesa más de 15 MB.")
+            with Image.open(ruta) as im:
+                if max(im.size) > ICONO_MAX_LADO:
+                    raise ValueError("La imagen es demasiado grande.")
+                im = im.convert("RGB")
+                w, h = im.size
+                lado = min(w, h)
+                im = im.crop(((w - lado) // 2, (h - lado) // 2, (w + lado) // 2, (h + lado) // 2)).resize((512, 512), Image.LANCZOS)
+                destino = APP_DIR / "icono_fondo.png"
+                im.save(destino)  # copia propia: el icono sigue funcionando aunque borres la original
+        except Exception as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo usar esa imagen:\n{exc}", parent=self.win)
+            return
+        self._a_personal()
+        self.sel["imagen"] = str(destino)
+        self._repintar()
+
+    def _quitar_imagen(self) -> None:
+        self._a_personal()
+        self.sel["imagen"] = ""
+        self._repintar()
+
+    def _aplicar(self) -> None:
+        self.app.apply_app_icon(dict(self._spec()))
+        self.app.save_settings()
+
+
 class TrayIcon:
     """
     Icono de bandeja para el modo segundo plano. Es OPCIONAL: necesita «pip install pystray pillow».
@@ -4541,6 +4867,11 @@ class TrayIcon:
     def _image():
         from PIL import Image as PILImage, ImageDraw
 
+        try:
+            if ICONO_ACTUAL is not None:
+                return construir_icono(ICONO_ACTUAL, 64)
+        except Exception:
+            pass
         for name in ("icon.png", "icon.ico"):
             path = APP_DIR / name
             if path.is_file():
@@ -5720,6 +6051,7 @@ class App:
         self.jd: JDownloaderView | None = None
         self.theme_mode = self.settings.get("theme") if self.settings.get("theme") in PALETTES else "light"
         self.ui_style = self.settings.get("ui_style") if self.settings.get("ui_style") in ("classic", "jd2") else "classic"
+        self.icon_cfg = self.settings.get("icon") if isinstance(self.settings.get("icon"), dict) else {"id": ICONO_DEFECTO}
         self.theme_var = tk.StringVar(value=self.theme_mode)
         self.style_var = tk.StringVar(value=self.ui_style)
         self.scan_var = tk.BooleanVar(value=bool(self.settings.get("scan", True)))
@@ -5775,7 +6107,39 @@ class App:
         style.configure("Media.Treeview", rowheight=THUMB_SIZE[1] + 10)  # alto de fila con miniatura
         self._load_icon()
 
+    def apply_app_icon(self, cfg: dict | None = None) -> None:
+        """Pone el icono elegido en la ventana, la barra de tareas, la bandeja y los accesos directos
+        (el icono del propio .exe en el Explorador no cambia)."""
+        global ICONO_ACTUAL
+        if cfg is not None:
+            self.icon_cfg = cfg
+        ICONO_ACTUAL = icono_spec(self.icon_cfg)
+        if not PIL_OK:
+            return
+        # Accesos directos: al pulsar «Aplicar» se cambian todos; al arrancar (si ya se había elegido un icono) solo
+        # los que una reinstalación dejó con el icono de fábrica. En segundo plano: PowerShell tarda un poco.
+        if cfg is not None or isinstance(self.settings.get("icon"), dict):
+            threading.Thread(target=actualizar_accesos_directos, args=(dict(ICONO_ACTUAL), cfg is None),
+                             daemon=True).start()
+        try:
+            fotos = [ImageTk.PhotoImage(construir_icono(ICONO_ACTUAL, s)) for s in (256, 48, 32, 16)]
+            self.root.iconphoto(True, *fotos)
+            self.root._icon_refs = fotos  # type: ignore[attr-defined]
+            if getattr(self, "tray", None) is not None and getattr(self.tray, "icon", None) is not None:
+                self.tray.icon.icon = TrayIcon._image()
+        except Exception:
+            write_crash_log(traceback.format_exc())
+
+    def open_icon_chooser(self) -> None:
+        if not PIL_OK:
+            messagebox.showinfo(APP_TITLE, "Para cambiar el icono hace falta Pillow (python -m pip install pillow).")
+            return
+        IconChooserDialog(self)
+
     def _load_icon(self) -> None:
+        if PIL_OK:
+            self.apply_app_icon()
+            return
         for name in ("icon.ico", "icon.png"):
             path = APP_DIR / name
             if not path.is_file():
@@ -5853,6 +6217,7 @@ class App:
         style_menu.add_radiobutton(label="Estilo JDownloader 2", value="jd2", variable=self.style_var,
                                    command=lambda: self._set_ui_style(self.style_var.get()))
         self.view_menu.add_cascade(label="Estilo de interfaz", menu=style_menu)
+        self.view_menu.add_command(label="Icono de la aplicación…", command=self.open_icon_chooser)
         self.root.bind_all("<Control-d>", lambda _e: self._toggle_theme())
         bar.add_cascade(label="Ver", menu=self.view_menu)
 
@@ -5992,6 +6357,7 @@ class App:
             "cookies": dict(COOKIES),
             "theme": self._tema_a_guardar(),
             "ui_style": self.ui_style,
+            "icon": self.icon_cfg,
             "sounds": bool(self.sounds_var.get()),
             "engine": self.engine,
             "ffmpeg_custom": FFMPEG_OVERRIDE,

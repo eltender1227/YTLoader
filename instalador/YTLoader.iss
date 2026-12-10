@@ -15,7 +15,7 @@
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.3.1"
+  #define AppVersion "1.3.2"
 #endif
 ; Nombre visible de la arquitectura (archivo del instalador y panel de programas): x64 / x32
 #if Arch == "x86"
@@ -43,6 +43,10 @@ AppPublisherURL=https://github.com/eltender1227/YTLoader
 AppSupportURL=https://github.com/eltender1227/YTLoader/issues
 AppUpdatesURL=https://github.com/eltender1227/YTLoader/releases
 DefaultDirName={autopf}\YTLoader
+; Mostrar SIEMPRE la página «Carpeta de destino» (por defecto Inno la oculta si ya hay una versión instalada),
+; con la carpeta anterior ya escrita. Así se puede instalar en otra ruta, p. ej. una carpeta o USB «portable».
+DisableDirPage=no
+UsePreviousAppDir=yes
 DefaultGroupName=YTLoader
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -100,6 +104,11 @@ Source: "{#Deps64}\HandBrake\*"; DestDir: "{app}\HandBrake"; Flags: ignoreversio
 Name: "{autoprograms}\YTLoader"; Filename: "{app}\YTLoader.exe"
 Name: "{autodesktop}\YTLoader"; Filename: "{app}\YTLoader.exe"; Tasks: desktopicon
 Name: "{autoprograms}\HandBrake (YTLoader)"; Filename: "{app}\HandBrake\HandBrake.exe"; Tasks: handbrakeicon
+
+[UninstallDelete]
+; icono elegido en «Ver → Icono de la aplicación…» (lo crea el programa, no el instalador)
+Type: files; Name: "{app}\icono_elegido.ico"
+Type: files; Name: "{app}\icono_fondo.png"
 
 [Registry]
 ; Doble clic en un .ytl (lista de descargas) → se abre en YTLoader (solo para este usuario)
