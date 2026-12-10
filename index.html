@@ -598,6 +598,38 @@
   }
   colgar(); window.addEventListener("resize", colgar);
 
+  // Nieve: un lienzo encima de la página que no bloquea los clics. No nieva con «reducir animaciones».
+  if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+    var lienzo = document.createElement("canvas"), cx = lienzo.getContext("2d"), copos = [], an = 0, al = 0;
+    lienzo.setAttribute("aria-hidden", "true");
+    lienzo.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:30";
+    document.body.appendChild(lienzo);
+    function medir() {
+      var r = window.devicePixelRatio || 1;
+      an = window.innerWidth; al = window.innerHeight;
+      lienzo.width = an * r; lienzo.height = al * r; cx.setTransform(r, 0, 0, r, 0, 0);
+      var n = Math.min(140, Math.round(an / 12));
+      while (copos.length < n) copos.push(nuevo(true));
+      copos.length = n;
+    }
+    function nuevo(enCualquierAltura) {
+      return { x: Math.random() * an, y: enCualquierAltura ? Math.random() * al : -6, r: 1 + Math.random() * 2.6,
+               v: 0.4 + Math.random() * 1.1, fase: Math.random() * 6.28, o: 0.5 + Math.random() * 0.5 };
+    }
+    function nevar() {
+      cx.clearRect(0, 0, an, al);
+      for (var i = 0; i < copos.length; i++) {
+        var c = copos[i];
+        c.y += c.v; c.fase += 0.015; c.x += Math.sin(c.fase) * 0.5;
+        if (c.y > al + 6) { copos[i] = nuevo(false); continue; }
+        cx.globalAlpha = c.o; cx.fillStyle = "#fff";
+        cx.beginPath(); cx.arc(c.x, c.y, c.r, 0, 6.2832); cx.fill();
+      }
+      requestAnimationFrame(nevar);
+    }
+    medir(); window.addEventListener("resize", medir); requestAnimationFrame(nevar);
+  }
+
   // Villancicos en pitidos (onda cuadrada, como un PC antiguo). Melodías de dominio público.
   var F = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99 };
   var CANCIONES = [
