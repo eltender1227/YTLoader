@@ -52,6 +52,7 @@ import json
 import locale
 import os
 import queue
+import random
 import re
 import math
 import shutil
@@ -73,7 +74,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.3.2"                # ← sube este número en cada versión nueva
+APP_VERSION = "1.3.3"                # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
@@ -6061,6 +6062,19 @@ class App:
         self.detail_var = tk.StringVar(value="")
         self.sounds = SoundPlayer(APP_DIR / "sounds", bool(self.settings.get("sounds", True)))
         self.sounds_var = tk.BooleanVar(value=self.sounds.enabled)
+        # Día de los Inocentes: se activa cuando el reloj del equipo marca 28 de diciembre (o con YTL_INOCENTES=1)
+        _hoy = datetime.now()
+        self.inocentes_hoy = os.environ.get("YTL_INOCENTES") == "1" or (_hoy.month, _hoy.day) == (12, 28)
+        self.inocentes_var = tk.BooleanVar(value=self.inocentes_hoy and self.settings.get("inocentes_off") != _hoy.year)
+        self.anuncios_vistos = 0
+        self.anuncios_abiertos: list[tk.Toplevel] = []
+        self.marca_pro: tk.Label | None = None
+        self._anuncios_enlazados = False
+        self._reloj_anuncios: str | None = None   # after() del anuncio automático cada 7 s
+        _guardados = self.settings.get("inocentes_creditos")
+        self.creditos = (int(_guardados[1]) if isinstance(_guardados, list) and len(_guardados) == 2
+                         and _guardados[0] == _hoy.year else self.CREDITOS_INICIALES)
+        self.creditos_lbl: tk.Label | None = None
         self.background = False
         self.tray: TrayIcon | None = None
         self._closing: str | None = None
@@ -6084,6 +6098,9 @@ class App:
         self._startup_checks()
         self.root.after(400, lambda: self.sounds.play("startup"))
         self.root.after(4000, lambda: self.check_app_update(manual=False))
+        if self.inocentes_var.get():
+            self.root.after(2500, self._iniciar_inocentes)
+        self.root.after(2600, self.revelar_inocentes)
 
     # ------------------------------------------------------------ construcción
     def _setup_window(self) -> None:
@@ -6218,6 +6235,12 @@ class App:
                                    command=lambda: self._set_ui_style(self.style_var.get()))
         self.view_menu.add_cascade(label="Estilo de interfaz", menu=style_menu)
         self.view_menu.add_command(label="Icono de la aplicación…", command=self.open_icon_chooser)
+        # En Windows la broma se quita «comprando YTLoader PRO» en la web (enlace ytloader://). En Linux y macOS
+        # el instalador no registra ese enlace, así que ahí se deja la casilla en Ver.
+        if self.inocentes_hoy and not IS_WINDOWS:
+            self.view_menu.add_separator()
+            self.view_menu.add_checkbutton(label="🎭 Bromas del Día de los Inocentes", variable=self.inocentes_var,
+                                           onvalue=True, offvalue=False, command=self._set_inocentes)
         self.root.bind_all("<Control-d>", lambda _e: self._toggle_theme())
         bar.add_cascade(label="Ver", menu=self.view_menu)
 
@@ -6361,8 +6384,872 @@ class App:
             "sounds": bool(self.sounds_var.get()),
             "engine": self.engine,
             "ffmpeg_custom": FFMPEG_OVERRIDE,
+            "inocentes_off": self.settings.get("inocentes_off", 0),
+            "inocentes_noticia": self.settings.get("inocentes_noticia", 0),
+            "inocentes_revelada": self.settings.get("inocentes_revelada", 0),
+            "inocentes_creditos": [datetime.now().year, getattr(self, "creditos", self.CREDITOS_INICIALES)],
         }
         save_config(self.settings)
+
+    # ------------------------------------------------- Día de los Inocentes (28 dic)
+    # Todo es broma: nada cobra, nada se descarga y ningún botón deja de funcionar. Se apaga en Ver.
+    NOTICIAS_INOCENTES = (
+        ("🍕", "YTLoader ahora descarga pizza",
+         "Pega el enlace de tu pizzería favorita y elige el formato:\nMP3 (Mozzarella), MP4 (Margarita) o MKV (Mucho Queso, Vaya).\n"
+         "La calidad máxima es 4K: cuatro quesos."),
+        ("💾", "YTLoader 98: edición disquete",
+         "Para ahorrar espacio, YTLoader ahora cabe en 183 disquetes de 3½.\n"
+         "Instalarlo solo lleva 6 horas y 2 cafés. ¡Por favor, no pierdas el disquete 117!"),
+        ("🐢", "Nuevo modo «Tortuga Zen»",
+         "Las descargas ahora van a 1 KB por minuto para que disfrutes la espera.\n"
+         "Una canción de 3 minutos estará lista para el próximo 28 de diciembre."),
+        ("🎤", "YTLoader ahora canta",
+         "A partir de hoy, YTLoader canta en voz alta cada canción que descargas.\n"
+         "Desafina un poco, pero pone mucho sentimiento."),
+        ("🧦", "Descarga calcetines",
+         "Gracias a la nueva tecnología TextilStream™, ahora puedes descargar calcetines.\n"
+         "Por ahora solo el izquierdo: el derecho llega en la versión 2.0."),
+    )
+    ANUNCIOS_INOCENTES = (
+        ("🎉", "¡¡FELICIDADES!!", "Eres el visitante número 1.000.000 de YTLoader.\n¡Has ganado… absolutamente nada!"),
+        ("🐏", "Descarga más RAM gratis", "¿Tu PC va lenta? Descarga 64 GB de RAM con un solo clic.\n100 % real, 0 % verdad."),
+        ("👵", "Abuelas de tu zona", "…quieren enseñarte a tejer mientras se descarga tu playlist."),
+        ("⚡", "YTLoader PRO", "Descargas 3 veces más rápidas.*\n\n*mentira"),
+        ("💿", "¡Oferta de disquetes!", "Compra 10 disquetes premium y llévate el 11 roto totalmente gratis."),
+        ("🦷", "Los dentistas odian este truco", "…para descargar MP3. (No tiene nada que ver con dientes.)"),
+        ("📶", "Duplica tu internet", "Sopla el router 3 veces mirando al norte.\nFunciona mejor los martes."),
+        ("🎧", "Gana un iPod Nano", "Modelo 2005, color «gris nostalgia».\nSolo para los primeros 0 participantes."),
+        ("🤖", "¿Tu yt-dlp se siente solo?", "Adopta otro yt-dlp. Come poco y no ladra."),
+        ("🧠", "Aprende Tkinter en 3 minutos", "Minuto 1: abrir el editor. Minutos 2 y 3: llorar."),
+        ("🔋", "Batería infinita", "Descarga electricidad en formato FLAC sin pérdidas."),
+        ("🍪", "Galletas de la abuela", "Esta ventana usa galletas. Las de verdad, con chispas de chocolate."),
+    )
+    # Sin tope: la broma acaba «comprando YTLoader PRO» en la web (o con Ver en Linux/macOS) o cuando pasa el 28.
+    MAX_ANUNCIOS = float("inf")
+    MAX_ABIERTOS = 30        # más de 30 ventanas a la vez: se cierra la más vieja (para no ahogar el PC)
+    PROB_ANUNCIO = 0.70
+    SEGUNDOS_ANUNCIO = 7     # además de los botones, sale uno solo cada 7 s
+    # Créditos de mentira: se cobran al descargar y al «comprar» en un anuncio. Nunca bloquean nada: si se acaban,
+    # el saldo queda en negativo y la descarga sigue igual.
+    CREDITOS_INICIALES = 5000
+    COSTO_CANCION = 50
+    COSTO_VIDEO = 100
+    COSTO_COMPRA_ANUNCIO = 200
+    # Cada anuncio sale con un color al azar (texto siempre legible sobre su fondo)
+    COLORES_ANUNCIO = (
+        {"nombre": "amarillo", "fondo": "#fff36b", "borde": "#d10000", "titulo": "#d10000", "texto": "#222222", "boton": "#d10000", "boton_txt": "#ffffff"},
+        {"nombre": "rosado",   "fondo": "#ffc0e3", "borde": "#ff1493", "titulo": "#c2006b", "texto": "#3a0024", "boton": "#ff1493", "boton_txt": "#ffffff"},
+        {"nombre": "rojo",     "fondo": "#e00000", "borde": "#ffea00", "titulo": "#ffea00", "texto": "#ffffff", "boton": "#ffea00", "boton_txt": "#a00000"},
+        {"nombre": "verde",    "fondo": "#39ff14", "borde": "#006400", "titulo": "#004d00", "texto": "#002b00", "boton": "#006400", "boton_txt": "#ffffff"},
+        {"nombre": "azul",     "fondo": "#00bfff", "borde": "#000080", "titulo": "#000080", "texto": "#001a33", "boton": "#000080", "boton_txt": "#ffffff"},
+        {"nombre": "morado",   "fondo": "#8a2be2", "borde": "#ff00ff", "titulo": "#ffff66", "texto": "#ffffff", "boton": "#ff00ff", "boton_txt": "#ffffff"},
+        {"nombre": "naranja",  "fondo": "#ff8c00", "borde": "#8b0000", "titulo": "#ffffff", "texto": "#2b1200", "boton": "#8b0000", "boton_txt": "#ffffff"},
+        {"nombre": "negro",    "fondo": "#111111", "borde": "#00ff00", "titulo": "#00ff00", "texto": "#e0e0e0", "boton": "#00ff00", "boton_txt": "#000000"},
+    )
+    WEB_PRO = "https://eltender1227.github.io/YTLoader/"
+    OPINIONES_FALSAS = (
+        "★★★★★ «¡Funcionó! Ahora mi PC vuela. Literalmente, salió por la ventana.» — Doña Rosa, 87 años",
+        "★★★★★ «Lo compré tres veces por si acaso.» — Kevin, 12 años",
+        "★★★★☆ «Le quito una estrella porque no venía con papas.» — Don Ramiro",
+        "★★★★★ «Mi gato lo recomienda.» — Michi, gato",
+        "★☆☆☆☆ «No hace nada.» — Alguien que leyó el anuncio",
+        "★★★★★ «Después de usarlo, mi abuela ya sabe programar en Tkinter.» — Lupita",
+        "★★★★★ «Increíble. No entendí nada, pero increíble.» — Un señor en el bus",
+    )
+    BOTONES_NAVEGADOR = {
+        "◀": "No hay a dónde volver. Estás atrapado en la oferta. 😈",
+        "▶": "El futuro está en construcción. Vuelve en 2099.",
+        "⟳": "Recargando la oferta… ¡sigue siendo increíble!",
+        "🏠": "Tu casa está muy lejos. Mejor compra algo.",
+    }
+
+    @staticmethod
+    def _dominio_falso(titulo: str) -> str:
+        import unicodedata
+        base = unicodedata.normalize("NFKD", titulo.lower()).encode("ascii", "ignore").decode()
+        base = re.sub(r"[^a-z0-9]+", "-", base).strip("-") or "oferta"
+        return f"http://www.{base}.com.ytl/oferta-unica.html"
+
+    def _navegador(self, emoji: str, titulo: str, texto: str) -> None:
+        """Navegador web ficticio («YTLoader Explorer 98») con una web inventada para el anuncio. No abre internet.
+        El botón «Salir» de la página huye del ratón y es la única salida: la ✕ está desactivada."""
+        v = tk.Toplevel(self.root)
+        v._inocentes = True  # type: ignore[attr-defined]
+        v.title(f"{titulo} - YTLoader Explorer 98")
+        v.transient(self.root)
+        v.geometry("720x520")
+        v.minsize(560, 420)
+        v.configure(bg="#c0c0c0")
+        barra = tk.Frame(v, bg="#c0c0c0", bd=2, relief="raised")
+        barra.pack(fill="x")
+        estado = tk.Label(v, text="Listo", anchor="w", bg="#c0c0c0", fg="#000000", bd=1, relief="sunken", font=("Segoe UI", 9))
+        for simbolo, frase in self.BOTONES_NAVEGADOR.items():
+            tk.Button(barra, text=simbolo, width=3, bg="#c0c0c0", relief="raised", bd=2,
+                      command=lambda f=frase: estado.configure(text=f)).pack(side="left", padx=2, pady=3)
+        tk.Label(barra, text="Dirección:", bg="#c0c0c0", font=("Segoe UI", 9)).pack(side="left", padx=(8, 2))
+        direccion = tk.Entry(barra, font=("Segoe UI", 9), relief="sunken", bd=2)
+        direccion.insert(0, self._dominio_falso(titulo))
+        direccion.configure(state="readonly")
+        direccion.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        estado.pack(side="bottom", fill="x")
+
+        pagina = tk.Frame(v, bg="#000080", bd=2, relief="sunken")
+        pagina.pack(fill="both", expand=True, padx=4, pady=4)
+        aviso = tk.Label(pagina, text="¡¡OFERTA EXCLUSIVA SOLO PARA TI!!", font=("Comic Sans MS", 13, "bold"), fg="#ffff00", bg="#ff0000")
+        aviso.pack(fill="x")
+
+        def parpadear(encendido: bool = True) -> None:
+            if aviso.winfo_exists():
+                aviso.configure(bg="#ff0000" if encendido else "#000080")
+                v.after(500, parpadear, not encendido)
+
+        parpadear()
+        tk.Label(pagina, text=f"{emoji}  {titulo}  {emoji}", font=("Comic Sans MS", 20, "bold"), fg="#00ff00", bg="#000080").pack(pady=(14, 6))
+        tk.Label(pagina, text=texto, font=("Segoe UI", 11), fg="#ffffff", bg="#000080", justify="center", wraplength=600).pack()
+        tk.Label(pagina, text="Precio normal: $999.999   →   HOY: ¡¡$100 al día!!", font=("Segoe UI", 11, "bold"),
+                 fg="#ffff00", bg="#000080").pack(pady=(12, 4))
+        for opinion in random.sample(self.OPINIONES_FALSAS, 2):
+            tk.Label(pagina, text=opinion, font=("Segoe UI", 9, "italic"), fg="#c0c0ff", bg="#000080", wraplength=620).pack()
+        comprar = tk.Button(pagina, text="🛒 ¡¡COMPRAR AHORA!!", font=("Segoe UI", 12, "bold"), fg="#ffffff", bg="#008000",
+                            activebackground="#006000", activeforeground="#ffffff", bd=3, cursor="hand2")
+        def comprar_algo() -> None:   # cada compra cuesta 200 créditos (y no compra nada)
+            self._gastar_creditos(self.COSTO_COMPRA_ANUNCIO)
+            frase = random.choice((
+                "Tu carrito está lleno… de nada. 🛒", "Procesando pago con dinero imaginario…", "Error 418: soy una tetera.",
+                "Compra completada: has comprado aire. 🌬", "Un duende está revisando tu pedido. Tarda unos 3 a 5 años."))
+            estado.configure(text=f"−{self.COSTO_COMPRA_ANUNCIO} créditos 💸  {frase}  ({self._texto_creditos()})")
+            self._sonido_emergente()
+
+        comprar.configure(command=comprar_algo)
+        comprar.pack(pady=(14, 0))
+
+        # El botón de salir que huye del ratón (se cansa a los 8 intentos y se deja pulsar)
+        salir = tk.Button(pagina, text="❌ Salir de esta página", font=("Segoe UI", 9, "bold"), bg="#c0c0c0", bd=2, command=v.destroy)
+        huidas = [0]
+        salir.place(relx=0.82, rely=0.9, anchor="center")
+
+        def huir(_e=None) -> None:
+            if huidas[0] >= 8:
+                return
+            huidas[0] += 1
+            if huidas[0] == 8:
+                salir.configure(text="Vaaale, ya me quedo quieto 😮‍💨")
+                estado.configure(text="El botón de salir se cansó de correr.")
+                return
+            salir.place(relx=random.uniform(0.12, 0.88), rely=random.uniform(0.25, 0.92), anchor="center")
+            estado.configure(text=random.choice(("¡No te vayas! 🥺", "¡Atrápame si puedes!", "¿Ya te vas? ¡Pero si hay oferta!",
+                                                 "Casi… 😜", "¡Por aquí no!", "Esto es más divertido que descargar MP3.")))
+
+        salir.bind("<Enter>", huir)
+
+        # La ✕ de la ventana (y Alt+F4) no cierran: hay que atrapar el botón «Salir», que se rinde a los 8 intentos.
+        # Con el teclado también se puede (Tab hasta el botón y Espacio).
+        def x_desactivada() -> None:
+            estado.configure(text="❌ La X no funciona en las ofertas. ¡Atrapa el botón «Salir»! 😈")
+            v.bell()
+
+        v.protocol("WM_DELETE_WINDOW", x_desactivada)
+        self.anuncios_abiertos.append(v)
+        self._colocar(v, al_azar=False)
+
+    def _iniciar_inocentes(self) -> None:
+        if not self.inocentes_var.get():
+            return
+        if self._pro_comprado_en_web():      # ya «compró» YTLoader PRO hoy (con la app cerrada)
+            return
+        self._vigilar_compra_pro()
+        self._mostrar_marca_pro()
+        if not self._anuncios_enlazados:
+            for clase in ("TButton", "Button"):
+                self.root.bind_class(clase, "<ButtonRelease-1>", self._quizas_anuncio, add="+")
+            self._anuncios_enlazados = True
+        año = datetime.now().year
+        if os.environ.get("YTL_INOCENTES") == "1" or self.settings.get("inocentes_noticia") != año:
+            self.settings["inocentes_noticia"] = año
+            self.save_settings()
+            # Primera vez del año: comunicado oficial (20 s obligatorios); al cerrarlo, la noticia y los anuncios.
+            self._comunicado_oficial(lambda: (self._noticia_inocentes(), self._programar_anuncio()))
+        else:
+            self._programar_anuncio()
+
+    SEGUNDOS_COMUNICADO = 20
+
+    def _comunicado_oficial(self, al_cerrar) -> None:
+        """«Comunicado oficial» de que YTLoader pasa a ser de pago. No se puede cerrar hasta pasados 20 s."""
+        azul, gris = "#1A1F6B", "#444444"
+        v, m = self._ventana_broma("Comunicado oficial de YTLoader", "#ffffff", azul)
+        tk.Label(m, text="📢  COMUNICADO OFICIAL", font=("Segoe UI", 18, "bold"), fg=azul, bg="#ffffff").pack(anchor="w")
+        tk.Label(m, text=f"YTLoader · 28 de diciembre de {datetime.now().year}", font=("Segoe UI", 9), fg=gris,
+                 bg="#ffffff").pack(anchor="w", pady=(0, 10))
+        tk.Frame(m, height=2, bg=azul).pack(fill="x", pady=(0, 12))
+        tk.Label(m, justify="left", wraplength=520, bg="#ffffff", fg="#222222", font=("Segoe UI", 10), text=(
+            "Estimado usuario:\n\n"
+            "Tras años ofreciendo YTLoader de forma gratuita, mantener nuestros servidores (que no tenemos) "
+            "se ha vuelto insostenible. Además, los devs nos gastamos todo el presupuesto en salchipapas "
+            "y no pudimos pagarle a nuestro dev, Claude Sonnet, para la próxima actualización.\n\n"
+            "Por ello, a partir de hoy YTLoader pasa a ser un servicio de pago: YTLoader PRO.\n\n"
+            "Estos son los cambios que entran en vigor desde este momento:\n\n"
+            "  •  La licencia de YTLoader PRO cuesta solo $100 al día.\n"
+            "  •  Los usuarios gratuitos verán anuncios mientras usan el programa.\n"
+            "  •  Cada descarga consume créditos: 50 por canción y 100 por video.\n"
+            "  •  Como regalo de bienvenida, tu cuenta empieza con 5.000 créditos.\n"
+            "  •  Para quitar los anuncios, compra YTLoader PRO en eltender1227.github.io.\n\n"
+            "Lamentamos las molestias. Esperamos que hayas comprendido las «situaciones» en las que estamos.\n\n"
+            "Atentamente,\nEl equipo de YTLoader")).pack(anchor="w")
+        boton = ttk.Button(m, state="disabled")
+        boton.pack(pady=(16, 0))
+
+        def cerrar() -> None:
+            v.grab_release()
+            v.destroy()
+            if self.inocentes_var.get():   # por si ya «compró» PRO en la web mientras lo leía
+                al_cerrar()
+
+        def x_bloqueada() -> None:     # antes de los 20 s no se cierra ni con la ✕ ni con Alt+F4
+            if str(boton.cget("state")) == "disabled":
+                v.bell()
+            else:
+                cerrar()
+
+        def cuenta(restan: int) -> None:
+            if not v.winfo_exists():
+                return
+            if restan > 0:
+                boton.configure(text=f"Lee el comunicado… podrás cerrarlo en {restan} s")
+                v.after(1000, cuenta, restan - 1)
+            else:
+                boton.configure(text="He leído el comunicado", state="normal", command=cerrar)
+                boton.focus_set()
+
+        v.protocol("WM_DELETE_WINDOW", x_bloqueada)
+        self.anuncios_abiertos.append(v)   # si la broma se apaga (compra en la web), se cierra con lo demás
+        cuenta(self.SEGUNDOS_COMUNICADO)
+        self._colocar(v, al_azar=False)
+        v.lift()
+        try:
+            v.grab_set()               # mientras está abierto, no se puede usar la ventana principal
+        except tk.TclError:
+            pass
+        self._sonido_emergente()
+
+    def _set_inocentes(self) -> None:
+        """Ver → Bromas del Día de los Inocentes: al desmarcarla se acaba todo y no vuelve en el año."""
+        if self.inocentes_var.get():
+            self.settings["inocentes_off"] = 0
+            self.save_settings()
+            self._iniciar_inocentes()
+            return
+        self._apagar_bromas()
+
+    def _apagar_bromas(self) -> None:
+        """Termina la broma (al «comprar YTLoader PRO» o desde Ver) y no vuelve en el año."""
+        self.inocentes_var.set(False)
+        self._restaurar_raton()
+        self.settings["inocentes_off"] = datetime.now().year
+        self.save_settings()
+        if self._reloj_anuncios is not None:
+            self.root.after_cancel(self._reloj_anuncios)
+            self._reloj_anuncios = None
+        self._quitar_marca_pro()
+        for v in self.anuncios_abiertos:
+            if v.winfo_exists():
+                v.destroy()
+        self.anuncios_abiertos.clear()
+
+    @staticmethod
+    def _miles(n: int) -> str:
+        return f"{n:,}".replace(",", ".")
+
+    def _texto_creditos(self) -> str:
+        if self.creditos >= 0:
+            return f"💰 Créditos: {self._miles(self.creditos)}"
+        return f"⚠ Debes {self._miles(-self.creditos)} créditos — recarga comprando YTLoader PRO"
+
+    def _gastar_creditos(self, cuanto: int) -> None:
+        self.creditos -= cuanto
+        self.save_settings()
+        if self.creditos_lbl is not None and self.creditos_lbl.winfo_exists():
+            self.creditos_lbl.configure(text=self._texto_creditos(), fg="#0a8a0a" if self.creditos >= 0 else "#d10000")
+
+    def cobrar_descarga(self, trabajos: list) -> None:
+        """Día de los Inocentes: cobra 50 créditos por canción y 100 por video al pulsar descargar (no bloquea)."""
+        if not self.inocentes_var.get() or not trabajos:
+            return
+        canciones = sum(1 for j in trabajos if j.kind == "music")
+        videos = len(trabajos) - canciones
+        total = canciones * self.COSTO_CANCION + videos * self.COSTO_VIDEO
+        self._gastar_creditos(total)
+        partes = [f"{canciones} canción(es) × {self.COSTO_CANCION}" if canciones else "",
+                  f"{videos} video(s) × {self.COSTO_VIDEO}" if videos else ""]
+        c = random.choice(self.COLORES_ANUNCIO)
+        v, m = self._ventana_broma("Cobro de créditos", c["fondo"], c["borde"])
+        tk.Label(m, text="💸", font=("Segoe UI Emoji", 36), fg=c["texto"], bg=c["fondo"]).pack()
+        tk.Label(m, text=f"−{self._miles(total)} créditos", font=("Comic Sans MS", 18, "bold"), fg=c["titulo"],
+                 bg=c["fondo"]).pack(pady=(4, 4))
+        tk.Label(m, text=" + ".join(p for p in partes if p), font=("Segoe UI", 10), fg=c["texto"], bg=c["fondo"]).pack()
+        if self.creditos >= 0:
+            saldo = f"Te quedan {self._miles(self.creditos)} créditos."
+        else:
+            saldo = (f"¡Te quedaste sin créditos! Debes {self._miles(-self.creditos)}.\n"
+                     "(La descarga sigue igual… pero que conste en acta.)")
+        tk.Label(m, text=saldo, font=("Segoe UI", 10, "bold"), fg=c["texto"], bg=c["fondo"], justify="center").pack(pady=(6, 0))
+        tk.Button(m, text="Vale…", font=("Segoe UI", 10, "bold"), fg=c["boton_txt"], bg=c["boton"], command=v.destroy,
+                  relief="raised", bd=3).pack(pady=(10, 0))
+        self.anuncios_abiertos.append(v)
+        self._colocar(v, al_azar=True)
+        self._rebotar(v)
+        self._sonido_emergente()
+
+    def _pro_comprado_en_web(self) -> bool:
+        """¿Dejó la web la nota «ytloader://desactivar-broma» de este año? Entonces se apaga la broma."""
+        try:
+            año = BROMA_PRO_NOTA.read_text(encoding="utf-8").strip()
+        except OSError:
+            return False
+        try:
+            BROMA_PRO_NOTA.unlink()
+        except OSError:
+            pass
+        if año != str(datetime.now().year):
+            return False
+        self._apagar_bromas()
+        self.log("YTLoader PRO «activado» desde la web: broma del Día de los Inocentes desactivada.", "info")
+        return True
+
+    def _vigilar_compra_pro(self) -> None:
+        """Mientras dura la broma, mira cada 2 s si la web activó YTLoader PRO."""
+        if not self.inocentes_var.get():
+            return
+        if not self._pro_comprado_en_web():
+            self.root.after(2000, self._vigilar_compra_pro)
+
+    def revelar_inocentes(self) -> None:
+        """Del 29 de diciembre en adelante (o con YTL_INOCENTES=29): si hubo broma ese año, se cuenta la verdad, una vez."""
+        hoy = datetime.now()
+        forzada = os.environ.get("YTL_INOCENTES") == "29"
+        año = hoy.year if (hoy.month == 12 or forzada) else hoy.year - 1      # en enero se refiere al diciembre pasado
+        pasado = forzada or (hoy.month, hoy.day) > (12, 28) or hoy.month < 12
+        if not pasado or (not forzada and (self.settings.get("inocentes_noticia") != año
+                                           or self.settings.get("inocentes_revelada") == año)):
+            return
+        self.settings["inocentes_revelada"] = año
+        self.save_settings()
+        v, m = self._ventana_broma("Todo fue una broma", "#ffffff", "#3F48CC")
+        tk.Label(m, text="🐣", font=("Segoe UI Emoji", 46), bg="#ffffff").pack()
+        tk.Label(m, text="¡Todo fue obra del Día de los Inocentes!", font=("Segoe UI", 16, "bold"), fg="#1A1F6B",
+                 bg="#ffffff").pack(pady=(6, 8))
+        tk.Label(m, text="El 28 de diciembre fue el Día de los Santos Inocentes.\n\n"
+                         "• YTLoader PRO no existe: nadie te cobró nada (ni $100 al día).\n"
+                         "• Los anuncios eran de mentira: YTLoader no tiene anuncios ni los tendrá.\n"
+                         "• Los créditos tampoco existen: puedes descargar todo lo que quieras.\n"
+                         "• YTLoader sigue siendo gratis y de código abierto, como siempre.\n\n"
+                         "Gracias por usar YTLoader. ¡Felices fiestas! 🎄",
+                 justify="left", bg="#ffffff", fg="#222222").pack()
+        ttk.Button(m, text="Jaja, me la creí", command=v.destroy).pack(pady=(16, 0))
+        self._colocar(v, al_azar=False)
+        self._sonido_emergente()
+
+    def _mostrar_marca_pro(self) -> None:
+        if self.marca_pro is not None:
+            return
+        self.marca_pro = tk.Label(self.root, text="Usted no ha comprado YTLoader PRO ($100 al día).\n"
+                                                  "Cómprelo desde eltender1227.github.io",
+                                  font=("Segoe UI", 11, "bold italic"), fg=self.theme.palette.fg_muted,
+                                  bg=self.theme.palette.surface,
+                                  justify="right", cursor="hand2")
+        self.marca_pro.place(relx=1.0, rely=0.0, anchor="ne", x=-30, y=100)   # sobre la lista, bajo los encabezados
+        self.marca_pro.bind("<Button-1>", lambda _e: webbrowser.open(self.WEB_PRO))
+        self.marca_pro.lift()
+        self.creditos_lbl = tk.Label(self.root, text=self._texto_creditos(), font=("Segoe UI", 12, "bold"),
+                                     fg="#0a8a0a" if self.creditos >= 0 else "#d10000", bg=self.theme.palette.surface)
+        self.creditos_lbl.place(relx=1.0, rely=0.0, anchor="ne", x=-30, y=148)
+        self.creditos_lbl.lift()
+
+    def _quitar_marca_pro(self) -> None:
+        for nombre in ("marca_pro", "creditos_lbl"):
+            w = getattr(self, nombre)
+            if w is not None:
+                w.destroy()
+                setattr(self, nombre, None)
+
+    def _ventana_broma(self, titulo: str, fondo: str = "#fff36b", borde: str = "#d10000") -> tuple[tk.Toplevel, tk.Frame]:
+        v = tk.Toplevel(self.root)
+        v._inocentes = True  # type: ignore[attr-defined]  # sus botones no generan anuncios
+        v.title(titulo)
+        v.transient(self.root)
+        v.resizable(False, False)
+        v.configure(bg=fondo)
+        marco = tk.Frame(v, bg=fondo, padx=22, pady=18, highlightthickness=4, highlightbackground=borde)
+        marco.pack(fill="both", expand=True)
+        return v, marco
+
+    VELOCIDAD_REBOTE = 2.0   # píxeles por paso (un paso cada 30 ms ≈ 65 px/s): lento, como el logo del DVD
+
+    def _rebotar(self, v: tk.Toplevel, velocidad: float | None = None) -> None:
+        """La ventana empieza a pasearse por la pantalla y rebota en los bordes, como el logo del DVD."""
+        v.update_idletasks()
+        vel = velocidad or self.VELOCIDAD_REBOTE
+        v._rebote = [float(v.winfo_x()), float(v.winfo_y()),   # type: ignore[attr-defined]
+                     random.choice((-1, 1)) * vel, random.choice((-1, 1)) * vel]
+        if getattr(self, "_reloj_rebote", None) is None:
+            self._reloj_rebote = self.root.after(30, self._mover_rebotes)
+
+    def _mover_rebotes(self) -> None:
+        """Un solo temporizador mueve todas las ventanas que rebotan; se para cuando no queda ninguna."""
+        self._reloj_rebote = None
+        ancho_p, alto_p = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        quedan = False
+        for v in self.anuncios_abiertos:
+            datos = getattr(v, "_rebote", None)
+            if datos is None or not v.winfo_exists():
+                continue
+            quedan = True
+            x, y, dx, dy = datos
+            ancho, alto = v.winfo_width(), v.winfo_height()
+            x, y = x + dx, y + dy
+            if x <= 0 or x + ancho >= ancho_p:
+                dx = -dx
+                x = min(max(x, 0), max(ancho_p - ancho, 0))
+            if y <= 0 or y + alto >= alto_p - 40:   # 40 px: sin meterse bajo la barra de tareas
+                dy = -dy
+                y = min(max(y, 0), max(alto_p - 40 - alto, 0))
+            v._rebote = [x, y, dx, dy]   # type: ignore[attr-defined]
+            v.geometry(f"+{int(x)}+{int(y)}")
+            if getattr(v, "_slime", False):
+                self._golpe_slime(v)
+        if quedan:
+            self._reloj_rebote = self.root.after(30, self._mover_rebotes)
+
+    # Si un slime «te pega» (pasa por encima del puntero), el puntero hace de portero: el slime rebota en él como
+    # una pelota. Además el ratón va un poquito más lento durante 5 s (Windows; solo en la sesión, sin guardarse en
+    # la configuración de Windows; se restaura del todo al acabar la broma o al cerrar YTLoader).
+    VEL_RATON_MINIMA = 4          # escala de Windows 1–20 (10 es lo normal); nunca baja de aquí
+    SEGUNDOS_FRENAZO = 5          # 5 s después del último golpe, el ratón vuelve a su velocidad
+
+    @staticmethod
+    def _vel_raton(nueva: int | None = None) -> int | None:
+        if not IS_WINDOWS:
+            return None
+        try:
+            import ctypes
+            spi = ctypes.windll.user32.SystemParametersInfoW
+            if nueva is None:
+                actual = ctypes.c_int()
+                return actual.value if spi(0x0070, 0, ctypes.byref(actual), 0) else None   # SPI_GETMOUSESPEED
+            spi(0x0071, 0, ctypes.c_void_p(int(nueva)), 0)                                  # SPI_SETMOUSESPEED, sin guardar
+        except Exception:
+            return None
+        return nueva
+
+    def _golpe_slime(self, v: tk.Toplevel) -> None:
+        px, py = self.root.winfo_pointerxy()
+        x, y, ancho, alto = v.winfo_rootx(), v.winfo_rooty(), v.winfo_width(), v.winfo_height()
+        if not (x <= px < x + ancho and y <= py < y + alto):
+            return
+        # Portero: el slime sale despedido en sentido contrario al puntero, como una pelota contra la pared.
+        datos = v._rebote   # type: ignore[attr-defined]
+        datos[2] = abs(datos[2]) if x + ancho / 2 >= px else -abs(datos[2])
+        datos[3] = abs(datos[3]) if y + alto / 2 >= py else -abs(datos[3])
+        # Frenazo: como mucho un golpe cada 1,5 s por slime
+        ahora = time.monotonic()
+        if ahora - getattr(v, "_ultimo_golpe", 0.0) < 1.5:
+            return
+        v._ultimo_golpe = ahora   # type: ignore[attr-defined]
+        if getattr(self, "_vel_raton_original", None) is None:
+            original = self._vel_raton()
+            if original is None:
+                return
+            self._vel_raton_original = original
+            import atexit
+            atexit.register(self._restaurar_raton)     # por si YTLoader se cierra a mitad de la broma
+        actual = self._vel_raton() or self._vel_raton_original
+        minimo = min(self.VEL_RATON_MINIMA, self._vel_raton_original)
+        if actual > minimo:
+            self._vel_raton(actual - 1)
+            self.log(f"🟢 ¡Un slime te pegó! Tu ratón va más lento ({actual - 1}/20) durante {self.SEGUNDOS_FRENAZO} s.", "warn")
+        if getattr(self, "_reloj_raton", None) is not None:
+            self.root.after_cancel(self._reloj_raton)
+        self._reloj_raton = self.root.after(self.SEGUNDOS_FRENAZO * 1000, self._recuperar_raton)
+
+    def _recuperar_raton(self) -> None:
+        self._reloj_raton = None
+        self._restaurar_raton()
+
+    def _restaurar_raton(self) -> None:
+        original = getattr(self, "_vel_raton_original", None)
+        if original is not None:
+            self._vel_raton(original)
+
+    def _colocar(self, v: tk.Toplevel, al_azar: bool) -> None:
+        v.update_idletasks()
+        ancho, alto = v.winfo_width(), v.winfo_height()
+        rx, ry, rw, rh = self.root.winfo_rootx(), self.root.winfo_rooty(), self.root.winfo_width(), self.root.winfo_height()
+        if al_azar:
+            x = rx + random.randint(0, max(0, rw - ancho))
+            y = ry + random.randint(0, max(0, rh - alto))
+        else:
+            x, y = rx + (rw - ancho) // 2, ry + (rh - alto) // 3
+        v.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+
+    def _noticia_inocentes(self) -> None:
+        emoji, titulo, texto = random.choice(self.NOTICIAS_INOCENTES)
+        v, m = self._ventana_broma("¡Novedad en YTLoader!", "#ffffff")
+        tk.Label(m, text=emoji, font=("Segoe UI Emoji", 44), bg="#ffffff").pack()
+        rotulo = tk.Label(m, text=titulo, font=("Segoe UI", 15, "bold"), bg="#ffffff", fg="#1A1F6B")
+        rotulo.pack(pady=(6, 8))
+        cuerpo = tk.Label(m, text=texto, justify="center", wraplength=430, bg="#ffffff", fg="#222222")
+        cuerpo.pack()
+        botones = tk.Frame(m, bg="#ffffff")
+        botones.pack(pady=(16, 0))
+
+        def probar() -> None:   # la broma no termina aquí: se abre la «web» de la novedad
+            v.destroy()
+            self._navegador(emoji, titulo, texto)
+
+        ttk.Button(botones, text="¡Quiero probarlo!", command=probar).pack(side="left", padx=6)
+        ttk.Button(botones, text="Ahora no", command=v.destroy).pack(side="left", padx=6)
+        self.anuncios_abiertos.append(v)   # también se cierra cuando acaba la broma
+        self._colocar(v, al_azar=False)
+        self._sonido_emergente()
+
+    def _quizas_anuncio(self, event) -> None:
+        """Tras pulsar un botón (que ya hizo su trabajo): 70 % de que salga un anuncio falso, sin tope."""
+        if not self.inocentes_var.get() or self.anuncios_vistos >= self.MAX_ANUNCIOS:
+            return
+        w = event.widget
+        try:
+            if not (0 <= event.x < w.winfo_width() and 0 <= event.y < w.winfo_height()):
+                return   # soltó el ratón fuera del botón: el botón no se activó
+            if getattr(w.winfo_toplevel(), "_inocentes", False):
+                return
+            texto = str(w.cget("text")).lower()
+        except (tk.TclError, AttributeError):
+            return
+        if any(p in texto for p in ("salir", "detener", "cancelar", "cerrar", "✕")):
+            return
+        if random.random() < self.PROB_ANUNCIO:
+            self.root.after(350, self._mostrar_anuncio)
+
+    def _sonido_emergente(self) -> None:
+        """Sonido de ventana emergente del sistema: en Windows, el de «Exclamación» del esquema de sonidos del
+        usuario (Panel de control → Sonido); en otros sistemas, el pitido de la ventana. Respeta Ver → Sonidos."""
+        if not self.sounds_var.get():
+            return
+        try:
+            if IS_WINDOWS:
+                import winsound
+                winsound.PlaySound("SystemExclamation", winsound.SND_ALIAS | winsound.SND_ASYNC)
+            else:
+                self.root.bell()
+        except Exception:
+            pass
+
+    def _programar_anuncio(self) -> None:
+        """Anuncio automático cada SEGUNDOS_ANUNCIO segundos, aunque no se pulse nada (hasta el tope)."""
+        if self._reloj_anuncios is not None:
+            self.root.after_cancel(self._reloj_anuncios)
+
+        def tic() -> None:
+            self._reloj_anuncios = None
+            if not self.inocentes_var.get() or self.anuncios_vistos >= self.MAX_ANUNCIOS:
+                return
+            hoy = datetime.now()
+            if os.environ.get("YTL_INOCENTES") != "1" and (hoy.month, hoy.day) != (12, 28):
+                return self._fin_anuncios()      # dieron las 12 de la noche: se acabó el Día de los Inocentes
+            self._mostrar_anuncio()
+            self._programar_anuncio()
+
+        self._reloj_anuncios = self.root.after(self.SEGUNDOS_ANUNCIO * 1000, tic)
+
+    PROB_BOMBA = 0.15          # 15 % de los anuncios son «bomba»
+    SEGUNDOS_BOMBA = 10        # si esperas esto, se desactiva sola
+    ANUNCIOS_EXPLOSION = 15    # si le das a la ✕, explota y suelta estos anuncios
+
+    def _anuncio_bomba(self) -> None:
+        """Anuncio bomba: con la ✕ explota y suelta 15 anuncios; si esperas 10 s, se desactiva y se cierra sola."""
+        negro, rojo = "#111111", "#ff2a2a"
+        v, m = self._ventana_broma("💣 ¡¡ANUNCIO BOMBA!!", negro, rojo)
+        tk.Label(m, text="💣", font=("Segoe UI Emoji", 40), fg=rojo, bg=negro).pack()
+        tk.Label(m, text="¡¡ANUNCIO BOMBA!!", font=("Comic Sans MS", 18, "bold"), fg=rojo, bg=negro).pack(pady=(2, 6))
+        tk.Label(m, text="Si la cierras con la ✕, EXPLOTA y suelta 15 anuncios.\nSi esperas, se desactiva sola.",
+                 font=("Segoe UI", 10, "bold"), fg="#ffffff", bg=negro, justify="center").pack()
+        reloj = tk.Label(m, font=("Consolas", 30, "bold"), fg="#ffd800", bg=negro)
+        reloj.pack(pady=(10, 0))
+        estado = {"explotó": False}
+
+        def explotar() -> None:
+            if estado["explotó"] or not v.winfo_exists():
+                return
+            estado["explotó"] = True
+            for w in m.winfo_children():
+                w.destroy()
+            m.configure(bg="#ff8c00", highlightbackground="#ffd800")
+            v.configure(bg="#ff8c00")
+            tk.Label(m, text="💥", font=("Segoe UI Emoji", 54), bg="#ff8c00").pack()
+            tk.Label(m, text="¡¡BOOM!!", font=("Comic Sans MS", 26, "bold"), fg="#ffffff", bg="#ff8c00").pack()
+            self._sonido_emergente()
+            v.after(700, v.destroy)
+            for i in range(self.ANUNCIOS_EXPLOSION):   # la metralla: 15 anuncios, uno tras otro
+                self.root.after(750 + i * 120, lambda: self._mostrar_anuncio(puede_ser_bomba=False))
+
+        def cuenta(restan: int) -> None:
+            if estado["explotó"] or not v.winfo_exists():
+                return
+            if restan > 0:
+                reloj.configure(text=f"00:{restan:02d}")
+                v.after(1000, cuenta, restan - 1)
+            else:
+                reloj.configure(text="✅ Desactivada", fg="#3cff3c", font=("Segoe UI", 18, "bold"))
+                v.after(1200, v.destroy)
+
+        v.protocol("WM_DELETE_WINDOW", explotar)   # la ✕ (y Alt+F4) la hacen explotar
+        cuenta(self.SEGUNDOS_BOMBA)
+        self.anuncios_abiertos.append(v)
+        self._colocar(v, al_azar=True)
+        self._rebotar(v)
+        self._sonido_emergente()
+
+    # Anuncio «ransomware» (de mentira): sale delante de TODO (incluso de otros programas). Si no le das a la ✕ en
+    # 5 s, te «roba» todos los créditos. No toca ningún archivo: solo los créditos falsos de la broma.
+    PROB_RANSOMWARE = 0.05
+    SEGUNDOS_RANSOMWARE = 5
+
+    def _anuncio_ransomware(self) -> None:
+        negro, rojo, verde = "#000000", "#ff1a1a", "#33ff33"
+        v, m = self._ventana_broma("☠ YTLoader RANSOMWARE ☠", negro, rojo)
+        v.attributes("-topmost", True)          # delante de todo
+        tk.Label(m, text="☠", font=("Segoe UI Symbol", 60), fg=rojo, bg=negro).pack()
+        tk.Label(m, text="¡¡TUS CRÉDITOS HAN SIDO SECUESTRADOS!!", font=("Consolas", 16, "bold"), fg=rojo, bg=negro).pack(pady=(2, 8))
+        tk.Label(m, text="Los hackers de las salchipapas van a llevarse TODOS tus créditos.\n"
+                         "Rescate: 3 salchipapas y una gaseosa.\n\n"
+                         "Ciérrame con la ✕ ANTES de que llegue a cero.",
+                 font=("Consolas", 10), fg=verde, bg=negro, justify="center").pack()
+        reloj = tk.Label(m, font=("Consolas", 40, "bold"), fg=rojo, bg=negro)
+        reloj.pack(pady=(12, 0))
+        barra = tk.Label(m, font=("Consolas", 10), fg=verde, bg=negro)
+        barra.pack()
+        estado = {"robado": False}
+
+        def cerrar() -> None:
+            if not v.winfo_exists():
+                return
+            if not estado["robado"]:
+                self.log("🛡 ¡Cerraste el ransomware a tiempo! Tus créditos están a salvo.", "info")
+            v.destroy()
+
+        def cuenta(restan: float) -> None:
+            if not v.winfo_exists():
+                return
+            if restan > 0:
+                reloj.configure(text=f"{restan:0.1f}")
+                hecho = int((1 - restan / self.SEGUNDOS_RANSOMWARE) * 20)
+                barra.configure(text="Cifrando créditos [" + "█" * hecho + "·" * (20 - hecho) + "]")
+                v.after(100, cuenta, round(restan - 0.1, 1))
+                return
+            estado["robado"] = True
+            robados = max(self.creditos, 0)
+            self._gastar_creditos(robados)
+            reloj.configure(text="🔒", font=("Segoe UI Symbol", 40))
+            barra.configure(text=(f"Se llevaron {self._miles(robados)} créditos. Buena suerte. >:)" if robados
+                                  else "Ibas en negativo… los hackers te tienen lástima. :("))
+            self._sonido_emergente()
+            self.log(f"☠ El ransomware se llevó {self._miles(robados)} créditos.", "warn")
+            v.after(3500, cerrar)
+
+        v.protocol("WM_DELETE_WINDOW", cerrar)
+        cuenta(float(self.SEGUNDOS_RANSOMWARE))
+        self.anuncios_abiertos.append(v)
+        v.update_idletasks()                    # en el centro de la pantalla, quieto
+        v.geometry(f"+{(v.winfo_screenwidth() - v.winfo_width()) // 2}+{(v.winfo_screenheight() - v.winfo_height()) // 3}")
+        v.lift()
+        self._sonido_emergente()
+
+    # Anuncio misil: ventana de 600×600. Con la ✕ antes de 10 s, lanza 10 anuncios bomba; si esperas, se cierra seguro.
+    PROB_MISIL = 0.07
+    SEGUNDOS_MISIL = 10
+    BOMBAS_MISIL = 10
+    TAMAÑO_MISIL = 600
+
+    def _anuncio_misil(self) -> None:
+        fondo, rojo, amarillo = "#0b1a3a", "#ff2a2a", "#ffd800"
+        v, m = self._ventana_broma("🚀 ¡¡ANUNCIO MISIL!!", fondo, rojo)
+        lado = self.TAMAÑO_MISIL
+        v.geometry(f"{lado}x{lado}")
+        m.pack_propagate(False)
+        centro = tk.Frame(m, bg=fondo)
+        centro.place(relx=0.5, rely=0.5, anchor="center")
+        tk.Label(centro, text="🚀", font=("Segoe UI Emoji", 90), fg=rojo, bg=fondo).pack()
+        tk.Label(centro, text="¡¡ANUNCIO MISIL!!", font=("Comic Sans MS", 30, "bold"), fg=rojo, bg=fondo).pack(pady=(4, 10))
+        tk.Label(centro, text=f"Si lo cierras con la ✕ antes de tiempo,\nlanza {self.BOMBAS_MISIL} ANUNCIOS BOMBA.\n\n"
+                              "Si esperas, el lanzamiento se cancela solo.",
+                 font=("Segoe UI", 13, "bold"), fg="#ffffff", bg=fondo, justify="center").pack()
+        reloj = tk.Label(centro, font=("Consolas", 54, "bold"), fg=amarillo, bg=fondo)
+        reloj.pack(pady=(18, 0))
+        estado = {"lanzado": False, "seguro": False}
+
+        def lanzar() -> None:
+            if not v.winfo_exists():
+                return
+            if estado["seguro"]:            # ya pasaron los 10 s: se cierra sin peligro
+                v.destroy()
+                return
+            if estado["lanzado"]:
+                return
+            estado["lanzado"] = True
+            for w in centro.winfo_children():
+                w.destroy()
+            tk.Label(centro, text="🚀💥", font=("Segoe UI Emoji", 80), fg=amarillo, bg=fondo).pack()
+            tk.Label(centro, text="¡¡MISIL LANZADO!!", font=("Comic Sans MS", 32, "bold"), fg=amarillo, bg=fondo).pack()
+            self._sonido_emergente()
+            v.after(900, v.destroy)
+            for i in range(self.BOMBAS_MISIL):   # 10 anuncios bomba, uno tras otro
+                self.root.after(950 + i * 250, self._anuncio_bomba)
+
+        def cuenta(restan: int) -> None:
+            if estado["lanzado"] or not v.winfo_exists():
+                return
+            if restan > 0:
+                reloj.configure(text=f"00:{restan:02d}")
+                v.after(1000, cuenta, restan - 1)
+            else:
+                estado["seguro"] = True
+                reloj.configure(text="✅ Lanzamiento cancelado", fg="#3cff3c", font=("Segoe UI", 22, "bold"))
+                v.after(1500, v.destroy)
+
+        v.protocol("WM_DELETE_WINDOW", lanzar)
+        cuenta(self.SEGUNDOS_MISIL)
+        self.anuncios_abiertos.append(v)
+        self._colocar(v, al_azar=True)
+        self._rebotar(v)
+        self._sonido_emergente()
+
+    # Anuncio slime: con la ✕ se divide en 4 slimes de 1/4 de su tamaño y más rápidos; esos, en 4 de 1/8.
+    # Los de 1/8 ya no se dividen: al cerrarlos te dan 50 créditos cada uno (16 × 50 = 800 en total).
+    PROB_SLIME = 0.15
+    PREMIO_SLIME = 50
+    # (ancho, alto, velocidad, rótulo) por generación; 1/4 y 1/8 de la superficie del slime grande
+    GENERACIONES_SLIME = ((300, 230, 2.0, "1"), (150, 115, 3.5, "1/4"), (106, 81, 5.0, "1/8"))
+
+    def _anuncio_slime(self, generacion: int = 0, x: int | None = None, y: int | None = None) -> None:
+        ancho, alto, velocidad, parte = self.GENERACIONES_SLIME[generacion]
+        ultima = generacion == len(self.GENERACIONES_SLIME) - 1
+        verde, oscuro, fondo = "#3ddc3d", "#1b7a1b", "#d9ffd9"
+        v = tk.Toplevel(self.root)
+        v._inocentes = True  # type: ignore[attr-defined]
+        v.title("🟢 ¡¡ANUNCIO SLIME!!" if generacion == 0 else
+                f"+{self.PREMIO_SLIME} créditos" if ultima else f"Slime {parte}")
+        v.resizable(False, False)
+        v.transient(self.root)
+        v.configure(bg=oscuro)
+        lienzo = tk.Canvas(v, width=ancho, height=alto, bg=fondo, highlightthickness=3, highlightbackground=oscuro)
+        lienzo.pack()
+        e = ancho / 300                # escala
+        # El slime: cuerpo, brillo, ojos y boca
+        cx, base = ancho / 2, alto - 14 * e
+        lienzo.create_oval(cx - 95 * e, base - 120 * e, cx + 95 * e, base + 10 * e, fill=verde, outline=oscuro, width=max(1, 3 * e))
+        lienzo.create_rectangle(cx - 95 * e, base - 40 * e, cx + 95 * e, base, fill=verde, outline="")
+        lienzo.create_line(cx - 95 * e, base, cx + 95 * e, base, fill=oscuro, width=max(1, 3 * e))
+        lienzo.create_oval(cx - 60 * e, base - 100 * e, cx - 35 * e, base - 80 * e, fill="#b6ffb6", outline="")
+        for ox in (-30, 30):
+            lienzo.create_oval(cx + (ox - 12) * e, base - 75 * e, cx + (ox + 12) * e, base - 45 * e, fill="#ffffff", outline=oscuro)
+            lienzo.create_oval(cx + (ox - 5) * e, base - 65 * e, cx + (ox + 5) * e, base - 52 * e, fill="#111111", outline="")
+        lienzo.create_arc(cx - 18 * e, base - 45 * e, cx + 18 * e, base - 20 * e, start=200, extent=140, style="arc",
+                          outline=oscuro, width=max(1, 2 * e))
+        if generacion == 0:
+            lienzo.create_text(cx, 22 * e, text="¡¡ANUNCIO SLIME!!", font=("Comic Sans MS", 15, "bold"), fill=oscuro)
+            lienzo.create_text(cx, 44 * e, text="Ciérralo… si te atreves", font=("Segoe UI", 9, "italic"), fill=oscuro)
+        elif ultima:
+            lienzo.create_text(cx, 11, text=f"+{self.PREMIO_SLIME} créditos", font=("Segoe UI", 7, "bold"), fill=oscuro)
+        else:
+            lienzo.create_text(cx, 12, text=f"slime {parte}", font=("Segoe UI", 8, "bold"), fill=oscuro)
+
+        def cerrar(_e=None) -> None:
+            if not v.winfo_exists():
+                return
+            px, py = v.winfo_x(), v.winfo_y()
+            v.destroy()
+            if ultima:                              # el más pequeño: premio
+                self._gastar_creditos(-self.PREMIO_SLIME)
+                self.log(f"🟢 Slime eliminado: +{self.PREMIO_SLIME} créditos.", "info")
+                return
+            self._sonido_emergente()
+            hijo_ancho, hijo_alto = self.GENERACIONES_SLIME[generacion + 1][:2]
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):   # se divide en 4, en los cuatro cuartos
+                self._anuncio_slime(generacion + 1, px + dx * (hijo_ancho + 20), py + dy * (hijo_alto + 40))
+
+        v.protocol("WM_DELETE_WINDOW", cerrar)   # la ✕ normal de la ventana (y Alt+F4)
+        v._slime = True  # type: ignore[attr-defined]   # si pasa por encima del puntero, «pega»
+        self.anuncios_abiertos.append(v)
+        if x is None:
+            self._colocar(v, al_azar=True)
+        else:
+            v.geometry(f"+{max(int(x), 0)}+{max(int(y), 0)}")
+        self._rebotar(v, velocidad)
+        if generacion == 0:
+            self._sonido_emergente()
+
+    def _mostrar_anuncio(self, puede_ser_bomba: bool = True) -> None:
+        if not self.inocentes_var.get() or self.anuncios_vistos >= self.MAX_ANUNCIOS:
+            return
+        self.anuncios_vistos += 1
+        self.anuncios_abiertos = [v for v in self.anuncios_abiertos if v.winfo_exists()]
+        while len(self.anuncios_abiertos) >= self.MAX_ABIERTOS:
+            self.anuncios_abiertos.pop(0).destroy()
+        if self.anuncios_vistos == self.MAX_ANUNCIOS:
+            return self._fin_anuncios()
+        # El primer anuncio siempre es normal (lleva la pista); la metralla de una explosión nunca es bomba.
+        if puede_ser_bomba and self.anuncios_vistos > 1:
+            sorteo = random.random()
+            if sorteo < self.PROB_BOMBA:
+                return self._anuncio_bomba()
+            if sorteo < self.PROB_BOMBA + self.PROB_SLIME:
+                return self._anuncio_slime()
+            if sorteo < self.PROB_BOMBA + self.PROB_SLIME + self.PROB_MISIL:
+                return self._anuncio_misil()
+            if sorteo < self.PROB_BOMBA + self.PROB_SLIME + self.PROB_MISIL + self.PROB_RANSOMWARE:
+                return self._anuncio_ransomware()
+        emoji, titulo, texto = random.choice(self.ANUNCIOS_INOCENTES)
+        c = random.choice(self.COLORES_ANUNCIO)
+        v, m = self._ventana_broma("¡¡OFERTA!! ¡¡OFERTA!!", c["fondo"], c["borde"])
+        tk.Label(m, text=emoji, font=("Segoe UI Emoji", 36), fg=c["texto"], bg=c["fondo"]).pack()
+        tk.Label(m, text=titulo, font=("Comic Sans MS", 16, "bold"), fg=c["titulo"], bg=c["fondo"]).pack(pady=(4, 6))
+        tk.Label(m, text=texto, font=("Segoe UI", 10), fg=c["texto"], bg=c["fondo"], justify="center", wraplength=320).pack()
+        boton = tk.Button(m, text="¡¡HAZ CLIC AQUÍ!!", font=("Segoe UI", 11, "bold"), fg=c["boton_txt"], bg=c["boton"],
+                          activebackground=c["borde"], activeforeground=c["boton_txt"], relief="raised", bd=3, cursor="hand2")
+        boton.pack(pady=(12, 0))
+
+        def clic() -> None:   # abre la «web» del anuncio en el navegador ficticio
+            v.destroy()
+            self._navegador(emoji, titulo, texto)
+
+        boton.configure(command=clic)
+        if self.anuncios_vistos == 1:
+            pista = ("¿Harto de anuncios? Compra YTLoader PRO en eltender1227.github.io" if IS_WINDOWS
+                     else "¿Harto? Ver → Bromas del Día de los Inocentes")
+            tk.Label(m, text=pista, font=("Segoe UI", 8, "italic"),
+                     fg=c["texto"], bg=c["fondo"]).pack(pady=(10, 0))
+        tk.Label(m, text=f"Anuncio {self.anuncios_vistos} de ∞", font=("Segoe UI", 8), fg=c["texto"], bg=c["fondo"]).pack(pady=(4, 0))
+        self.anuncios_abiertos.append(v)
+        self._colocar(v, al_azar=True)
+        self._rebotar(v)
+        self._sonido_emergente()
+
+    def _fin_anuncios(self) -> None:
+        self._restaurar_raton()
+        for v in self.anuncios_abiertos:
+            if v.winfo_exists():
+                v.destroy()
+        self.anuncios_abiertos.clear()
+        self._quitar_marca_pro()
+        v, m = self._ventana_broma("¡Inocente!", "#ffffff")
+        tk.Label(m, text="🐣", font=("Segoe UI Emoji", 44), bg="#ffffff").pack()
+        tk.Label(m, text="¡Inocente, inocente!", font=("Segoe UI", 16, "bold"), fg="#1A1F6B", bg="#ffffff").pack(pady=(6, 8))
+        tk.Label(m, text="Hoy es 28 de diciembre, Día de los Santos Inocentes.\nYTLoader no tiene anuncios ni los tendrá, y sigue siendo gratis.\n"
+                         "Ya no saldrán más anuncios. ¡Felices fiestas! 🎄",
+                 justify="center", bg="#ffffff", fg="#222222").pack()
+        ttk.Button(m, text="Jaja, vale", command=v.destroy).pack(pady=(14, 0))
+        self._colocar(v, al_azar=False)
+        self.sounds.play("startup")
 
     # ------------------------------------------------------- ffmpeg alternativo
     def change_ffmpeg(self) -> None:
@@ -6643,6 +7530,10 @@ class App:
 
     def _on_palette(self, p: Palette) -> None:
         self._apply_menu_palette(p)
+        if getattr(self, "marca_pro", None) is not None:   # marca de agua del Día de los Inocentes
+            self.marca_pro.configure(bg=p.surface, fg=p.fg_muted)
+        if getattr(self, "creditos_lbl", None) is not None:
+            self.creditos_lbl.configure(bg=p.surface)
         for tab in self.tabs.values():
             tab.apply_palette(p)
         if self.jd is not None:
@@ -7099,6 +7990,7 @@ class App:
             self.log("🧪 4K experimental: YouTube solo ofrece 4K en VP9/AV1. Se recomienda MKV o WEBM; "
                      "en MP4 el motor clásico prioriza H.264 y puede quedarse en 1080p.", "warn")
         self.sounds.play("download_start")
+        self.cobrar_descarga(pending)   # Día de los Inocentes (si está activo); no bloquea la descarga
         self.manager.start(pending, self.scan_var.get())
         self.update_global_progress()
 
@@ -7587,6 +8479,25 @@ class App:
 # ============================================================================
 # 7. PUNTO DE ENTRADA
 # ============================================================================
+# Nota que deja «ytloader://desactivar-broma»: la copia abierta de YTLoader la ve y apaga la broma de los Inocentes.
+BROMA_PRO_NOTA = APP_DIR / "ytloader_pro.txt"
+
+
+def atender_enlace_ytloader(enlace: str) -> None:
+    """Abierto por el navegador con un enlace ytloader://. Solo entiende «desactivar-broma»; lo demás se ignora."""
+    orden = enlace.split(":", 1)[1].strip("/ ").lower()
+    root = tk.Tk()
+    root.withdraw()
+    if orden.startswith("desactivar-broma"):
+        try:
+            BROMA_PRO_NOTA.write_text(str(datetime.now().year), encoding="utf-8")
+            messagebox.showinfo("YTLoader PRO", "✅ Licencia de YTLoader PRO activada.\n\n"
+                                                "Gracias por tu compra. Ya no verás más anuncios.", parent=root)
+        except OSError as exc:
+            messagebox.showerror("YTLoader PRO", f"No se pudo activar la licencia:\n{exc}", parent=root)
+    root.destroy()
+
+
 def main() -> None:
     try:
         import ctypes
@@ -7594,6 +8505,11 @@ def main() -> None:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except Exception:
         pass
+
+    # «ytloader://desactivar-broma» (desde la web, al «comprar YTLoader PRO»): deja la nota y termina.
+    enlace = next((a for a in sys.argv[1:] if a.lower().startswith("ytloader:")), None)
+    if enlace is not None:
+        return atender_enlace_ytloader(enlace)
 
     root = tk.Tk()
     root.withdraw()

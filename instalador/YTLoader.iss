@@ -15,7 +15,7 @@
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.3.2"
+  #define AppVersion "1.3.3"
 #endif
 ; Nombre visible de la arquitectura (archivo del instalador y panel de programas): x64 / x32
 #if Arch == "x86"
@@ -116,6 +116,11 @@ Root: HKCU; Subkey: "Software\Classes\.ytl"; ValueType: string; ValueName: ""; V
 Root: HKCU; Subkey: "Software\Classes\YTLoader.Lista"; ValueType: string; ValueName: ""; ValueData: "Lista de descargas de YTLoader"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\YTLoader.Lista\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\YTLoader.exe,0"
 Root: HKCU; Subkey: "Software\Classes\YTLoader.Lista\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\YTLoader.exe"" ""%1"""
+; Enlaces ytloader:// (la web los usa el 28 de diciembre para «activar YTLoader PRO» y apagar la broma del Día de los Inocentes)
+Root: HKCU; Subkey: "Software\Classes\ytloader"; ValueType: string; ValueName: ""; ValueData: "URL:YTLoader"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\ytloader"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\ytloader\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\YTLoader.exe,0"
+Root: HKCU; Subkey: "Software\Classes\ytloader\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\YTLoader.exe"" ""%1"""
 
 [Run]
 Filename: "{tmp}\GetCompress-setup.exe"; StatusMsg: "Instalando GetCompress…"; Tasks: getcompress; Flags: skipifdoesntexist waituntilterminated
