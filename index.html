@@ -753,14 +753,25 @@
     fondo.hidden = true; ventana.innerHTML = "";        // quita también el video, así deja de sonar
   }
   function rickroll() {
+    var windows = /Windows/i.test(navigator.userAgent);
     ventana.innerHTML = '<h3 id="proTitulo">💥 ¡Compra completada! 💥</h3>' +
       '<div class="pro-video"><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&amp;rel=0" title="Rick Astley - Never Gonna Give You Up" ' +
       'allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
-      '<p style="font-size:1.25rem;font-weight:900;color:var(--amarillo);margin:6px 0">¡Inocente, inocente! 🐣</p>' +
-      '<p style="margin:0">Hoy es 28 de diciembre, Día de los Santos Inocentes. No has pagado nada: <b>YTLoader es y será siempre gratis</b> 🎄</p>' +
+      '<p style="font-size:1.15rem;font-weight:900;color:var(--amarillo);margin:6px 0">Tu licencia de YTLoader PRO está lista 🎉</p>' +
+      (windows
+        ? '<p style="margin:0">Pulsa el botón y <b>acepta</b> cuando tu navegador pregunte si quieres <b>abrir YTLoader</b>: así se activa PRO en la app y se acaban los anuncios.</p>' +
+          '<button type="button" class="pro-cerrar" id="proActivar" style="background:#d10000;color:#fff;border-color:#fff">🔓 Activar YTLoader PRO en la app</button> '
+        : '<p style="margin:0">Never gonna give you up… ni cobrarte nada 😉</p>') +
       '<button type="button" class="pro-cerrar" id="proCerrar">Cerrar</button>';
     document.getElementById("proCerrar").addEventListener("click", cerrar);
-    document.getElementById("proCerrar").focus();
+    var activar = document.getElementById("proActivar");
+    if (activar) {
+      // El navegador muestra su propio aviso «¿Abrir YTLoader?»; al aceptar, YTLoader apaga la broma.
+      activar.addEventListener("click", function () { location.href = "ytloader://desactivar-broma"; });
+      activar.focus();
+    } else {
+      document.getElementById("proCerrar").focus();
+    }
   }
   function cola() {
     ventana.innerHTML = '<h3 id="proTitulo">Procesando tu compra de YTLoader PRO</h3>' +
