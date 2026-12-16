@@ -1,0 +1,103 @@
+/* Colores de YTLoader: azul #3F48CC y amarillo #FFF200 */
+:root {
+  --azul: #3f48cc;
+  --azul-osc: #242a96;
+  --amarillo: #fff200;
+  --fondo: #ffffff;
+  --texto: #1b1e3a;
+  --gris: #6b6f8a;
+  --borde: #e3e5f2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #16182b;
+    --texto: #eef0ff;
+    --gris: #a3a7c7;
+    --borde: #2c3052;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  width: 320px;
+  margin: 0;
+  font: 13px/1.4 "Segoe UI", system-ui, sans-serif;
+  background: var(--fondo);
+  color: var(--texto);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, var(--azul), var(--azul-osc));
+  color: var(--amarillo);
+}
+
+header img { border-radius: 8px; }
+h1 { margin: 0; font-size: 15px; }
+.sub { margin: 0; font-size: 11px; color: #c9cdf5; }
+
+#pagina { padding: 10px 14px 4px; }
+#titulo {
+  margin: 0;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#url { margin: 2px 0 0; color: var(--gris); font-size: 12px; }
+
+.botones { display: grid; gap: 8px; padding: 10px 14px; }
+
+.boton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+.boton:hover:not(:disabled) { border-color: var(--azul); background: rgba(63, 72, 204, 0.08); }
+.boton:active:not(:disabled) { transform: scale(0.98); }
+.boton:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
+.boton:disabled { opacity: 0.45; cursor: default; }
+.boton strong { display: block; font-size: 14px; }
+.boton small { color: var(--gris); }
+
+.simbolo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--azul);
+  color: var(--amarillo);
+  font-size: 17px;
+}
+.video .simbolo { background: var(--amarillo); color: var(--azul); }
+
+.estado { margin: 0 14px 6px; padding: 7px 10px; border-radius: 8px; font-weight: 600; }
+.estado.ok { background: #dcfce7; color: #166534; }
+.estado.error { background: #fee2e2; color: #991b1b; }
+
+.nota { margin: 0 14px 10px; color: var(--gris); font-size: 11.5px; }
+.atajos { margin-bottom: 12px; }
+kbd {
+  padding: 0 4px;
+  border: 1px solid var(--borde);
+  border-radius: 4px;
+  font: 11px "Segoe UI", system-ui, sans-serif;
+}

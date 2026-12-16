@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Enviar a YTLoader</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="iconos/icono48.png" alt="" width="36" height="36">
+    <div>
+      <h1>Enviar a YTLoader</h1>
+      <p class="sub">Fast · Portable · Seamless</p>
+    </div>
+  </header>
+
+  <section id="pagina">
+    <p id="titulo">…</p>
+    <p id="url"></p>
+  </section>
+
+  <div class="botones">
+    <button id="musica" class="boton musica">
+      <span class="simbolo">♪</span>
+      <span><strong>Como música</strong><small>MP3, M4A… con carátula</small></span>
+    </button>
+    <button id="video" class="boton video">
+      <span class="simbolo">▶</span>
+      <span><strong>Como video</strong><small>MP4, MKV… hasta 8K</small></span>
+    </button>
+  </div>
+
+  <p id="estado" class="estado" hidden></p>
+
+  <p class="nota">
+    Se añade a la lista de YTLoader; la descarga empieza cuando pulses «Descargar».
+    La primera vez el navegador pregunta si abrir YTLoader: marca <em>«Permitir siempre»</em>.
+  </p>
+  <p class="nota atajos">Atajos: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> música ·
+    <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> video</p>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

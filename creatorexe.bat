@@ -41,6 +41,7 @@ echo ==============================================
     --name "%EXE_NAME%" ^
     --icon "icon.ico" ^
     --add-data "banner.png;." ^
+    --add-data "idiomas;idiomas" ^
     --add-data "icon.ico;." ^
     --collect-all moviepy ^
     --collect-all imageio_ffmpeg ^

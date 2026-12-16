@@ -99,6 +99,20 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 > [!WARNING]
 > La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
 
+## Novedades en 1.3.5 (idiomas)
+
+- **19 idiomas**: español, English, Português, Français, Italiano, Deutsch, Nederlands, Polski, Русский, Українська, Türkçe, Català, Română, Čeština, Svenska, Bahasa Indonesia, 日本語, 한국어 y 中文. YTLoader arranca en el idioma de tu sistema y se cambia en *Ver → 🌐 Idioma*. El inglés está revisado a mano; los demás se tradujeron automáticamente, con las palabras principales escritas a mano. Si ves algo raro, avísanos con un issue.
+- **Asistente de bienvenida**: la primera vez que abres YTLoader te guía en 9 pasos. El primero es el idioma; después, aspecto, carpetas, música, video, subtítulos, velocidad y sistema.
+- **Subtítulos con IA**: si un video no trae subtítulos, YTLoader los crea sin internet con Whisper y los une al video con ffmpeg. También los puede traducir (traducción sin internet; solo Windows de 64 bits). Whisper va dentro del instalador de Windows; en Linux y macOS hace falta tener instalado `whisper-cli` (whisper.cpp).
+- **YTL-MDS 2.0**: hasta **8K, 4K y 2K a 60 o 120 fps** (si el video los tiene) y número de conexiones configurable en las opciones.
+- **Velocidad de descarga elegible**: Ahorro (2 conexiones), Equilibrado (4) o Rápido (8).
+- **Audio estéreo o mono** en las opciones de audio.
+- **Extensión «Enviar a YTLoader»** para Edge, Chrome, Brave, Opera y Vivaldi (Windows): en YouTube o cualquier sitio, un botón del navegador, el clic derecho o Alt+Shift+M / Alt+Shift+V añaden el video o la canción a la lista de YTLoader. Se instala desde *Herramientas → 🧩 Instalar extensión del navegador…*, que abre la página de extensiones y te guía.
+- **Mensajes nuevos**: barras de progreso a elegir (Windows 7, Windows XP, Futurista, Frutiger Aero, Metro o Retro), icono propio o dibujado por ti, y la ventana de **«¡Descarga completa!»** rehecha con el estilo de los mensajes (abrir, reproducir, reintentar los fallidos y ver el registro).
+- **Temas `.ytltema`**: guardan toda la personalización, incluidos el icono y sus formas, la pantalla de carga y el estilo de los mensajes.
+- **Una sola ventana de YTLoader**: si ya está abierto, te avisa y comparte con él el Servicio de mensajes, que sigue funcionando aunque cierres la ventana principal.
+- **Tips nuevos** en los mensajes.
+
 ## Novedades en 1.3.4.1 (parche)
 
 - **Pantalla de carga**: en la versión instalada no aparecía la pantalla de carga original, porque la imagen va dentro del programa y no junto a él. Ahora se encuentra, y si no hubiera ninguna imagen se muestra la pantalla diseñada.

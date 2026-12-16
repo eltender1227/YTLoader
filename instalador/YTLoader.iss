@@ -7,6 +7,7 @@
 ; Dependencias (carpeta ..\deps, la llena construir_parche.ps1):
 ;   deps\x64: yt-dlp.exe, ffmpeg.exe, ffprobe.exe (ffmpeg 9.1), deno.exe, HandBrake\ (GUI + CLI)
 ;   deps\x86: yt-dlp.exe (yt-dlp_x86), ffmpeg.exe, ffprobe.exe (build win32), node.exe (node 22 x86)
+;   deps\<arch>\whisper: whisper-cli.exe + whisper.dll + ggml*.dll (whisper.cpp, github.com/ggml-org/whisper.cpp) y ggml-small-q5_1.bin
 ; HandBrake y deno solo existen para 64 bits. En 32 bits YouTube usa node.exe como runtime de JavaScript.
 ; GetCompress es de pago y su licencia prohíbe redistribuirlo: el instalador solo ofrece descargarlo
 ; de getcompress.com (casilla opcional, desmarcada).
@@ -15,7 +16,7 @@
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.3.4.1"
+  #define AppVersion "1.3.5"
 #endif
 ; Nombre visible de la arquitectura (archivo del instalador y panel de programas): x64 / x32
 #if Arch == "x86"
@@ -80,6 +81,8 @@ Name: "getcompress"; Description: "Descargar e instalar GetCompress desde getcom
 [Files]
 Source: "{#ExeDir}\YTLoader.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Raiz}\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+; Extensión «Enviar a YTLoader» para Chrome/Edge (se carga con «Cargar descomprimida»)
+Source: "{#Raiz}\extension_chromium\*"; DestDir: "{app}\extension_chromium"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SoundsDir}\*.wav"; DestDir: "{app}\sounds"; Flags: ignoreversion skipifsourcedoesntexist
 ; Temas y listas de ejemplo (el usuario puede añadir los suyos en estas carpetas)
 Source: "{#Raiz}\temas\*"; DestDir: "{app}\temas"; Flags: onlyifdoesntexist skipifsourcedoesntexist
@@ -90,10 +93,14 @@ Source: "{#Deps64}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Deps64}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Deps64}\deno.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Deps64}\HandBrake\*"; DestDir: "{app}\HandBrake"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Subtítulos con IA: whisper.cpp (sin internet) y su modelo «small»
+Source: "{#Deps64}\whisper\*"; DestDir: "{app}\whisper"; Flags: ignoreversion
 #else
 Source: "{#Deps86}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; Runtime de JavaScript para YouTube en 32 bits (deno y bun no tienen versión de 32 bits)
 Source: "{#Deps86}\node.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Subtítulos con IA: whisper.cpp de 32 bits y su modelo (sin traductor: ctranslate2 no existe en 32 bits)
+Source: "{#Deps86}\whisper\*"; DestDir: "{app}\whisper"; Flags: ignoreversion
 ; ffmpeg: en Windows de 64 bits se instala el 9.1 de 64 bits; en Windows de 32 bits, el build win32
 Source: "{#Deps64}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64
 Source: "{#Deps64}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64

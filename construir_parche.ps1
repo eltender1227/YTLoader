@@ -1,4 +1,4 @@
-# Compila YTLoader de 64 y 32 bits con PyInstaller y crea los dos instaladores con Inno Setup.
+﻿# Compila YTLoader de 64 y 32 bits con PyInstaller y crea los dos instaladores con Inno Setup.
 # Uso:  powershell -ExecutionPolicy Bypass -File construir_parche.ps1 [-Solo x64|x86] [-SinInstalador]
 # Requiere que deps\x64 y deps\x86 ya tengan yt-dlp, ffmpeg, deno/node y HandBrake (ver instalador\YTLoader.iss).
 param(
@@ -21,11 +21,20 @@ foreach ($arch in $archs) {
     $dist = "$Raiz\dist\$arch"
     $work = "$Raiz\build\$arch"
     Write-Host "`n=== PyInstaller $arch ($py) ===" -ForegroundColor Cyan
+    # Traductor de subtítulos sin internet (ctranslate2 + sentencepiece): solo si ese Python lo tiene (no existe en 32 bits)
+    $extra = @()
+    $ErrorActionPreference = "Continue"
+    & $py -c "import ctranslate2, sentencepiece, sacremoses, subword_nmt" 2>&1 | Out-Null
+    $hayTraductor = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = "Stop"
+    if ($hayTraductor) { $extra = @("--collect-all", "ctranslate2", "--collect-all", "sentencepiece", "--collect-all", "sacremoses", "--collect-all", "subword_nmt") }
+    else { Write-Host "   (sin traductor de subtítulos en $arch)" -ForegroundColor Yellow }
     & $py -m PyInstaller --noconfirm --clean --onefile --windowed `
         --name YTLoader `
         --distpath $dist --workpath $work --specpath $work `
         --icon "$Raiz\icon.ico" `
         --add-data "$Raiz\banner.png;." `
+        --add-data "$Raiz\idiomas;idiomas" `
         --add-data "$Raiz\icon.ico;." `
         --collect-all moviepy `
         --collect-all imageio_ffmpeg `
@@ -33,6 +42,7 @@ foreach ($arch in $archs) {
         --collect-all yt_dlp_ejs `
         --collect-submodules mutagen `
         --collect-submodules pystray `
+        @extra `
         --paths $Raiz `
         --collect-submodules ytl_mds `
         --add-data "$Raiz\ytl_mds\bloqueo_dominios.txt;ytl_mds" `
@@ -42,6 +52,7 @@ foreach ($arch in $archs) {
     # Copia portable: el .exe busca yt-dlp, ffmpeg, deno/node junto a sí mismo
     Copy-Item "$Raiz\deps\$arch\*.exe" $dist -Force
     if ($arch -eq "x64") { Copy-Item "$Raiz\deps\x64\HandBrake" $dist -Recurse -Force }
+    Copy-Item "$Raiz\deps\$arch\whisper" $dist -Recurse -Force    # subtítulos con IA (whisper.cpp + modelo)
 
     if (-not $SinInstalador) {
         Write-Host "`n=== Inno Setup $arch ===" -ForegroundColor Cyan

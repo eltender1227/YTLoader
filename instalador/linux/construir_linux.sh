@@ -43,6 +43,7 @@ pyinstaller --noconfirm --clean --onefile \
     --distpath "$TRABAJO/dist" --workpath "$TRABAJO/pyi" --specpath "$TRABAJO/pyi" \
     --add-data "$RAIZ/banner.png:." \
     --add-data "$RAIZ/icon.ico:." \
+    --add-data "$RAIZ/idiomas:idiomas" \
     "${OPCIONES[@]}" --collect-all yt_dlp --collect-all yt_dlp_ejs \
     --collect-submodules mutagen --collect-submodules ytl_mds \
     --add-data "$RAIZ/ytl_mds/bloqueo_dominios.txt:ytl_mds" \

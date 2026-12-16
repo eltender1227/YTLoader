@@ -74,7 +74,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.3.4.1"                # ← sube este número en cada versión nueva
+APP_VERSION = "1.3.5"                # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
@@ -253,8 +253,8 @@ COVER_PPA = "ThumbnailsConvertor+ffmpeg_o:-vf crop=\"'min(iw,ih)':'min(iw,ih)'\"
 MAX_FOLDER_ITEMS = 1000  # máximo de elementos que se cargan al abrir una playlist como carpeta
 
 AUDIO_QUALITIES = {"Máxima": "0", "320 kbps": "320K", "192 kbps": "192K", "128 kbps": "128K"}
-VIDEO_QUALITIES = {"Mejor disponible": 0, "4K experimental": 2160, "1080p": 1080, "720p": 720, "480p": 480,
-                   "360p": 360}
+VIDEO_QUALITIES = {"Mejor disponible": 0, "8K experimental": 4320, "4K experimental": 2160, "2K (1440p)": 1440,
+                   "1080p": 1080, "720p": 720, "480p": 480, "360p": 360}
 QUALITY_4K = "4K experimental"  # 2160p: VP9/AV1 en YouTube (no hay H.264 a esa resolución)
 
 STATUS_PENDING = "⏳ Pendiente"
@@ -570,10 +570,10 @@ def format_size(num_bytes) -> str:
 
 def status_text(job: Job) -> str:
     if job.status == STATUS_RUNNING and job.live:
-        return f"🔴 Grabando {hms(job.rec_seconds)}"
+        return tr(f"🔴 Grabando {hms(job.rec_seconds)}")
     if job.status == STATUS_RUNNING and job.pct > 0:
-        return f"{STATUS_RUNNING} {job.pct:.0f}%"
-    return job.status
+        return f"{tr(STATUS_RUNNING)} {job.pct:.0f}%"
+    return tr(job.status)
 
 
 def open_path(path: Path) -> None:
@@ -584,6 +584,60 @@ def open_path(path: Path) -> None:
     opener = "open" if sys.platform == "darwin" else "xdg-open"
     subprocess.Popen([opener, str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def mostrar_en_carpeta(ruta: Path) -> None:
+    """Abre la carpeta del archivo con el archivo ya marcado (en Windows); en otros sistemas, la carpeta."""
+    try:
+        if IS_WINDOWS and ruta.is_file():
+            subprocess.Popen(["explorer", "/select,", str(ruta)], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            open_folder(ruta.parent if ruta.suffix else ruta)
+    except Exception:
+        write_crash_log(traceback.format_exc())
+
+
+# Por qué falló una descarga, en palabras normales (lo de yt-dlp va en inglés y con detalles técnicos)
+MOTIVOS_ERROR = (
+    (("private video", "video is private"), "es un video privado"),
+    (("sign in to confirm your age", "age-restricted", "inappropriate for some users"),
+     "pide confirmar la edad (prueba con las cookies del navegador)"),
+    (("sign in to confirm you", "not a bot"), "YouTube pide iniciar sesión (prueba con las cookies del navegador)"),
+    (("members-only", "join this channel"), "es solo para miembros del canal"),
+    (("video unavailable", "this video is not available", "has been removed", "removed by the uploader"),
+     "el video ya no está disponible"),
+    (("not available in your country", "geo restrict", "blocked it in your country"), "no está disponible en tu país"),
+    (("premieres in", "this live event will begin"), "todavía no se ha estrenado"),
+    (("unsupported url",), "ese enlace no es compatible"),
+    (("http error 403", "403: forbidden"), "el sitio bloqueó la descarga (error 403)"),
+    (("http error 404", "404: not found"), "no se encontró (error 404)"),
+    (("http error 429", "too many requests"), "el sitio pide esperar un rato (demasiadas descargas seguidas)"),
+    (("timed out", "unable to download webpage", "getaddrinfo failed", "connection", "network is unreachable"),
+     "falló la conexión a internet"),
+    (("no space left", "disk full", "errno 28"), "no queda espacio en el disco"),
+    (("permission denied", "access is denied", "errno 13"), "no se pudo escribir en la carpeta de destino"),
+    (("ffmpeg",), "hubo un problema con ffmpeg al unir o convertir"),
+)
+
+
+def motivo_error(texto: str) -> str:
+    bajo = (texto or "").lower()
+    for claves, motivo in MOTIVOS_ERROR:
+        if any(c in bajo for c in claves):
+            return motivo
+    limpio = re.sub(r"^\s*ERROR:\s*(\[[^\]]+\]\s*)?([\w-]{6,20}:\s*)?", "", (texto or "").strip().splitlines()[-1]
+                    if (texto or "").strip() else "")
+    return (limpio[:90] + "…") if len(limpio) > 90 else (limpio or "error desconocido")
+
+
+def duracion_texto(segundos: float) -> str:
+    s = int(round(segundos))
+    if s < 60:
+        return f"{max(1, s)} s"
+    if s < 3600:
+        return f"{s // 60} min {s % 60:02d} s"
+    return f"{s // 3600} h {s % 3600 // 60:02d} min"
 
 
 def open_folder(path: Path) -> None:
@@ -1141,6 +1195,101 @@ def construir_icono_aviso(forma: str, tipo: str, color: str, lado: int = 44, sim
     return img.resize((lado, lado), PI.LANCZOS)
 
 
+class ResumenDescarga:
+    """Ventana de fin de descarga (1.3.5): arriba, el mensaje con el estilo elegido en Personalizar → Mensajes
+    (icono con insignia, título, barra); abajo, la lista de archivos o de fallos y los botones."""
+
+    def __init__(self, app: "App", titulo: str, texto: str, insignia: str, progreso, filas: list[tuple[str, str, str]],
+                 pie: str, botones: list[tuple[str, str]], defecto: str) -> None:
+        self.app, self.eleccion = app, None
+        p = app.theme.palette
+        fuente = p.font or "Segoe UI"
+        w = self.win = tk.Toplevel(app.root)
+        w.title(APP_TITLE)
+        w.transient(app.root)
+        w.resizable(False, False)
+        w.configure(bg=p.bg)
+        cabecera = self._cabecera(titulo, texto, insignia, progreso)
+        if cabecera is not None:
+            self._foto = ImageTk.PhotoImage(cabecera)
+            tk.Label(w, image=self._foto, bd=0, bg=p.bg).pack()
+        else:                                           # sin Pillow: título en texto
+            tk.Label(w, text=titulo, bg=p.bg, fg=p.fg, font=(fuente, 14, "bold"), padx=16, pady=12).pack(anchor="w")
+        cuerpo = tk.Frame(w, bg=p.bg, padx=16, pady=10)
+        cuerpo.pack(fill="both", expand=True)
+        for simbolo, nombre, detalle in filas:
+            fila = tk.Frame(cuerpo, bg=p.surface, highlightthickness=1, highlightbackground=p.border, padx=8, pady=5)
+            fila.pack(fill="x", pady=2)
+            color = {"✕": p.error, "✓": p.ok}.get(simbolo, p.fg)
+            tk.Label(fila, text=simbolo, bg=p.surface, fg=color, font=(fuente, 11, "bold"), width=2).pack(side="left")
+            tk.Label(fila, text=nombre, bg=p.surface, fg=p.fg, font=(fuente, 9, "bold"), anchor="w",
+                     wraplength=300, justify="left").pack(side="left", fill="x", expand=True)
+            if detalle:
+                tk.Label(fila, text=detalle, bg=p.surface, fg=p.fg_muted, font=(fuente, 9), anchor="e",
+                         wraplength=150, justify="right").pack(side="right")
+        if pie:
+            tk.Label(cuerpo, text=pie, bg=p.bg, fg=p.fg_muted, font=(fuente, 9), anchor="w", justify="left",
+                     wraplength=440).pack(fill="x", pady=(8, 0))
+        barra = tk.Frame(w, bg=p.bg, padx=16, pady=12)
+        barra.pack(fill="x")
+        for clave, rotulo in reversed(botones):
+            b = ttk.Button(barra, text=rotulo, command=lambda c=clave: self._elegir(c))
+            b.pack(side="right", padx=(6, 0))
+            if clave == defecto:
+                b.focus_set()
+        w.bind("<Return>", lambda _e: self._elegir(defecto))
+        w.bind("<Escape>", lambda _e: self._elegir(None))
+        w.protocol("WM_DELETE_WINDOW", lambda: self._elegir(None))
+        w.update_idletasks()
+        r = app.root
+        x = r.winfo_rootx() + max(0, (r.winfo_width() - w.winfo_width()) // 2)
+        y = r.winfo_rooty() + max(0, (r.winfo_height() - w.winfo_height()) // 3)
+        w.geometry(f"+{x}+{y}")
+        try:
+            w.grab_set()
+        except tk.TclError:
+            pass
+
+    def _cabecera(self, titulo: str, texto: str, insignia: str, progreso):
+        """El mensaje dibujado igual que los de abajo a la derecha (sin la ✕), con su estilo y su barra."""
+        if not PIL_OK:
+            return None
+        try:
+            app = self.app
+            cfg = mensajes_cfg(app.settings.get("mensajes"))
+            col = colores_mensaje(cfg["estilo"], app.theme.palette, cfg["colores"])
+            icono = con_insignia(icono_mensajes(cfg, app.icon_cfg, 64), insignia) if insignia else \
+                icono_mensajes(cfg, app.icon_cfg, 64)
+            datos = {"remitente": "YTLoader", "titulo": titulo, "texto": texto, "tip": ""}
+            e = elementos_mensaje(cfg["estilo"], col, datos, icono, progreso, con_tip=False, barra=cfg["barra"],
+                                  texto_centrado=icono_encima(cfg["pos"], cfg["escala"]))
+            e = escalar_elementos(e, cfg["escala"], rehacer_icono_barra(
+                app.icon_cfg, lambda w, h: barra_mensaje(cfg["barra"], cfg["estilo"], w, h, progreso, 0, col), cfg,
+                insignia))
+            pos = acomodar_mensaje(e, cfg["pos"])
+            alto = max(max(pos[k][1] + img.height for k, img in e.items()) + 10, 90)
+            fondo = fondo_mensaje(cfg["estilo"], MENSAJE_ANCHO, alto, col,
+                                  pos["barra"][1] - 14 if "barra" in e else None)
+            for k, img in e.items():
+                pegar(fondo, img, *pos[k])
+            return fondo
+        except Exception:
+            write_crash_log(traceback.format_exc())
+            return None
+
+    def _elegir(self, clave) -> None:
+        self.eleccion = clave
+        try:
+            self.win.grab_release()
+        except tk.TclError:
+            pass
+        self.win.destroy()
+
+    def show(self):
+        self.app.root.wait_window(self.win)
+        return self.eleccion
+
+
 class AvisosYTL:
     """Sustituye los avisos de Windows (tkinter.messagebox) por ventanas propias de YTLoader: con los colores del
     tema activo, su icono y su sonido. Mantiene la misma forma de uso (messagebox.showinfo(...), askyesno(...)…) y
@@ -1492,6 +1641,262 @@ def discard_partial_files(job: "Job") -> list[Path]:
                 delete(entry)
     job.artifacts.clear()
     return removed
+
+
+# ============================================================================
+# IDIOMAS DE LA INTERFAZ (1.3.5)
+# ============================================================================
+# El código está escrito en español. Cada texto se traduce al dibujarse (botones, menús, títulos, ventanas de aviso,
+# mensajes y registro) con los catálogos de la carpeta «idiomas» (español → otro idioma; los genera
+# herramientas/traducir_idiomas.py). Lo que no está en el catálogo se queda en español. Los valores internos
+# (formatos, calidades guardadas…) no se tocan: solo lo que se ve.
+IDIOMAS_UI = {"es": "Español", "en": "English", "pt": "Português", "fr": "Français", "it": "Italiano",
+              "de": "Deutsch", "nl": "Nederlands", "pl": "Polski", "ru": "Русский", "uk": "Українська",
+              "tr": "Türkçe", "ca": "Català", "ro": "Română", "cs": "Čeština", "sv": "Svenska",
+              "id": "Bahasa Indonesia", "ja": "日本語", "ko": "한국어", "zh": "中文"}
+IDIOMA: dict = {"codigo": "es", "exacto": {}, "plantillas": {}, "cache": {}}
+_PH_IDIOMA = re.compile(r"\{(\d+)\}")
+SIN_TRADUCIR = "\u2060"        # al final de un texto: no se traduce (p. ej. el nombre de cada idioma en su idioma)
+
+
+def carpeta_idiomas() -> Path | None:
+    for c in [APP_DIR / "idiomas"] + ([Path(sys._MEIPASS) / "idiomas"] if hasattr(sys, "_MEIPASS") else []):
+        if c.is_dir():
+            return c
+    return None
+
+
+def idioma_del_sistema() -> str:
+    """El idioma de Windows (o de LANG en Linux/macOS) si YTLoader lo tiene; si no, inglés."""
+    codigo = ""
+    try:
+        if IS_WINDOWS:
+            import ctypes
+            codigo = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), "")
+        else:
+            codigo = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
+    except Exception:
+        codigo = ""
+    codigo = codigo.split("_")[0].split(".")[0].split("-")[0].lower()
+    return codigo if codigo in IDIOMAS_UI else ("es" if not codigo else "en")
+
+
+def cargar_idioma(codigo: str) -> None:
+    IDIOMA.update(codigo="es", exacto={}, plantillas={}, cache={})
+    carpeta = carpeta_idiomas()
+    if codigo == "es" or codigo not in IDIOMAS_UI or carpeta is None:
+        return
+    try:
+        datos = json.loads((carpeta / f"{codigo}.json").read_text(encoding="utf-8"))
+    except Exception:
+        return
+    exacto: dict = {}
+    plantillas: dict = {}
+    for es, otro in datos.items():
+        if not isinstance(es, str) or not isinstance(otro, str):
+            continue
+        if not _PH_IDIOMA.search(es):
+            exacto[es] = otro
+            continue
+        partes = re.split(r"(\{\d+\})", es)
+        orden, patron, literal = [], "", 0
+        for p in partes:
+            m = _PH_IDIOMA.fullmatch(p)
+            if m:
+                orden.append(int(m.group(1)))
+                patron += "(.*?)"
+            else:
+                p = p.replace("{{", "{").replace("}}", "}")
+                patron += re.escape(p)
+                literal += len(p)
+        cubo = partes[0][:2] if partes[0] else ""
+        plantillas.setdefault(cubo, []).append((literal, re.compile(patron, re.S), orden, otro))
+    for lista in plantillas.values():
+        lista.sort(key=lambda x: -x[0])          # la más concreta primero
+    IDIOMA.update(codigo=codigo, exacto=exacto, plantillas=plantillas)
+
+
+def _tr_uno(t: str) -> str | None:
+    ex = IDIOMA["exacto"]
+    r = ex.get(t)
+    if r is not None:
+        return r
+    s = t.strip()
+    if s and s != t and s in ex:
+        return t[:len(t) - len(t.lstrip())] + ex[s] + t[len(t.rstrip()):]
+    for _l, patron, orden, otro in IDIOMA["plantillas"].get(t[:2], []) + IDIOMA["plantillas"].get("", []):
+        m = patron.fullmatch(t)
+        if m:
+            valores = {i: ex.get(v, v) for i, v in zip(orden, m.groups())}
+            return _PH_IDIOMA.sub(lambda x: valores.get(int(x.group(1)), x.group(0)), otro) \
+                .replace("{{", "{").replace("}}", "}")
+    return None
+
+
+def tr(texto):
+    """El texto en el idioma elegido (si no está en el catálogo, tal cual)."""
+    if IDIOMA["codigo"] == "es" or not isinstance(texto, str) or len(texto) < 2 or texto.startswith("["):
+        return texto
+    if texto.endswith(SIN_TRADUCIR):
+        return texto[:-1]
+    cache = IDIOMA["cache"]
+    if texto in cache:
+        return cache[texto]
+    r = _tr_uno(texto)
+    if r is None:
+        r = "\n".join(_tr_uno(l) or l for l in texto.split("\n")) if "\n" in texto else texto
+    if len(cache) > 4000:
+        cache.clear()
+    cache[texto] = r
+    return r
+
+
+def _instalar_traduccion() -> None:
+    """Engancha la traducción a Tk: texto de widgets, menús, pestañas, columnas, títulos y ventanas de aviso."""
+    claves = ("text", "label", "title", "-text", "-label", "-title")
+
+    def traducir_dict(d):
+        if not isinstance(d, dict) or IDIOMA["codigo"] == "es" or not any(k in d for k in claves):
+            return d
+        return {k: (tr(v) if k in claves and isinstance(v, str) else v) for k, v in d.items()}
+
+    opciones = tk.Misc._options
+
+    def _options(self, cnf, kw=None):
+        return opciones(self, traducir_dict(cnf), traducir_dict(kw))
+    tk.Misc._options = _options
+
+    formato = ttk._format_optdict
+
+    def _format_optdict(optdict, script=False, ignore=None):
+        return formato(traducir_dict(optdict), script, ignore)
+    ttk._format_optdict = _format_optdict
+
+    titulo = tk.Wm.wm_title
+
+    def wm_title(self, string=None):
+        return titulo(self, tr(string) if isinstance(string, str) else string)
+    tk.Wm.wm_title = tk.Wm.title = wm_title
+
+    _instalar_combos()
+
+    mostrar = messagebox._show
+
+    def _show(title=None, message=None, *args, **kw):
+        if "detail" in kw:
+            kw["detail"] = tr(kw["detail"])
+        return mostrar(tr(title), tr(message), *args, **kw)
+    messagebox._show = _show
+
+
+class TextoVar(tk.StringVar):
+    """Variable de un texto que se ve (estado, contadores…): se traduce cada vez que cambia."""
+
+    def __init__(self, master=None, value=None, name=None) -> None:
+        super().__init__(master, tr(value) if isinstance(value, str) else value, name)
+
+    def set(self, value) -> None:
+        super().set(tr(value) if isinstance(value, str) else value)
+
+
+def _instalar_combos() -> None:
+    """Listas desplegables: se ven traducidas, pero el programa sigue recibiendo el valor original en español
+    (así lo guardado en config.json vale para cualquier idioma)."""
+    C = ttk.Combobox
+    iniciar, configurar, leer, poner = C.__init__, C.configure, C.get, C.set
+
+    def traducidos(self, valores):
+        if valores is None or isinstance(valores, str):
+            return valores
+        inverso = self.__dict__.setdefault("_tr_inverso", {})
+        salida = []
+        for v in valores:
+            if isinstance(v, str):
+                t = tr(v)
+                inverso[t] = v
+                salida.append(t)
+            else:
+                salida.append(v)
+        return salida
+
+    def original(self, texto):
+        return self.__dict__.get("_tr_inverso", {}).get(texto, texto) if isinstance(texto, str) else texto
+
+    def enlazar(self, var, master):
+        """Una variable «visible» (traducida) por lista; sigue a la variable original aunque se cambie después."""
+        previo = self.__dict__.get("_tr_enlace")
+        if previo:
+            try:
+                previo[0].trace_remove("write", previo[1])
+            except (tk.TclError, ValueError):
+                pass
+        visible = self.__dict__.get("_tr_visible")
+        if visible is None:
+            visible = tk.StringVar(master=master)
+            self._tr_visible = visible
+
+            def desde_visible(*_a) -> None:
+                actual = self.__dict__.get("_tr_var")
+                if actual is None or self.__dict__.get("_tr_bloqueo"):
+                    return
+                self._tr_bloqueo = True
+                try:
+                    actual.set(original(self, visible.get()))
+                except tk.TclError:
+                    pass
+                finally:
+                    self._tr_bloqueo = False
+            visible.trace_add("write", desde_visible)
+        self._tr_var = var
+
+        def desde_original(*_a) -> None:
+            if self.__dict__.get("_tr_bloqueo"):
+                return
+            self._tr_bloqueo = True
+            try:
+                visible.set(tr(str(var.get())))
+            except tk.TclError:
+                pass
+            finally:
+                self._tr_bloqueo = False
+        self._tr_enlace = (var, var.trace_add("write", desde_original))
+        desde_original()
+        return visible
+
+    def preparar(self, opciones: dict, master) -> dict:
+        if IDIOMA["codigo"] == "es" or not opciones:
+            return opciones
+        opciones = dict(opciones)
+        if "values" in opciones:
+            opciones["values"] = traducidos(self, opciones["values"])
+        if isinstance(opciones.get("textvariable"), tk.Variable):
+            opciones["textvariable"] = enlazar(self, opciones["textvariable"], master)
+        return opciones
+
+    def __init__(self, master=None, **kw):
+        iniciar(self, master, **preparar(self, kw, master))
+
+    def configure(self, cnf=None, **kw):
+        if isinstance(cnf, dict):
+            cnf = preparar(self, cnf, self)
+        return configurar(self, cnf, **preparar(self, kw, self))
+
+    def get(self):
+        return original(self, leer(self))
+
+    def set(self, value):
+        return poner(self, tr(value) if isinstance(value, str) else value)
+
+    C.__init__ = __init__
+    C.configure = C.config = configure
+    C.get = get
+    C.set = set
+
+
+try:
+    _instalar_traduccion()
+except Exception:            # si una versión de Tk cambia algo, YTLoader sigue (en español)
+    pass
 
 
 def load_config() -> dict:
@@ -1983,6 +2388,50 @@ def extra_spec(job: Job) -> tuple[str, list[str]] | None:
     return table.get(job.fmt)
 
 
+# Velocidad de descarga (Ver → Velocidad de descarga): conexiones a la vez por archivo.
+# yt-dlp: trozos (fragmentos DASH/HLS) que baja en paralelo; ytl-mds: su perfil de energía.
+VELOCIDADES = {"ahorro": ("🔋 Ahorro (2 conexiones)", 2),
+               "equilibrado": ("⚖ Equilibrado (4 conexiones)", 4),
+               "rendimiento": ("🚀 Rápido (8 conexiones)", 8)}
+VELOCIDAD = {"perfil": "equilibrado", "workers": 4}    # «personalizado»: el número de «workers» (1-16)
+# Fluidez del video (Ver → Fluidez del video): 0 = lo que haya; 60/120 = se prefiere (si no existe, la mejor)
+FPS_OPCIONES = {0: "Normal (la que tenga el video)", 60: "60 fps", 120: "120 fps (si el video los tiene)"}
+FPS_VIDEO = {"fps": 0}
+# Códec de video (Ver → Códec de video): «fluido» = VP9 antes que AV1/HDR; «calidad» = el mejor que haya (AV1/HDR)
+CODEC_OPCIONES = {"fluido": "▶ Fluido en esta PC (VP9, recomendado)", "calidad": "💎 Máxima calidad (AV1 / HDR)"}
+CODEC_VIDEO = {"modo": "fluido"}
+# Canales de audio (Ver → Canales de audio): se aplican a música y video al terminar la descarga
+CANALES_OPCIONES = {"original": "Original (sin cambios)", "estereo": "🎧 Estéreo (2 canales)", "mono": "🔈 Mono (1 canal)"}
+CANALES_AUDIO = {"modo": "estereo"}
+# Códec con el que se rehace solo la pista de audio, según el contenedor
+_CODEC_AUDIO = {".mp3": ["-c:a", "libmp3lame", "-q:a", "2"], ".m4a": ["-c:a", "aac", "-b:a", "192k"],
+                ".mp4": ["-c:a", "aac", "-b:a", "192k"], ".mov": ["-c:a", "aac", "-b:a", "192k"],
+                ".mkv": ["-c:a", "aac", "-b:a", "192k"], ".aac": ["-c:a", "aac", "-b:a", "192k"],
+                ".webm": ["-c:a", "libopus", "-b:a", "128k"], ".opus": ["-c:a", "libopus", "-b:a", "128k"],
+                ".ogg": ["-c:a", "libvorbis", "-q:a", "5"], ".flac": ["-c:a", "flac"],
+                ".wav": ["-c:a", "pcm_s16le"], ".aiff": ["-c:a", "pcm_s16be"]}
+
+
+def canales_del_archivo(ruta: Path) -> list[int]:
+    """Canales de cada pista de audio (vacío si no hay audio o no hay ffprobe)."""
+    probe = ffprobe_path()
+    if not probe:
+        return []
+    try:
+        r = subprocess.run([probe, "-v", "error", "-select_streams", "a", "-show_entries", "stream=channels",
+                            "-of", "csv=p=0", str(ruta)], capture_output=True, text=True, timeout=60,
+                           creationflags=NO_WINDOW)
+        return [int(x) for x in r.stdout.split() if x.strip().isdigit()]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
+def conexiones() -> int:
+    if VELOCIDAD["perfil"] == "personalizado":
+        return max(1, min(16, int(VELOCIDAD.get("workers") or 4)))
+    return VELOCIDADES.get(VELOCIDAD["perfil"], VELOCIDADES["equilibrado"])[1]
+
+
 def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) -> list[str]:
     # Preferencia independiente: permite quitar el prefijo 001 - de los archivos de playlist.
     # Se lee de la configuración existente para no alterar el motor ni las estructuras de Job.
@@ -2005,10 +2454,14 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
     if job.live:
         # En directo se conserva el .part (MPEG-TS, reproducible) para poder finalizarlo al detener.
         cmd += ["--hls-use-mpegts"]
+    else:
+        cmd += ["--concurrent-fragments", str(conexiones())]
     if FFMPEG_OVERRIDE:
         cmd += ["--ffmpeg-location", FFMPEG_OVERRIDE]
     elif (APP_DIR / f"ffmpeg{EXE}").is_file():
-        cmd += ["--ffmpeg-location", str(APP_DIR)]
+        # La ruta exacta del .exe, no la carpeta: si junto a él hay una carpeta «ffmpeg», yt-dlp la toma por el
+        # programa, cree que no hay ffmpeg y deja el video y el audio sin unir (sin sonido).
+        cmd += ["--ffmpeg-location", str(APP_DIR / f"ffmpeg{EXE}")]
 
     if job.kind == "music":
         audio_fmt = "flac" if job.fmt in EXTRA_AUDIO else AUDIO_NATIVE.get(job.fmt, "mp3")
@@ -2050,6 +2503,11 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
             selector = f"bv*[height<={height}]+ba/b[height<={height}]/wv*+wa/w"
         else:
             selector = "bv*+ba/b"
+        fps = int(FPS_VIDEO["fps"] or 0)
+        if fps and not job.live and not multi and not (a_langs and a_langs != "all"):
+            # ytl-mds 2.0 (también en el motor clásico): primero 120 → 60 fps, sin bajar de resolución por ello
+            filtro = f"[height<={height}]" if height else ""
+            selector = "".join(f"bv*{filtro}[fps>={f}]+ba/" for f in (120, 60) if f <= fps) + selector
         cmd += ["-f", selector]
         if job.fmt in EXTRA_VIDEO or job.live:
             cmd += ["--merge-output-format", "mkv"]  # intermedio; luego convierte ffmpeg
@@ -2063,9 +2521,18 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
             else:
                 # --recode-video garantiza el contenedor final exacto (conversión estricta).
                 cmd += ["--merge-output-format", merge, "--recode-video", job.fmt]
+                fps_s = "fps," if FPS_VIDEO["fps"] else ""
+                fps_s += "vcodec:vp9," if CODEC_VIDEO["modo"] == "fluido" else ""
                 if job.fmt == "mp4" and not multi:
-                    # Prioriza H.264/AAC por compatibilidad (en MP4 limita el tope a ~1080p).
-                    cmd += ["-S", "vcodec:h264,res,acodec:aac"]
+                    if height > 1080:
+                        # 2K/4K/8K: H.264 no existe a esa resolución; primero la resolución (VP9/AV1 dentro del MP4)
+                        cmd += ["-S", f"res,{fps_s}channels:2,acodec:aac"]
+                    else:
+                        # Prioriza H.264/AAC por compatibilidad (en MP4 limita el tope a ~1080p).
+                        cmd += ["-S", f"vcodec:h264,res,{fps_s.replace('vcodec:vp9,', '')}channels:2,acodec:aac"]
+                elif not multi:
+                    # Audio estéreo antes que 5.1 (E-AC-3/Dolby): muchos reproductores dejan mudo el multicanal
+                    cmd += ["-S", f"res,{fps_s}channels:2"]
         if job.subtitles:
             langs = (job.sub_langs or "es,en.*").strip()
             sub_fmt = job.sub_format if job.sub_format in ("srt", "vtt") else "srt"
@@ -2079,6 +2546,250 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
                 cmd += ["--no-embed-subs"]
     cmd.append(job.url)
     return cmd
+
+
+# ============================================================================
+# Subtítulos con IA: si el video no trae subtítulos en el idioma pedido, Whisper (whisper.cpp, sin internet)
+# escribe lo que se dice y, si hace falta, un traductor sin internet (modelos de Argos Translate con
+# ctranslate2 + sentencepiece) lo pasa al idioma pedido. Después ffmpeg los junta como pidió el usuario
+# (archivo aparte, pista seleccionable o quemados en la imagen).
+# ============================================================================
+SUBS_IA = {"activo": True, "modelo": "base", "guardar": None}     # modelo: base (rápido) | small (preciso)
+MODELOS_WHISPER = {"base": "⚡ Rápido", "small": "🎯 Preciso (más lento)"}
+DATOS_DIR = SONIDOS_DIR.parent                      # %LOCALAPPDATA%\YTLoader
+TRADUCTOR_DIR = DATOS_DIR / "traductor"
+ARGOS_INDICE = "https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json"
+IDIOMAS_ISO3 = {"es": "spa", "en": "eng", "pt": "por", "fr": "fra", "it": "ita", "de": "deu", "nl": "nld",
+                "ru": "rus", "ja": "jpn", "zh": "zho", "ko": "kor", "ar": "ara", "tr": "tur", "pl": "pol",
+                "uk": "ukr", "ca": "cat", "sv": "swe", "hi": "hin", "id": "ind", "vi": "vie"}
+_SUBS_IA_VAR = None
+_SUBS_MODELO_VAR = None
+
+
+def subs_modelo_var():
+    """Modelo de Whisper elegido (compartido por las pestañas). Guarda el texto visible del combobox."""
+    global _SUBS_MODELO_VAR
+    if _SUBS_MODELO_VAR is None:
+        _SUBS_MODELO_VAR = tk.StringVar(value=MODELOS_WHISPER.get(SUBS_IA["modelo"], MODELOS_WHISPER["base"]))
+
+        def cambio(*_a) -> None:
+            SUBS_IA["modelo"] = next((k for k, v in MODELOS_WHISPER.items() if v == _SUBS_MODELO_VAR.get()), "base")
+            if callable(SUBS_IA["guardar"]):
+                SUBS_IA["guardar"]()
+        _SUBS_MODELO_VAR.trace_add("write", cambio)
+    return _SUBS_MODELO_VAR
+
+
+def subs_ia_var():
+    """Casilla «generar con IA» compartida por todas las pestañas (se guarda en config.json)."""
+    global _SUBS_IA_VAR
+    if _SUBS_IA_VAR is None:
+        _SUBS_IA_VAR = tk.BooleanVar(value=bool(SUBS_IA["activo"]))
+
+        def cambio(*_a) -> None:
+            SUBS_IA["activo"] = bool(_SUBS_IA_VAR.get())
+            if callable(SUBS_IA["guardar"]):
+                SUBS_IA["guardar"]()
+        _SUBS_IA_VAR.trace_add("write", cambio)
+    return _SUBS_IA_VAR
+
+
+def _carpetas_whisper() -> list[Path]:
+    """Junto al programa (instalado), en los datos del usuario y, al probar desde el código, en deps/<arq>/whisper."""
+    arq = "x64" if sys.maxsize > 2 ** 32 else "x86"
+    return [APP_DIR / "whisper", DATOS_DIR / "whisper", APP_DIR / "deps" / arq / "whisper"]
+
+
+def whisper_cli() -> Path | None:
+    nombre = "whisper-cli" + EXE
+    for carpeta in _carpetas_whisper():
+        if (carpeta / nombre).is_file():
+            return carpeta / nombre
+    encontrado = shutil.which("whisper-cli")
+    return Path(encontrado) if encontrado else None
+
+
+def whisper_modelo() -> Path | None:
+    """El modelo elegido (base o small); si no está, el otro."""
+    carpetas = _carpetas_whisper()
+    orden = ["small", "base"] if SUBS_IA.get("modelo") == "small" else ["base", "small"]
+    for nombre in [f"ggml-{o}{s}.bin" for o in orden for s in ("-q5_1", "")]:
+        for c in carpetas:
+            if (c / nombre).is_file():
+                return c / nombre
+    for c in carpetas:
+        otros = sorted(c.glob("ggml-*.bin")) if c.is_dir() else []
+        if otros:
+            return otros[0]
+    return None
+
+
+def traductor_disponible() -> bool:
+    try:
+        import ctranslate2  # noqa: F401
+        import sentencepiece  # noqa: F401
+        import sacremoses  # noqa: F401
+        import subword_nmt  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def idiomas_pedidos(sub_langs: str) -> list[str]:
+    """«es,en.*» → ['es', 'en']. «all» (o nada válido) → [] = el idioma que se habla en el video."""
+    salida: list[str] = []
+    for parte in re.split(r"[,\s]+", (sub_langs or "").lower()):
+        codigo = re.match(r"^([a-z]{2,3})(?![a-z])", parte.strip("^-"))
+        if codigo and codigo.group(1) not in ("all", "liv") and codigo.group(1) not in salida:
+            salida.append(codigo.group(1))
+    return salida
+
+
+def _leer_srt(ruta: Path) -> list[tuple[str, str]]:
+    """[(tiempos, texto)] de un .srt."""
+    bloques = []
+    for trozo in re.split(r"\r?\n\s*\r?\n", ruta.read_text(encoding="utf-8", errors="replace").strip()):
+        lineas = [l for l in trozo.splitlines() if l.strip()]
+        i = next((k for k, l in enumerate(lineas) if "-->" in l), None)
+        if i is not None:
+            bloques.append((lineas[i].strip(), "\n".join(lineas[i + 1:]).strip()))
+    return bloques
+
+
+def _escribir_srt(ruta: Path, bloques: list[tuple[str, str]]) -> None:
+    ruta.write_text("".join(f"{n}\n{t}\n{x}\n\n" for n, (t, x) in enumerate(bloques, 1)), encoding="utf-8")
+
+
+def _troceador(ruta: Path, origen: str, destino: str):
+    """(trocear, juntar) del paquete: SentencePiece (paquetes viejos) o BPE de subword-nmt + Moses (los 1.9)."""
+    if (ruta / "sentencepiece.model").is_file():
+        import sentencepiece
+        sp = sentencepiece.SentencePieceProcessor(model_file=str(ruta / "sentencepiece.model"))
+        return ((lambda texto: sp.encode(texto, out_type=str)),
+                (lambda piezas: re.sub(r" {2,}", " ", sp.decode(piezas).replace("\u2581", " ")).strip()))
+    from sacremoses import MosesDetokenizer, MosesPunctNormalizer, MosesTokenizer
+    from subword_nmt.apply_bpe import BPE
+    with open(ruta / "bpe.model", encoding="utf-8") as fh:
+        bpe = BPE(fh)
+    normal, tok, detok = MosesPunctNormalizer(lang=origen), MosesTokenizer(lang=origen), MosesDetokenizer(lang=destino)
+
+    def trocear(texto: str) -> list[str]:
+        return bpe.process_line(" ".join(tok.tokenize(normal.normalize(texto), escape=False))).split()
+
+    def juntar(piezas: list[str]) -> str:
+        return detok.detokenize(" ".join(piezas).replace("@@ ", "").replace("@@", "").split())
+    return trocear, juntar
+
+
+class TraductorIA:
+    """Traduce texto sin internet con los modelos de Argos Translate (se descargan la primera vez)."""
+
+    def __init__(self, log) -> None:
+        self.log = log
+        self._indice: list | None = None
+        self._cargados: dict = {}
+
+    def _paquetes(self) -> list:
+        if self._indice is None:
+            req = urllib.request.Request(ARGOS_INDICE, headers={"User-Agent": "YTLoader"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                self._indice = json.loads(r.read().decode("utf-8"))
+        return self._indice
+
+    def _ruta(self, origen: str, destino: str, detener) -> Path | None:
+        """Carpeta del modelo origen→destino (lo descarga si falta)."""
+        carpeta = TRADUCTOR_DIR / f"{origen}_{destino}"
+        listo = next((p for p in carpeta.glob("*") if (p / "model").is_dir() and
+                      ((p / "sentencepiece.model").is_file() or (p / "bpe.model").is_file())),
+                     None) if carpeta.is_dir() else None
+        if listo:
+            return listo
+        paquete = next((p for p in self._paquetes() if p.get("from_code") == origen and p.get("to_code") == destino), None)
+        if paquete is None:
+            return None
+        url = (paquete.get("links") or [""])[0]
+        if not url.startswith("https://"):
+            return None
+        self.log(f"   🌐 Descargando el traductor {origen}→{destino} (solo la primera vez, unos 100 MB)…", "info")
+        TRADUCTOR_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = TRADUCTOR_DIR / f"{origen}_{destino}.descargando"
+        req = urllib.request.Request(url, headers={"User-Agent": "YTLoader"})
+        with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as fh:
+            while True:
+                if detener():
+                    raise InterruptedError
+                bloque = r.read(1 << 20)
+                if not bloque:
+                    break
+                fh.write(bloque)
+        try:
+            with zipfile.ZipFile(tmp) as z:
+                for nombre in z.namelist():            # nada fuera de la carpeta (rutas con «..» o absolutas)
+                    if nombre.startswith(("/", "\\")) or ".." in Path(nombre).parts:
+                        raise ValueError(f"ruta no válida en el paquete: {nombre}")
+                z.extractall(carpeta)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return next((p for p in carpeta.glob("*") if (p / "model").is_dir()), None)
+
+    def _par(self, origen: str, destino: str, lineas: list[str], detener) -> list[str]:
+        ruta = self._ruta(origen, destino, detener)
+        if ruta is None:
+            raise LookupError(f"no hay traductor {origen}→{destino}")
+        if ruta not in self._cargados:
+            import ctranslate2
+            self._cargados[ruta] = (ctranslate2.Translator(str(ruta / "model"), device="cpu", compute_type="int8"),
+                                    _troceador(ruta, origen, destino))
+        traductor, (trocear, juntar) = self._cargados[ruta]
+        salida: list[str] = []
+        for i in range(0, len(lineas), 32):
+            if detener():
+                raise InterruptedError
+            lote = [trocear(l or " ") for l in lineas[i:i + 32]]
+            salida += [juntar(r.hypotheses[0]) for r in traductor.translate_batch(lote, beam_size=2)]
+        return salida
+
+    def traducir(self, lineas: list[str], origen: str, destino: str, detener) -> list[str]:
+        if origen == destino:
+            return lineas
+        try:
+            return self._par(origen, destino, lineas, detener)
+        except LookupError:
+            if "en" in (origen, destino):
+                raise
+            return self._par("en", destino, self._par(origen, "en", lineas, detener), detener)   # pasando por inglés
+
+
+def subtitulos_del_video(video: Path) -> dict[str, Path]:
+    """Subtítulos que ya hay junto al video: {'es': Path(«video.es.srt»), 'en': …}."""
+    hay: dict[str, Path] = {}
+    for ext in ("srt", "vtt", "ass"):
+        for q in video.parent.glob(glob_escape(video.stem) + f".*.{ext}"):
+            idioma = q.name[len(video.stem) + 1:-(len(ext) + 1)].lower()
+            codigo = re.match(r"[a-z]{2,3}", idioma)
+            if codigo and q.stat().st_size > 0:
+                hay.setdefault(codigo.group(0), q)
+    return hay
+
+
+def glob_escape(texto: str) -> str:
+    return re.sub(r"([\[\]*?])", r"[\1]", texto)
+
+
+def pistas_subtitulos(video: Path) -> list[str]:
+    """Idiomas (2 letras si se puede) de las pistas de subtítulos metidas en el video."""
+    probe = ffprobe_path()
+    if not probe:
+        return []
+    try:
+        res = subprocess.run([probe, "-v", "error", "-select_streams", "s", "-show_entries", "stream_tags=language",
+                              "-of", "csv=p=0", str(video)], capture_output=True, text=True, timeout=60,
+                             creationflags=NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    inverso = {v: k for k, v in IDIOMAS_ISO3.items()}
+    return [inverso.get(l.strip().lower(), l.strip().lower()[:2] or "und") for l in res.stdout.splitlines()
+            if res.returncode == 0]
 
 
 class DownloadManager:
@@ -2097,6 +2808,7 @@ class DownloadManager:
         self.batch: list[Job] = []  # tarea actual (para el progreso global)
         self.last_batch: dict = {}  # resultado de la última tarea (lo lee la interfaz)
         self._last_live_emit = 0.0
+        self._traductor: TraductorIA | None = None    # subtítulos con IA (se crea al primer uso)
 
     @property
     def running(self) -> bool:
@@ -2140,6 +2852,7 @@ class DownloadManager:
         scan_state = "skipped"
         total = len(jobs)
         finished: list[tuple[Job, list[Path]]] = []
+        fallidos: list[Job] = []
         try:
             for index, job in enumerate(jobs, start=1):
                 if self.stop_event.is_set():
@@ -2150,6 +2863,8 @@ class DownloadManager:
                 self.emit("status", job, STATUS_RUNNING)
                 self.emit("progress", 0.0, job)
                 result, files = self._download(job)
+                if result == "ok" and files and CANALES_AUDIO["modo"] != "original" and not job.live:
+                    files = [self._ajustar_canales(f) for f in files]
                 if files and result != "cancelled":
                     finished.append((job, files))
                 if result == "ok":
@@ -2161,6 +2876,7 @@ class DownloadManager:
                 else:
                     fail += 1
                     job.error_text = self._last_error
+                    fallidos.append(job)
                     self.emit("status", job, STATUS_ERROR)
             if scan and finished and not self.stop_event.is_set():
                 states = []
@@ -2178,7 +2894,7 @@ class DownloadManager:
             write_crash_log(text)
             self.log(text, "error")
         finally:
-            self.last_batch = {"finished": finished, "ok": ok, "fail": fail, "paused": self.pausing,
+            self.last_batch = {"finished": finished, "ok": ok, "fail": fail, "paused": self.pausing, "fallidos": fallidos,
                                "cancelled": self.stop_event.is_set() and not self.pausing}
             self.emit("batch_done", ok, fail, scan_state)
 
@@ -2245,12 +2961,188 @@ class DownloadManager:
             except OSError:
                 pass
 
+        if result == "ok" and files and job.kind == "video" and job.subtitles and SUBS_IA["activo"]:
+            files = self._subtitulos_ia(job, files)
         if result == "ok" and files and job.kind == "video" and job.subtitles and job.sub_mode == "burn":
             files = self._burn_subtitles(job, files)
         if result != "cancelled" and files and extra_spec(job) is not None:
             self.emit("statusbar", f"Convirtiendo a {job.fmt.upper()}…")
             files = self._convert_extras(job, files)
         return result, files
+
+    # ---- canales de audio (estéreo / mono)
+    def _ajustar_canales(self, ruta: Path) -> Path:
+        """Pasa el audio a estéreo (solo si tiene más de 2 canales) o a mono; el video no se toca."""
+        objetivo = 1 if CANALES_AUDIO["modo"] == "mono" else 2
+        codec = _CODEC_AUDIO.get(ruta.suffix.lower())
+        canales = canales_del_archivo(ruta) if ruta.is_file() else []
+        ffmpeg = ffmpeg_path()
+        if not codec or not ffmpeg or not canales:
+            return ruta
+        if all(c == objetivo for c in canales) or (objetivo == 2 and all(c <= 2 for c in canales)):
+            return ruta                       # ya está como se pidió (un audio mono no se «inventa» en estéreo)
+        nombre = "mono" if objetivo == 1 else "estéreo"
+        self.emit("statusbar", f"Pasando el audio a {nombre}…")
+        temp_out = ruta.with_name(ruta.stem + ".ytl-canales" + ruta.suffix)
+        cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(ruta), "-map", "0", "-c", "copy",
+               *codec, "-ac", str(objetivo)]
+        if ruta.suffix.lower() == ".mp3":
+            cmd += ["-id3v2_version", "3"]
+        cmd.append(str(temp_out))
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=3600, creationflags=NO_WINDOW)
+            ok = r.returncode == 0 and temp_out.is_file() and temp_out.stat().st_size > 0
+        except (OSError, subprocess.SubprocessError):
+            ok, r = False, None
+        if ok:
+            os.replace(temp_out, ruta)
+            self.log(f"   🎧 Audio pasado a {nombre}: {ruta.name}", "ok")
+        else:
+            temp_out.unlink(missing_ok=True)
+            detalle = r.stderr.decode("utf-8", "replace")[-300:] if r is not None else ""
+            self.log(f"   ⚠ No se pudo pasar el audio a {nombre}; se deja como estaba. {detalle}", "warn")
+        return ruta
+
+    # ---- subtítulos con IA (Whisper + traductor sin internet)
+    def _subtitulos_ia(self, job: Job, files: list[Path]) -> list[Path]:
+        """Genera los subtítulos que falten en los idiomas pedidos; deja el video como estaba si algo falla."""
+        detener = self.stop_event.is_set
+        pedidos = idiomas_pedidos(job.sub_langs)
+        cli, modelo, ffmpeg = whisper_cli(), whisper_modelo(), ffmpeg_path()
+        for video in files:
+            if detener():
+                break
+            if not video.is_file() or video.suffix.lower() not in (".mp4", ".mkv", ".webm", ".mov"):
+                continue
+            hay = set(subtitulos_del_video(video)) | set(pistas_subtitulos(video))
+            faltan = [l for l in pedidos if l not in hay] if pedidos else ([] if hay else ["*"])
+            if not faltan:
+                continue
+            if not (cli and modelo and ffmpeg):
+                que = "Whisper" if not (cli and modelo) else "FFmpeg"
+                self.log(f"⚠ {video.name} no trae subtítulos ({', '.join(faltan)}) y no se pueden generar: "
+                         f"falta {que}.", "warn")
+                continue
+            carpeta_tmp = Path(tempfile.mkdtemp(prefix="ytl_whisper_"))
+            try:
+                srt_hablado, hablado = self._transcribir(video, cli, modelo, ffmpeg, carpeta_tmp)
+                nuevos: list[tuple[str, Path]] = []
+                for idioma in faltan:
+                    destino = hablado if idioma == "*" else idioma
+                    ruta = video.with_name(f"{video.stem}.{destino}.srt")
+                    if destino in hay or ruta.exists() or destino in (n for n, _r in nuevos):
+                        continue
+                    if destino == hablado:
+                        shutil.copyfile(srt_hablado, ruta)
+                    elif hablado == "und" or not traductor_disponible():
+                        self.log(f"   ⚠ No se pueden traducir los subtítulos a «{destino}» "
+                                 f"({'no se reconoció el idioma' if hablado == 'und' else 'falta el traductor en esta versión'}); "
+                                 f"se guardan en el idioma del video.", "warn")
+                        destino = hablado
+                        ruta = video.with_name(f"{video.stem}.{destino}.srt")
+                        if ruta.exists() or destino in (n for n, _r in nuevos):
+                            continue
+                        shutil.copyfile(srt_hablado, ruta)
+                    else:
+                        if self._traductor is None:
+                            self._traductor = TraductorIA(self.log)
+                        bloques = _leer_srt(srt_hablado)
+                        self.emit("statusbar", f"Traduciendo subtítulos a «{destino}»…")
+                        textos = self._traductor.traducir([x for _t, x in bloques], hablado, destino, detener)
+                        _escribir_srt(ruta, [(t, x) for (t, _x), x in zip(bloques, textos)])
+                    nuevos.append((destino, ruta))
+                    self.log(f"   ✨ Subtítulos «{destino}» generados con IA: {ruta.name}", "ok")
+                if job.sub_format == "vtt":
+                    convertidos = []
+                    for idioma, ruta in nuevos:
+                        vtt = ruta.with_suffix(".vtt")
+                        r = subprocess.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(ruta), str(vtt)],
+                                           capture_output=True, timeout=120, creationflags=NO_WINDOW)
+                        if r.returncode == 0 and vtt.is_file():
+                            ruta.unlink(missing_ok=True)
+                            ruta = vtt
+                        convertidos.append((idioma, ruta))
+                    nuevos = convertidos
+                if job.sub_mode == "embed" and nuevos:
+                    self._meter_subtitulos(video, nuevos, ffmpeg)
+            except InterruptedError:
+                break
+            except Exception as exc:
+                self.log(f"⚠ No se pudieron generar los subtítulos con IA de {video.name}: {exc}", "warn")
+                write_crash_log(traceback.format_exc())
+            finally:
+                shutil.rmtree(carpeta_tmp, ignore_errors=True)
+        return files
+
+    def _transcribir(self, video: Path, cli: Path, modelo: Path, ffmpeg: str, tmp: Path) -> tuple[Path, str]:
+        """Audio del video → .srt en el idioma hablado. Devuelve (ruta, código del idioma o «und»)."""
+        self.log(f"🎙 {video.name}: no trae subtítulos; escuchando el audio con Whisper ({modelo.stem})…", "info")
+        self.emit("statusbar", "Generando subtítulos con IA: preparando el audio…")
+        wav = tmp / "audio.wav"
+        r = subprocess.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video), "-vn", "-ac", "1",
+                            "-ar", "16000", "-c:a", "pcm_s16le", str(wav)],
+                           capture_output=True, timeout=7200, creationflags=NO_WINDOW)
+        if r.returncode != 0 or not wav.is_file():
+            raise RuntimeError("FFmpeg no pudo sacar el audio: " + r.stderr.decode("utf-8", "replace")[-300:])
+        hilos = max(1, min(8, os.cpu_count() or 2))
+        cmd = [str(cli), "-m", str(modelo), "-f", str(wav), "-l", "auto", "-osrt", "-of", str(tmp / "subs"),
+               "-t", str(hilos), "-pp"]
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                creationflags=NO_WINDOW, cwd=str(cli.parent))
+        with self._lock:
+            self._proc = proc
+        hablado, ultimo = "und", -1
+        try:
+            for linea in io.TextIOWrapper(proc.stdout, encoding="utf-8", errors="replace"):
+                if self.stop_event.is_set():
+                    proc.kill()
+                    raise InterruptedError
+                m = re.search(r"auto-detected language:\s*([a-z]{2,3})", linea)
+                if m:
+                    hablado = m.group(1)
+                    self.log(f"   Idioma que se habla: «{hablado}».", "dim")
+                m = re.search(r"progress\s*=\s*(\d+)%", linea)
+                if m and int(m.group(1)) != ultimo:
+                    ultimo = int(m.group(1))
+                    self.emit("statusbar", f"Generando subtítulos con IA… {ultimo}%")
+            proc.wait(timeout=60)
+        finally:
+            with self._lock:
+                if self._proc is proc:
+                    self._proc = None
+        if self.stop_event.is_set():
+            raise InterruptedError
+        srt = tmp / "subs.srt"
+        if proc.returncode != 0 or not srt.is_file():
+            raise RuntimeError(f"Whisper terminó con código {proc.returncode}")
+        if not _leer_srt(srt):
+            raise RuntimeError("Whisper no encontró voz en el audio")
+        return srt, hablado
+
+    def _meter_subtitulos(self, video: Path, nuevos: list[tuple[str, Path]], ffmpeg: str) -> None:
+        """Pista seleccionable: mete los .srt/.vtt en el video sin recodificar y borra los archivos sueltos."""
+        codec = {".mp4": "mov_text", ".mov": "mov_text", ".mkv": "srt", ".webm": "webvtt"}.get(video.suffix.lower())
+        if codec is None:
+            return
+        ya = len(pistas_subtitulos(video))
+        temp_out = video.with_name(video.stem + ".ytl-subs" + video.suffix)
+        cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(video)]
+        for _idioma, ruta in nuevos:
+            cmd += ["-i", str(ruta)]
+        cmd += ["-map", "0"] + [x for i in range(len(nuevos)) for x in ("-map", str(i + 1))] + ["-c", "copy", "-c:s", codec]
+        for i, (idioma, _ruta) in enumerate(nuevos):
+            cmd += [f"-metadata:s:s:{ya + i}", f"language={IDIOMAS_ISO3.get(idioma, idioma)}"]
+        cmd.append(str(temp_out))
+        r = subprocess.run(cmd, capture_output=True, timeout=3600, creationflags=NO_WINDOW)
+        if r.returncode == 0 and temp_out.is_file() and temp_out.stat().st_size > 0:
+            os.replace(temp_out, video)
+            for _idioma, ruta in nuevos:
+                ruta.unlink(missing_ok=True)
+            self.log(f"   ✔ Subtítulos metidos en {video.name} como pista seleccionable.", "ok")
+        else:
+            temp_out.unlink(missing_ok=True)
+            self.log("   ⚠ No se pudieron meter en el video; se quedan como archivo aparte. "
+                     + r.stderr.decode("utf-8", "replace")[-300:], "warn")
 
     def _burn_subtitles(self, job: Job, files: list[Path]) -> list[Path]:
         """Quema una pista SRT/VTT disponible conservando el original si FFmpeg falla."""
@@ -2613,11 +3505,13 @@ class YtlMdsManager(DownloadManager):
         self.log(f"▶ {job.url}", "info")
         self.log(f"   Motor: ytl-mds   Formato: {job.fmt.upper()}   Destino: {job_out_dir(job)}", "dim")
         try:
-            motor = MotorYTL(str(base), str(MDS_TEMP_DIR), perfil="equilibrado",
+            motor = MotorYTL(str(base), str(MDS_TEMP_DIR), perfil="equilibrado", workers=conexiones(),
+                             fluido=CODEC_VIDEO["modo"] == "fluido",
                              al_evento=lambda e: self._on_mds_event(e, job),
                              carpeta_ffmpeg=ffmpeg if ffmpeg else None)
             final = motor.descargar(job.url, modo=modo, formato=job.fmt, calidad=calidad, id_tarea=job.uid,
                                     control=control, album=album, numero_pista=pista,
+                                    fps=FPS_VIDEO["fps"] if modo == "video" else 0,
                                     subcarpeta=safe_dirname(folder.name) if folder is not None else None)
         except MdsCancelada:
             return "cancelled", []
@@ -2745,7 +3639,7 @@ PALETTES = {"light": LIGHT, "dark": DARK, "aero": AERO, "metro": METRO, "macglas
 # (un zip con un «tema.json» dentro). Solo se leen colores y el nombre de una fuente instalada.
 TEMAS_DIR = APP_DIR / "temas"
 TEMA_MAX_BYTES = 64 * 1024            # tamaño máximo del tema.json
-TEMA_MAX_ARCHIVO = 5 * 1024 * 1024    # tamaño máximo del archivo .ytltema / .json
+TEMA_MAX_ARCHIVO = 60 * 1024 * 1024   # tamaño máximo del archivo .ytltema / .json (con imágenes y sonidos)
 TEMA_CAMPOS_COLOR = ("bg", "surface", "surface_alt", "fg", "fg_muted", "border", "button_bg", "button_fg",
                      "button_hover", "button_active", "accent", "accent_fg", "entry_bg", "entry_fg",
                      "select_bg", "select_fg", "ok", "warn", "error", "info")
@@ -2804,6 +3698,276 @@ def leer_tema(ruta: Path, familias: set[str]) -> tuple[str, str, Palette]:
     ident = "tema-" + (re.sub(r"[^a-z0-9]+", "-", ruta.stem.lower()).strip("-")[:30] or "sin-nombre")
     nombre, paleta = validar_tema(datos, ident, familias)
     return ident, nombre, paleta
+
+
+# ── Personalización completa en un .ytltema ──────────────────────────────────
+# Además de «tema.json» (colores y letra), un .ytltema puede traer «personalizacion.json» con el icono (forma,
+# colores, gorro, imagen, dibujo), los avisos, los mensajes, la pantalla de carga y los sonidos, y sus archivos
+# en «archivos/…». Todo son DATOS: solo se leen nombres conocidos, las imágenes se vuelven a guardar con Pillow
+# (nunca se copian tal cual, salvo un GIF animado ya comprobado) y los sonidos deben ser WAV de verdad.
+PERSONALIZACION_JSON = "personalizacion.json"
+PAQ_MAX_IMAGEN = 15 * 1024 * 1024
+PAQ_MAX_SONIDO = 5 * 1024 * 1024
+PAQ_MAX_TOTAL = 120 * 1024 * 1024      # suma descomprimida (evita «bombas zip»)
+
+
+def _datos_seguros(valor, nivel: int = 0):
+    """Copia de un JSON de terceros con solo tipos simples, textos cortos y tamaños limitados."""
+    if isinstance(valor, bool) or valor is None:
+        return valor
+    if isinstance(valor, (int, float)):
+        return valor if abs(valor) < 1e7 else 0
+    if isinstance(valor, str):
+        return "".join(c for c in valor if c.isprintable())[:200]
+    if nivel >= 4:
+        return None
+    if isinstance(valor, list):
+        return [_datos_seguros(v, nivel + 1) for v in valor[:50]]
+    if isinstance(valor, dict):
+        return {str(k)[:40]: _datos_seguros(v, nivel + 1) for k, v in list(valor.items())[:60]}
+    return None
+
+
+def _nombre_seguro(texto: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", str(texto)).strip("-")[:40] or "dibujo"
+
+
+def exportar_personalizacion(app: "App", destino: Path, nombre: str) -> list[str]:
+    """Crea un .ytltema con el tema activo y toda la personalización. Devuelve lo que se incluyó."""
+    p = app.theme.palette
+    tema = {"nombre": nombre, "base": "oscuro" if _es_oscuro(p.bg) else "claro",
+            **{c: getattr(p, c) for c in TEMA_CAMPOS_COLOR}}
+    if p.font:
+        tema["fuente"] = p.font
+    incluido = ["colores y letra"]
+    archivos: dict[str, bytes] = {}
+    datos: dict = {"version": 1, "creado_con": APP_VERSION}
+
+    spec = icono_spec(app.icon_cfg)
+    icono = {k: spec.get(k, "") for k in ("id", "c1", "c2", "simbolo", "gorro", "forma")}
+    if spec.get("imagen") and Path(spec["imagen"]).is_file():
+        archivos["archivos/icono_fondo.png"] = Path(spec["imagen"]).read_bytes()
+        icono["imagen"] = "archivos/icono_fondo.png"
+    if spec.get("dibujo") and (SIMBOLOS_DIR / f"{spec['dibujo']}.png").is_file():
+        nombre_d = _nombre_seguro(spec["dibujo"])
+        archivos[f"archivos/simbolos/{nombre_d}.png"] = (SIMBOLOS_DIR / f"{spec['dibujo']}.png").read_bytes()
+        icono["dibujo"] = nombre_d
+    datos["icono"] = icono
+    incluido.append(f"icono ({FORMAS_ICONO.get(icono['forma'], '')})")
+
+    iconos_avisos = {}
+    for tipo in AvisosYTL.TIPOS:
+        propio = icono_aviso_propio(tipo)
+        if propio is not None:
+            archivos[f"archivos/avisos/{tipo}.png"] = propio.read_bytes()
+            iconos_avisos[tipo] = f"archivos/avisos/{tipo}.png"
+    datos["avisos"] = {"formas": app.settings.get("formas_avisos", {}), "estilo": app.settings.get("avisos_estilo", {}),
+                       "iconos": iconos_avisos}
+    incluido.append("avisos")
+    datos["mensajes"] = dict(app.settings.get("mensajes", {}))
+    propio_m = DATOS_DIR / ICONO_MENSAJES_ARCHIVO
+    if datos["mensajes"].get("icono") == "propio" and propio_m.is_file():
+        archivos["archivos/icono_mensajes.png"] = propio_m.read_bytes()
+    incluido.append("mensajes")
+
+    splash = dict(splash_cfg(app.settings.get("splash")))
+    propia = splash_imagen_propia()
+    if splash.get("modo") == "imagen" and propia is not None:
+        archivos[f"archivos/{propia.name}"] = propia.read_bytes()
+        splash["imagen"] = f"archivos/{propia.name}"
+    datos["splash"] = splash
+    incluido.append("pantalla de carga")
+
+    sonidos = {}
+    for evento in EVENTOS_SONIDO:
+        valor = eleccion_usuario(evento)
+        if valor is None:
+            continue
+        if valor == "":
+            sonidos[evento] = ""
+            continue
+        ruta = resolver_sonido(valor)
+        if ruta is not None and ruta.suffix.lower() == ".wav" and ruta.stat().st_size <= PAQ_MAX_SONIDO:
+            archivos[f"archivos/sonidos/{evento}.wav"] = ruta.read_bytes()
+            sonidos[evento] = f"archivos/sonidos/{evento}.wav"
+    datos["sonidos"] = sonidos
+    if sonidos:
+        incluido.append(f"{len(sonidos)} sonido(s)")
+
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("tema.json", json.dumps(tema, indent=2, ensure_ascii=False))
+        z.writestr(PERSONALIZACION_JSON, json.dumps(datos, indent=2, ensure_ascii=False))
+        for nombre_a, contenido in archivos.items():
+            z.writestr(nombre_a, contenido)
+    return incluido
+
+
+def leer_personalizacion(ruta: Path) -> tuple[dict, dict[str, bytes]] | None:
+    """Lee «personalizacion.json» y sus archivos (solo los que nombra). None si el .ytltema no trae nada más."""
+    if ruta.suffix.lower() != ".ytltema":
+        return None
+    with zipfile.ZipFile(ruta) as z:
+        try:
+            info = z.getinfo(PERSONALIZACION_JSON)
+        except KeyError:
+            return None
+        if info.file_size > TEMA_MAX_BYTES * 4:
+            raise ValueError("personalizacion.json es demasiado grande")
+        if sum(i.file_size for i in z.infolist()) > PAQ_MAX_TOTAL:
+            raise ValueError("el contenido del tema es demasiado grande")
+        datos = _datos_seguros(json.loads(z.read(info).decode("utf-8-sig")))
+        if not isinstance(datos, dict):
+            raise ValueError("personalizacion.json no es válido")
+        archivos: dict[str, bytes] = {}
+
+        def pedir(nombre: object, limite: int) -> None:
+            if isinstance(nombre, str) and re.fullmatch(r"archivos/[A-Za-z0-9_/.-]{1,80}", nombre) and ".." not in nombre:
+                try:
+                    i = z.getinfo(nombre)
+                except KeyError:
+                    return
+                if i.file_size <= limite:
+                    archivos[nombre] = z.read(i)
+        icono = datos.get("icono") if isinstance(datos.get("icono"), dict) else {}
+        pedir(icono.get("imagen"), PAQ_MAX_IMAGEN)
+        if icono.get("dibujo"):
+            pedir(f"archivos/simbolos/{_nombre_seguro(icono['dibujo'])}.png", PAQ_MAX_IMAGEN)
+        avisos = datos.get("avisos") if isinstance(datos.get("avisos"), dict) else {}
+        for nombre in (avisos.get("iconos") or {}).values() if isinstance(avisos.get("iconos"), dict) else ():
+            pedir(nombre, PAQ_MAX_IMAGEN)
+        splash = datos.get("splash") if isinstance(datos.get("splash"), dict) else {}
+        pedir(splash.get("imagen"), PAQ_MAX_IMAGEN)
+        pedir("archivos/icono_mensajes.png", PAQ_MAX_IMAGEN)
+        for nombre in (datos.get("sonidos") or {}).values() if isinstance(datos.get("sonidos"), dict) else ():
+            pedir(nombre, PAQ_MAX_SONIDO)
+    return datos, archivos
+
+
+def _imagen_de_bytes(contenido: bytes):
+    """Abre una imagen de terceros con límites y la devuelve como RGBA (Pillow) o lanza ValueError."""
+    import io
+    from PIL import Image as PI
+    try:
+        with PI.open(io.BytesIO(contenido)) as im:
+            if max(im.size) > ICONO_MAX_LADO:
+                raise ValueError("imagen demasiado grande")
+            return im.convert("RGBA")
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(f"imagen dañada ({exc})") from None
+
+
+def aplicar_personalizacion(app: "App", datos: dict, archivos: dict[str, bytes]) -> list[str]:
+    """Aplica lo que trae el .ytltema. Cada parte por separado: si una falla, las demás siguen."""
+    hecho, fallos = [], []
+    DATOS_DIR.mkdir(parents=True, exist_ok=True)
+
+    icono = datos.get("icono")
+    if isinstance(icono, dict):
+        try:
+            cfg = {k: icono.get(k) for k in ("id", "c1", "c2", "simbolo", "gorro", "forma")}
+            if icono.get("imagen") in archivos:
+                fondo = _imagen_de_bytes(archivos[icono["imagen"]]).convert("RGB")
+                lado = min(fondo.size)
+                w, h = fondo.size
+                fondo = fondo.crop(((w - lado) // 2, (h - lado) // 2, (w + lado) // 2, (h + lado) // 2)).resize((512, 512))
+                destino = DATOS_DIR / "icono_fondo_tema.png"
+                fondo.save(destino)
+                cfg.update(id=ICONO_PERSONAL, imagen=str(destino))
+            nombre_d = _nombre_seguro(icono.get("dibujo") or "") if icono.get("dibujo") else ""
+            clave_d = f"archivos/simbolos/{nombre_d}.png"
+            if nombre_d and clave_d in archivos:
+                SIMBOLOS_DIR.mkdir(parents=True, exist_ok=True)
+                _imagen_de_bytes(archivos[clave_d]).save(SIMBOLOS_DIR / f"{nombre_d}.png")
+                cfg.update(id=ICONO_PERSONAL, dibujo=nombre_d)
+            app.apply_app_icon(icono_spec(cfg))
+            hecho.append("icono")
+        except Exception as exc:
+            fallos.append(f"icono: {exc}")
+
+    avisos = datos.get("avisos")
+    if isinstance(avisos, dict):
+        try:
+            if isinstance(avisos.get("formas"), dict):
+                app.settings["formas_avisos"] = {k: v for k, v in avisos["formas"].items() if k in AvisosYTL.TIPOS}
+            if isinstance(avisos.get("estilo"), dict):
+                app.settings["avisos_estilo"] = avisos["estilo"]
+            for tipo, nombre in (avisos.get("iconos") or {}).items() if isinstance(avisos.get("iconos"), dict) else ():
+                if tipo in AvisosYTL.TIPOS and nombre in archivos:
+                    img = _imagen_de_bytes(archivos[nombre])
+                    img.thumbnail((128, 128))
+                    lienzo = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+                    lienzo.paste(img, ((128 - img.width) // 2, (128 - img.height) // 2), img)
+                    ICONOS_AVISOS_DIR.mkdir(parents=True, exist_ok=True)
+                    lienzo.save(ICONOS_AVISOS_DIR / f"{tipo}.png")
+            hecho.append("avisos")
+        except Exception as exc:
+            fallos.append(f"avisos: {exc}")
+
+    if isinstance(datos.get("mensajes"), dict):
+        mensajes = dict(datos["mensajes"])
+        try:
+            if mensajes.get("icono") == "propio":
+                contenido = archivos.get("archivos/icono_mensajes.png")
+                if contenido is None:
+                    mensajes["icono"] = "ytloader"
+                else:
+                    img = _imagen_de_bytes(contenido)
+                    img.thumbnail((128, 128))
+                    lienzo = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+                    lienzo.paste(img, ((128 - img.width) // 2, (128 - img.height) // 2), img)
+                    lienzo.save(DATOS_DIR / ICONO_MENSAJES_ARCHIVO)
+        except Exception as exc:
+            mensajes["icono"] = "ytloader"
+            fallos.append(f"icono de los mensajes: {exc}")
+        app.settings["mensajes"] = mensajes
+        hecho.append("mensajes")
+
+    splash = datos.get("splash")
+    if isinstance(splash, dict):
+        try:
+            nuevo = splash_cfg({k: v for k, v in splash.items() if k != "imagen"})
+            if nuevo["modo"] == "imagen":
+                contenido = archivos.get(splash.get("imagen") or "")
+                if contenido is None:
+                    nuevo["modo"] = "disenada"
+                else:
+                    _imagen_de_bytes(contenido)          # que sea una imagen de verdad
+                    temp = DATOS_DIR / ("splash_tema" + (".gif" if contenido[:6] in (b"GIF87a", b"GIF89a") else ".png"))
+                    temp.write_bytes(contenido)
+                    try:
+                        poner_splash_propio(temp)
+                    finally:
+                        temp.unlink(missing_ok=True)
+            app.settings["splash"] = nuevo
+            hecho.append("pantalla de carga")
+        except Exception as exc:
+            fallos.append(f"pantalla de carga: {exc}")
+
+    sonidos = datos.get("sonidos")
+    if isinstance(sonidos, dict):
+        n = 0
+        carpeta = SONIDOS_DIR / "tema"
+        for evento, nombre in sonidos.items():
+            if evento not in EVENTOS_SONIDO:
+                continue
+            if nombre == "":
+                guardar_eleccion(evento, "")
+                n += 1
+                continue
+            contenido = archivos.get(nombre)
+            if contenido and contenido[:4] == b"RIFF" and contenido[8:12] == b"WAVE":
+                carpeta.mkdir(parents=True, exist_ok=True)
+                (carpeta / f"{evento}.wav").write_bytes(contenido)
+                guardar_eleccion(evento, str(carpeta / f"{evento}.wav"))
+                n += 1
+        if n:
+            hecho.append(f"{n} sonido(s)")
+    app.save_settings()
+    for fallo in fallos:
+        app.log(f"⚠ Del tema no se pudo aplicar {fallo}", "warn")
+    return hecho
 
 
 def registrar_tema(ident: str, nombre: str, paleta: Palette) -> None:
@@ -2941,6 +4105,10 @@ ICONOS_PLANTILLAS: list[dict] = [
     {"id": "rojo-amarillo", "nombre": "Rojo y amarillo", "c1": "#D50000", "c2": "#7F0000", "simbolo": "#FFEA00", "gorro": ""},
 ]
 ICONO_PERSONAL = "personal"
+# Forma del icono (vale para cualquier plantilla): el recorte de la ficha
+FORMAS_ICONO = {"redondeado": "Cuadrado redondeado", "circulo": "Círculo", "cuadrado": "Cuadrado",
+                "hexagono": "Hexágono", "octogono": "Octógono", "gota": "Gota", "hoja": "Hoja",
+                "escudo": "Escudo", "sello": "Sello"}
 ICONO_ACTUAL: dict | None = None  # plantilla en uso (la lee la bandeja del sistema)
 
 
@@ -2952,10 +4120,11 @@ def icono_spec(cfg: object) -> dict:
     """Convierte lo guardado en la configuración en una plantilla válida; lo que no sirva vuelve al icono por defecto."""
     defecto = next(p for p in ICONOS_PLANTILLAS if p["id"] == ICONO_DEFECTO)
     if not isinstance(cfg, dict):
-        return dict(defecto)
+        return dict(defecto, forma="redondeado")
+    forma = cfg.get("forma") if cfg.get("forma") in FORMAS_ICONO else "redondeado"
     ident = cfg.get("id")
     if ident != ICONO_PERSONAL:
-        return dict(next((p for p in ICONOS_PLANTILLAS if p["id"] == ident), defecto))
+        return dict(next((p for p in ICONOS_PLANTILLAS if p["id"] == ident), defecto), forma=forma)
     spec = {"id": ICONO_PERSONAL, "nombre": "Personalizado", "imagen": ""}
     for campo, valor_def in (("c1", defecto["c1"]), ("c2", defecto["c2"]), ("simbolo", defecto["simbolo"])):
         valor = cfg.get(campo)
@@ -2965,7 +4134,41 @@ def icono_spec(cfg: object) -> dict:
     spec["imagen"] = imagen if isinstance(imagen, str) and imagen else ""
     dibujo = cfg.get("dibujo")
     spec["dibujo"] = dibujo if isinstance(dibujo, str) and dibujo in simbolos_propios() else ""
+    spec["forma"] = forma
     return spec
+
+
+def mascara_forma(forma: str, lado: int):
+    """Máscara «L» (Pillow) lado×lado con la forma del icono; 255 = dentro."""
+    from PIL import Image as PI, ImageDraw as PD
+    m = PI.new("L", (lado, lado), 0)
+    d = PD.Draw(m)
+    s = lado - 1
+    if forma == "circulo":
+        d.ellipse((0, 0, s, s), fill=255)
+    elif forma == "cuadrado":
+        d.rounded_rectangle((0, 0, s, s), radius=max(1, int(lado * 0.04)), fill=255)
+    elif forma in ("hexagono", "octogono", "sello"):
+        lados, giro = {"hexagono": (6, -90.0), "octogono": (8, -67.5), "sello": (32, -90.0)}[forma]
+        pts = []
+        for k in range(lados):
+            r = lado / 2 if forma != "sello" or k % 2 == 0 else lado * 0.45
+            ang = math.radians(giro + 360 * k / lados)
+            pts.append((lado / 2 + r * math.cos(ang), lado / 2 + r * math.sin(ang)))
+        d.polygon(pts, fill=255)
+    elif forma == "gota":       # círculo con la esquina de arriba a la derecha en punta
+        d.ellipse((0, 0, s, s), fill=255)
+        d.rounded_rectangle((lado // 2, 0, s, lado // 2), radius=int(lado * 0.06), fill=255)
+    elif forma == "hoja":       # dos esquinas muy redondas y dos casi rectas
+        d.rounded_rectangle((0, 0, s, s), radius=int(lado * 0.45), fill=255)
+        d.rounded_rectangle((lado // 2, 0, s, lado // 2), radius=int(lado * 0.06), fill=255)
+        d.rounded_rectangle((0, lado // 2, lado // 2, s), radius=int(lado * 0.06), fill=255)
+    elif forma == "escudo":
+        d.polygon([(0, 0), (s, 0)] + _bezier((s, lado * 0.5), (s, lado * 0.82), (lado / 2, s))
+                  + _bezier((lado / 2, s), (0, lado * 0.82), (0, lado * 0.5)), fill=255)
+    else:                       # «redondeado»: la ficha de siempre
+        d.rounded_rectangle((0, 0, s, s), radius=int(lado * 0.22), fill=255)
+    return m
 
 
 def icono_de_temporada(hoy: "datetime | None" = None) -> str:
@@ -3131,10 +4334,14 @@ def construir_icono(spec: dict, n: int = 256):
     base = PI.alpha_composite(base, PI.alpha_composite(sombra.filter(PF.GaussianBlur(1.6 * u)), capa))
     # ficha con esquinas redondeadas; las fichas casi blancas llevan un contorno del color del símbolo
     claro = sum(_hex_rgb(spec["c1"])) > 690 and not spec.get("imagen")
-    if claro:
-        PD.Draw(base).rounded_rectangle((0, 0, big - 1, big - 1), radius=int(big * 0.22), outline=color, width=max(2, int(big * 0.022)))
-    mascara = PI.new("L", (big, big), 0)
-    PD.Draw(mascara).rounded_rectangle((0, 0, big - 1, big - 1), radius=int(big * 0.22), fill=255)
+    forma = spec.get("forma") if spec.get("forma") in FORMAS_ICONO else "redondeado"
+    mascara = mascara_forma(forma, big)
+    if claro:   # contorno siguiendo la forma: la forma menos la misma forma un poco más pequeña
+        g = max(2, int(big * 0.022))
+        interior = PI.new("L", (big, big), 0)
+        interior.paste(mascara_forma(forma, big - 2 * g), (g, g))
+        from PIL import ImageChops as PC
+        base.paste(PI.new("RGBA", (big, big), color), (0, 0), PC.subtract(mascara, interior))
     base.putalpha(mascara)
     if spec.get("gorro") in ("navidad", "bruja"):  # el icono se encoge y el gorro puede asomar por arriba y a la derecha
         lado = int(big * 0.86)
@@ -3171,7 +4378,7 @@ def _luz(color: str) -> float:
 
 
 def fuente_estilo(tam: int, estilo: str = "clasico", negrita: bool = True):
-    clave = (tam, estilo, negrita)
+    clave = (tam, estilo, negrita, IDIOMA["codigo"])
     if clave in _FUENTES_ESTILO:
         return _FUENTES_ESTILO[clave]
     from PIL import ImageFont
@@ -3181,6 +4388,11 @@ def fuente_estilo(tam: int, estilo: str = "clasico", negrita: bool = True):
                "metro": ["seguisb.ttf" if negrita else "segoeuil.ttf"],
                "retro": ["impact.ttf"] if negrita and tam >= 30 else []}.get(estilo, [])
     normal = ["segoeuib.ttf", "arialbd.ttf"] if negrita else ["segoeui.ttf", "arial.ttf"]
+    cjk = {"ja": ["YuGothB.ttc" if negrita else "YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"],
+           "ko": ["malgunbd.ttf" if negrita else "malgun.ttf"],
+           "zh": ["msyhbd.ttc" if negrita else "msyh.ttc", "simsun.ttc"]}.get(IDIOMA["codigo"])
+    if cjk:            # Segoe UI no tiene esas letras: saldrían cuadritos
+        propias, normal = cjk, normal
     candidatas = [win / n for n in propias + normal]
     candidatas += [Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf" if negrita else
                         "/System/Library/Fonts/Supplemental/Arial.ttf"),
@@ -3455,6 +4667,150 @@ MENSAJE_NOMBRES = {"remitente": "Remitente", "icono": "Icono", "titulo": "Títul
                    "barra": "Barra de progreso", "tip": "Tip"}
 
 
+# Barra de progreso de los mensajes: la del estilo del mensaje o una a elegir (Personalizar → Mensajes)
+BARRAS_MENSAJE = {"estilo": "La del estilo del mensaje", "win7": "Windows 7 (verde brillante)",
+                  "winxp": "Windows XP (bloques verdes)", "futurista": "Futurista (neón)",
+                  "aero": "Frutiger Aero (cristal)", "metro": "Metro (plana)", "retro": "Retro (vaporwave)"}
+ICONO_MENSAJES_ARCHIVO = "icono_mensajes.png"     # en DATOS_DIR: el icono propio de los mensajes
+
+
+def _texto_pct(img, progreso, x_lleno: float, color: str = "#000000") -> None:
+    """El porcentaje (o «Descargando…») centrado sobre la barra, en negro con borde blanco: se lee en verde y en gris."""
+    from PIL import ImageDraw as PD
+    d = PD.Draw(img)
+    w, h = img.size
+    texto = "Descargando…" if progreso == "indet" else f"{float(progreso):.0f}%"
+    f = fuente_estilo(max(9, int(h * 0.42)), "clasico", True)
+    d.text((w / 2, h / 2), texto, font=f, fill=_rgb(color) + (255,), anchor="mm",
+           stroke_width=2, stroke_fill=(255, 255, 255, 200))
+
+
+def barra_win7(w: int, h: int, progreso, fase: int):
+    """Como la de Windows 7: surco gris claro, relleno verde con brillo de cristal y un destello que pasa."""
+    from PIL import Image as PI, ImageDraw as PD
+    img = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = PD.Draw(img)
+    for y in range(h):                                       # surco: degradado gris
+        f = y / max(1, h - 1)
+        g = round(243 - 25 * f)
+        d.line([(1, y), (w - 2, y)], fill=(g, g, g, 255))
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=3, outline=(178, 178, 178, 255), width=1)
+    if progreso == "indet":
+        x0 = (fase * 6) % (w + 120) - 120
+        x1 = x0 + 120
+    else:
+        x0, x1 = 1, 1 + (w - 3) * max(0.0, min(100.0, float(progreso))) / 100
+    x0, x1 = max(1, int(x0)), min(w - 2, int(x1))
+    if x1 > x0:
+        verde = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+        dv = PD.Draw(verde)
+        for y in range(1, h - 1):
+            f = y / max(1, h - 1)
+            if f < 0.45:     # mitad de arriba: verde claro y brillante
+                c = _mezclar("#B6F5B0", "#5FD35A", f / 0.45)
+            else:            # mitad de abajo: verde intenso
+                c = _mezclar("#06B025", "#4ED84A", (f - 0.45) / 0.55)
+            dv.line([(x0, y), (x1, y)], fill=c + (255,))
+        img = PI.alpha_composite(img, verde)
+        if progreso != "indet":                              # el destello blanco que recorre la barra (encima)
+            destello = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+            dd = PD.Draw(destello)
+            cx = x0 + (fase * 7) % max(1, (x1 - x0) + 60) - 30
+            for dx in range(-30, 31):
+                a = int(90 * (1 - abs(dx) / 30))
+                if x0 <= cx + dx <= x1 and a > 0:
+                    dd.line([(cx + dx, 1), (cx + dx, h - 3)], fill=(255, 255, 255, a))
+            img = PI.alpha_composite(img, destello)
+        PD.Draw(img).line([(x0, h - 2), (x1, h - 2)], fill=(4, 140, 30, 255))
+    _texto_pct(img, progreso, x1)
+    return img
+
+
+def barra_winxp(w: int, h: int, progreso, fase: int):
+    """Como la de Windows XP: marco blanco redondeado y bloques verdes separados."""
+    from PIL import Image as PI, ImageDraw as PD
+    img = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = PD.Draw(img)
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=4, fill=(255, 255, 255, 255), outline=(104, 104, 104, 255))
+    d.rounded_rectangle((1, 1, w - 2, h - 2), radius=3, outline=(190, 190, 190, 255))
+    bloque, hueco, m = max(6, int(h * 0.55)), 2, 3
+    util = w - 2 * m
+    if progreso == "indet":                                   # tres bloques que van y vienen
+        n = util // (bloque + hueco)
+        inicio = (fase // 2) % (n + 3) - 3
+        bloques = [i for i in range(inicio, inicio + 3) if 0 <= i < n]
+    else:
+        lleno = util * max(0.0, min(100.0, float(progreso))) / 100
+        bloques = list(range(int(lleno // (bloque + hueco)) + (1 if lleno % (bloque + hueco) > 1 else 0)))
+    for i in bloques:
+        x0 = m + i * (bloque + hueco)
+        x1 = min(x0 + bloque - 1, w - m - 1)
+        if x1 <= x0:
+            continue
+        for y in range(m, h - m):                             # verde con el centro más claro
+            f = abs((y - m) / max(1, h - 2 * m - 1) - 0.4) / 0.6
+            d.line([(x0, y), (x1, y)], fill=_mezclar("#BEF4B6", "#2EB42E", min(1.0, f)) + (255,))
+    _texto_pct(img, progreso, 0)
+    return img
+
+
+def barra_mensaje(tipo: str, estilo: str, w: int, h: int, progreso, fase: int, col: dict):
+    """La barra elegida para los mensajes (o la del estilo, con «estilo»)."""
+    if tipo == "win7":
+        return barra_win7(w, h, progreso, fase)
+    if tipo == "winxp":
+        return barra_winxp(w, h, progreso, fase)
+    if tipo in ("futurista", "aero", "metro", "retro"):
+        if tipo != estilo:       # puesta en un mensaje de otro estilo: con sus propios colores
+            propios = {"futurista": ("#00E5FF", "#7C4DFF"), "aero": ("#7CC4F8", "#2F8FE0"),
+                       "metro": ("#0078D7", "#0078D7"), "retro": ("#FF3CAC", "#784BA0")}[tipo]
+            col = dict(col, relleno=propios[0], relleno2=propios[1], c1=propios[0],
+                       pct_dentro="#FFFFFF", pct_fuera="#FFFFFF" if tipo in ("futurista", "retro", "metro") else "#000000")
+        return barra_img(tipo, w, h, progreso, fase, col)
+    return barra_img(estilo, w, h, progreso, fase, col)
+
+
+def con_insignia(icono, tipo: str):
+    """El icono con una insignia redonda abajo a la derecha: ✓ (ok), ! (aviso), ✕ (error) o ■ (cancel)."""
+    from PIL import Image as PI, ImageDraw as PD
+    k = 4
+    lado = icono.width
+    grande = icono.resize((lado * k, lado * k), PI.LANCZOS)
+    d = PD.Draw(grande)
+    r = int(lado * k * 0.22)
+    cx = cy = lado * k - r - 2
+    color = {"ok": "#16A34A", "aviso": "#F59E0B", "error": "#DC2626", "cancel": "#6B7280"}.get(tipo, "#6B7280")
+    d.ellipse((cx - r - 6, cy - r - 6, cx + r + 6, cy + r + 6), fill=(255, 255, 255, 255))
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=_rgb(color) + (255,))
+    g = max(4, int(r * 0.28))
+    blanco = (255, 255, 255, 255)
+    if tipo == "ok":
+        d.line([(cx - r * 0.5, cy + r * 0.02), (cx - r * 0.12, cy + r * 0.42), (cx + r * 0.55, cy - r * 0.38)],
+               fill=blanco, width=g, joint="curve")
+    elif tipo == "error":
+        for s in (1, -1):
+            d.line([(cx - r * 0.42, cy - s * r * 0.42), (cx + r * 0.42, cy + s * r * 0.42)], fill=blanco, width=g)
+    elif tipo == "aviso":
+        d.line([(cx, cy - r * 0.5), (cx, cy + r * 0.12)], fill=blanco, width=g)
+        d.ellipse((cx - g * 0.6, cy + r * 0.32, cx + g * 0.6, cy + r * 0.32 + g * 1.2), fill=blanco)
+    else:
+        d.rectangle((cx - r * 0.36, cy - r * 0.36, cx + r * 0.36, cy + r * 0.36), fill=blanco)
+    return grande.resize((lado, lado), PI.LANCZOS)
+
+
+def icono_mensajes(cfg: dict, icon_cfg: object, lado: int = 64):
+    """El icono de los mensajes: el propio (si se eligió y existe) o el de YTLoader."""
+    from PIL import Image as PI
+    if cfg.get("icono") == "propio":
+        ruta = DATOS_DIR / ICONO_MENSAJES_ARCHIVO
+        try:
+            with PI.open(ruta) as im:
+                return im.convert("RGBA").resize((lado, lado), PI.LANCZOS)
+        except Exception:
+            pass
+    return construir_icono(ICONO_ACTUAL or icono_spec(icon_cfg), lado)
+
+
 def mensajes_cfg(cfg: object) -> dict:
     c = cfg if isinstance(cfg, dict) else {}
     estilo = c.get("estilo") if c.get("estilo") in (("tema",) + tuple(ESTILOS_DISENO)) else "tema"
@@ -3467,24 +4823,61 @@ def mensajes_cfg(cfg: object) -> dict:
     if isinstance(c.get("colores"), dict):
         colores = {k: v for k, v in c["colores"].items()
                    if k in ("c1", "c2", "texto", "relleno") and isinstance(v, str) and _COLOR_RE.fullmatch(v)}
-    return {"estilo": estilo, "pos": pos, "colores": colores, "escala": leer_escala(c.get("escala"), MENSAJE_POS_DEFECTO)}
+    return {"estilo": estilo, "pos": pos, "colores": colores, "escala": leer_escala(c.get("escala"), MENSAJE_POS_DEFECTO),
+            "barra": c.get("barra") if c.get("barra") in BARRAS_MENSAJE else "estilo",
+            "icono": "propio" if c.get("icono") == "propio" else "ytloader"}
 
 
 def elementos_mensaje(estilo: str, col: dict, datos: dict, icono, progreso, fase: int = 0,
-                      con_tip: bool = True) -> dict:
+                      con_tip: bool = True, barra: str = "estilo", texto_centrado: bool = True) -> dict:
     """Las partes de un mensaje como imágenes: remitente, icono, título, texto, barra y tip."""
+    datos = {k: tr(v) for k, v in datos.items()}
     e = {"remitente": texto_img(datos.get("remitente", ""), 11, col["texto2"], estilo, negrita=False),
          "titulo": texto_img(datos.get("titulo", ""), 24, col["texto"], estilo, ancho=340, brillo=col["c1"]),
-         "texto": texto_img(datos.get("texto", ""), 13, col["texto"], estilo, ancho=330, centrado=True,
+         "texto": texto_img(datos.get("texto", ""), 13, col["texto"], estilo, ancho=330, centrado=texto_centrado,
                             brillo=col["c1"])}
     if icono is not None:
         e["icono"] = icono
     if progreso is not None:
-        e["barra"] = barra_img(estilo, 414, 34, progreso, fase, col)
+        e["barra"] = barra_mensaje(barra, estilo, 414, 34, progreso, fase, col)
         if con_tip and datos.get("tip"):
             e["tip"] = texto_img(datos["tip"], 12, col["texto2"] if estilo != "tema" else col["texto"], estilo,
                                  ancho=414, centrado=True, negrita=False, brillo=col["c1"])
     return e
+
+
+def icono_encima(pos: dict, escala: dict | None = None) -> bool:
+    """¿El icono está encima del título (diseño en columna) y no a su lado?"""
+    sy = (escala or {}).get("icono", (1.0, 1.0))[1] if isinstance(escala, dict) else 1.0
+    return pos["icono"][1] + 64 * sy <= pos["titulo"][1] + 12
+
+
+def acomodar_mensaje(e: dict, pos: dict) -> dict:
+    """Posiciones finales de un mensaje a partir de las elegidas en «Mover elementos»:
+    - si el icono está ENCIMA del título, título y texto se centran bajo el icono (el título cambia de largo según
+      el mensaje y, alineado a la izquierda, quedaba torcido);
+    - si el texto es más largo que el del ejemplo y pisa la barra, la barra y el tip bajan lo que haga falta."""
+    p = {k: tuple(v) for k, v in pos.items()}
+    if "texto" in e and "titulo" in e and not ("icono" in e and icono_encima(pos)) and abs(p["texto"][0] - p["titulo"][0]) < 40:
+        p["texto"] = (p["titulo"][0], p["texto"][1])     # icono al lado: el texto empieza donde el título
+    if "icono" in e and "titulo" in e:
+        ix, iy = p["icono"]
+        icono = e["icono"]
+        if iy + icono.height <= p["titulo"][1] + 12:
+            centro = ix + icono.width / 2
+            for k in ("titulo", "texto"):
+                if k in e:
+                    p[k] = (round(centro - e[k].width / 2), p[k][1])
+    if "texto" in e and "barra" in e:
+        tx, ty = p["texto"]
+        bx, by = p["barra"]
+        if ty < by:
+            sobra = ty + e["texto"].height - 4 - (by - 4)
+            if sobra > 0:
+                for k in ("barra", "tip"):
+                    if k in p and p[k][1] >= by:
+                        p[k] = (p[k][0], p[k][1] + sobra)
+    return p
 
 
 def fondo_mensaje(estilo: str, w: int, h: int, col: dict, banda_y: int | None):
@@ -3515,13 +4908,16 @@ def escalar_elementos(e: dict, escala: dict, rehacer=None) -> dict:
     return salida
 
 
-def rehacer_icono_barra(icono_cfg: object = None, barra=None):
-    """Para escalar_elementos: el icono de la app y (si se da) la barra se dibujan de nuevo a su tamaño."""
+def rehacer_icono_barra(icono_cfg: object = None, barra=None, mensajes: dict | None = None, insignia: str = ""):
+    """Para escalar_elementos: el icono (el de la app, o el propio de los mensajes) y la barra a su tamaño."""
     from PIL import Image as PI
 
     def rehacer(k: str, w: int, h: int):
         if k == "icono":
             try:
+                if mensajes is not None:
+                    img = icono_mensajes(mensajes, icono_cfg, max(w, h))
+                    return (con_insignia(img, insignia) if insignia else img).resize((w, h), PI.LANCZOS)
                 return construir_icono(ICONO_ACTUAL or icono_spec(icono_cfg), max(w, h)).resize((w, h), PI.LANCZOS)
             except Exception:
                 return None
@@ -3589,7 +4985,7 @@ class EditorDisposicion:
                                          tags=("tir_" + tir, "tirador"), state="hidden")
         self.sel = None
         self.arrastre = None
-        self.estado = tk.StringVar(value="Haz clic en una parte para elegirla.")
+        self.estado = TextoVar(value="Haz clic en una parte para elegirla.")
         abajo = tk.Frame(v, bg=p.bg)
         abajo.pack(fill="x", padx=12, pady=10)
         tk.Label(abajo, textvariable=self.estado, bg=p.bg, fg=p.fg_muted, font=(fuente, 9)).pack(side="left")
@@ -4475,6 +5871,11 @@ class MediaTab(ttk.Frame):
         self.multi_check = ttk.Checkbutton(subs, text="🎵 Conservar pistas multiaudio (todos los idiomas de doblaje)",
                                            variable=self.multiaudio_var, state="normal" if not is_music else "disabled")
         self.multi_check.grid(row=1, column=0, columnspan=5, sticky="w", pady=(4, 0))
+        self.ia_check = ttk.Checkbutton(subs, text="✨ Si no hay, generarlos con IA (Whisper)", variable=subs_ia_var(),
+                                        state="normal" if not is_music else "disabled")
+        self.ia_check.grid(row=1, column=5, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Combobox(subs, textvariable=subs_modelo_var(), values=list(MODELOS_WHISPER.values()), state="readonly",
+                     width=20).grid(row=1, column=8, sticky="w", padx=(6, 0), pady=(4, 0))
         subs.columnconfigure(8, weight=1)
 
         # Tabla principal (arriba) + contenido de la carpeta abierta (abajo, aparece al abrir una carpeta)
@@ -4570,9 +5971,9 @@ class MediaTab(ttk.Frame):
 
     def _title_text(self, job: Job) -> str:
         if job.meta_state == "loading":
-            return "⏳ Leyendo datos del enlace…"
+            return tr("⏳ Leyendo datos del enlace…")
         if job.meta_state == "fail":
-            return f"⚠ Sin datos · {job.url}"
+            return tr(f"⚠ Sin datos · {job.url}")
         base = job.music_title if (job.kind == "music" and job.music_title) else job.title
         base = base or job.url
         if job.live:
@@ -5349,6 +6750,10 @@ class JDownloaderView(ttk.Frame):
         row5.pack(fill="x", pady=(4, 0))
         self.multi_check = ttk.Checkbutton(row5, text="🎵 Multiaudio (todas las pistas de doblaje)")
         self.multi_check.pack(side="left")
+        self.ia_check = ttk.Checkbutton(row5, text="✨ Subtítulos con IA si no hay", variable=subs_ia_var())
+        self.ia_check.pack(side="left", padx=(12, 0))
+        ttk.Combobox(row5, textvariable=subs_modelo_var(), values=list(MODELOS_WHISPER.values()), state="readonly",
+                     width=20).pack(side="left", padx=(6, 0))
 
     # ------------------------------------------------- ajustes de la pestaña activa
     def _tab(self) -> "MediaTab":
@@ -5368,6 +6773,7 @@ class JDownloaderView(ttk.Frame):
         self.sub_lang_entry.configure(textvariable=tab.sub_langs_var, state="disabled" if is_music else "normal")
         self.sub_picker_btn.configure(state="disabled" if is_music else "normal")
         self.multi_check.configure(variable=getattr(tab, "multiaudio_var", None), state="disabled" if is_music else "normal")
+        self.ia_check.configure(state="disabled" if is_music else "normal")
         self.sub_format_combo.configure(textvariable=tab.sub_format_var, state="disabled" if is_music else "readonly")
         self.sub_mode_combo.configure(textvariable=None, state="disabled" if is_music else "readonly")
         self.sub_mode_combo.current({"external": 0, "embed": 1, "burn": 2}.get(tab.sub_mode_var.get(), 0))
@@ -5815,7 +7221,7 @@ class BrowserWindow:
         # Barra inferior: botón grande para capturar el enlace actual
         bottom = tk.Frame(self.top, bg="#28a745")
         bottom.pack(fill="x", side="bottom")
-        self.status_var = tk.StringVar(value="")
+        self.status_var = TextoVar(value="")
         tk.Label(bottom, textvariable=self.status_var, bg="#28a745", fg="white",
                  font=("Segoe UI", 9)).pack(fill="x", pady=(4, 0))
         tk.Button(bottom, text="➕ AÑADIR A LA LISTA", font=("Segoe UI", 12, "bold"), fg="white", bg="#28a745",
@@ -6114,18 +7520,20 @@ class IconChooserDialog:
         self.win.transient(app.root)
         self.win.resizable(False, False)
         actual = icono_spec(app.icon_cfg)
-        self.sel = {k: actual.get(k, "") for k in ("id", "c1", "c2", "simbolo", "gorro", "imagen", "dibujo")}
+        self.sel = {k: actual.get(k, "") for k in ("id", "c1", "c2", "simbolo", "gorro", "imagen", "dibujo", "forma")}
         self.fotos: list = []
         pad = {"padx": 8, "pady": 4}
         ttk.Label(self.win, text="Elige una plantilla o crea la tuya:").grid(row=0, column=0, columnspan=2, sticky="w", **pad)
         grid = ttk.Frame(self.win)
         grid.grid(row=1, column=0, sticky="n", **pad)
+        self.botones_plantilla: list[tk.Button] = []
         for i, p in enumerate(ICONOS_PLANTILLAS):
-            foto = ImageTk.PhotoImage(construir_icono(p, 56))
+            foto = ImageTk.PhotoImage(construir_icono(dict(p, forma=self.sel.get("forma") or "redondeado"), 56))
             self.fotos.append(foto)
             b = tk.Button(grid, image=foto, text=p["nombre"], compound="top", width=84, relief="flat", bd=2,
                           command=lambda ident=p["id"]: self._plantilla(ident))
             b.grid(row=i // 5, column=i % 5, padx=2, pady=2)
+            self.botones_plantilla.append(b)
         side = ttk.LabelFrame(self.win, text="Personalizado")
         side.grid(row=1, column=1, sticky="n", **pad)
         self.prev = ttk.Label(side)
@@ -6149,6 +7557,13 @@ class IconChooserDialog:
         self.b_editar_dib = ttk.Button(side, text="Editar…", command=self._editar_dibujo)
         self.b_editar_dib.grid(row=8, column=1, sticky="ew", **pad)
         self._cargar_dibujos()
+        # Forma: vale para las plantillas y para el personalizado
+        ttk.Label(side, text="Forma del icono:").grid(row=9, column=0, columnspan=2, sticky="w", padx=8, pady=(8, 0))
+        self.forma_var = tk.StringVar(value=FORMAS_ICONO.get(self.sel.get("forma") or "redondeado"))
+        cb_forma = ttk.Combobox(side, textvariable=self.forma_var, state="readonly", width=20,
+                                values=list(FORMAS_ICONO.values()))
+        cb_forma.grid(row=10, column=0, columnspan=2, **pad)
+        cb_forma.bind("<<ComboboxSelected>>", lambda _e: self._forma())
         botones = ttk.Frame(self.win)
         botones.grid(row=2, column=0, columnspan=2, sticky="e", **pad)
         ttk.Button(botones, text="Aplicar", command=self._aplicar).pack(side="left", padx=4)
@@ -6194,10 +7609,17 @@ class IconChooserDialog:
         except Exception:
             write_crash_log(traceback.format_exc())
 
+    def _forma(self) -> None:
+        self.sel["forma"] = next((k for k, v in FORMAS_ICONO.items() if v == self.forma_var.get()), "redondeado")
+        self.fotos = [ImageTk.PhotoImage(construir_icono(dict(p, forma=self.sel["forma"]), 56)) for p in ICONOS_PLANTILLAS]
+        for b, foto in zip(self.botones_plantilla, self.fotos):
+            b.configure(image=foto)
+        self._repintar()
+
     def _plantilla(self, ident: str) -> None:
         p = next(p for p in ICONOS_PLANTILLAS if p["id"] == ident)
         self.sel = {"id": ident, "c1": p["c1"], "c2": p["c2"], "simbolo": p["simbolo"], "gorro": p["gorro"], "imagen": "",
-                    "dibujo": ""}
+                    "dibujo": "", "forma": self.sel.get("forma", "redondeado")}
         self._cargar_dibujos()
         self.gorro_var.set({"navidad": "Gorro de Navidad", "bruja": "Sombrero de bruja"}.get(p["gorro"], "Sin gorro"))
         self._repintar()
@@ -6214,7 +7636,8 @@ class IconChooserDialog:
 
     def _a_personal(self) -> None:
         if self.sel["id"] != ICONO_PERSONAL:
-            self.sel = dict(self._spec(), id=ICONO_PERSONAL, dibujo=self.sel.get("dibujo", ""))
+            self.sel = dict(self._spec(), id=ICONO_PERSONAL, dibujo=self.sel.get("dibujo", ""),
+                            forma=self.sel.get("forma", "redondeado"))
 
     def _gorro(self) -> None:
         self._a_personal()
@@ -6771,6 +8194,16 @@ TIPS_YTL = (
     "si eres del 2016, compra bitcoins.",
     "cómprame una pizza.",
     "el que lo lea, le debe un café al creador.",
+    "YTLoader se creó después de GTA VI.",
+    "¿sabes que YTL-MDS 2.0 puede descargar hasta 8K a 60 FPS?",
+    "¿sabías que el primer video de YouTube fue «Me at the zoo», de 2005?",
+    "AMO LOS GATOS.",
+    "pronto habrá una actualización. No sé cuándo, pero habrá.",
+    "the cake is a lie.",
+    "si tu PC es lenta, usa YTLoader Flasher.",
+    "NO PONGAS ESTE COMANDO EN MC: «/fill ~~31 ~~31 ~~31 tnt». Créeme.",
+    "m1 0rtogr4fi4 eS perfectaa.",     # mal escrito a propósito
+    "supercalifragilisticoespialidoso.",
 )
 
 
@@ -6785,15 +8218,20 @@ class NotificacionYTL:
     ANCHO = MENSAJE_ANCHO
 
     def __init__(self, app: "App", titulo: str, texto: str, progreso=None, segundos: float | None = 7.0,
-                 al_clic=None, tip: bool = True) -> None:
-        """`progreso`: None (sin barra), "indet" (en marcha, sin porcentaje) o un número de 0 a 100."""
+                 al_clic=None, tip: bool = True, insignia: str = "", tip_fijo: str = "") -> None:
+        """`progreso`: None (sin barra), "indet" (en marcha, sin porcentaje) o un número de 0 a 100.
+        `insignia`: "ok" (✓ verde), "aviso" (! amarilla), "error" (✕ roja) o "cancel" (■ gris) sobre el icono."""
         self.app, self.al_clic, self.con_tip = app, al_clic, tip
         cfg = mensajes_cfg(app.settings.get("mensajes"))
         self.estilo, self.pos, self.escala = cfg["estilo"], cfg["pos"], cfg["escala"]
+        self.cfg_m, self.tipo_barra = cfg, cfg["barra"]
         self.col = colores_mensaje(self.estilo, app.theme.palette, cfg["colores"])
         self.datos = {"remitente": SERVICIO_MENSAJES, "titulo": titulo, "texto": texto, "tip": ""}
         try:
-            self.icono = construir_icono(ICONO_ACTUAL or icono_spec(app.icon_cfg), 64)
+            self.icono = icono_mensajes(cfg, app.icon_cfg, 64)
+            self.insignia = insignia
+            if insignia:
+                self.icono = con_insignia(self.icono, insignia)
         except Exception:
             self.icono = None
         self.progreso = progreso
@@ -6814,6 +8252,9 @@ class NotificacionYTL:
         if tip:
             self._tips = random.sample(TIPS_YTL, len(TIPS_YTL))
             self.datos["tip"] = "tip: " + self._tips[0]
+        elif tip_fijo:                    # una línea fija bajo la barra (p. ej. «Haz clic para…»)
+            self.con_tip = True
+            self.datos["tip"] = tip_fijo
         self._render()
         x_final, y = self._posicion(self.ANCHO + 2, self._alto + 2)
         w.geometry(f"{self.ANCHO + 2}x{self._alto + 2}+{x_final + 60}+{y}")
@@ -6831,12 +8272,15 @@ class NotificacionYTL:
     def _render(self) -> None:
         from PIL import Image as PI
 
-        e = elementos_mensaje(self.estilo, self.col, self.datos, self.icono, self.progreso, self._fase, self.con_tip)
+        e = elementos_mensaje(self.estilo, self.col, self.datos, self.icono, self.progreso, self._fase, self.con_tip,
+                              self.tipo_barra, texto_centrado=icono_encima(self.pos, self.escala))
         e = escalar_elementos(e, self.escala, rehacer_icono_barra(
-            self.app.icon_cfg, lambda w, h: barra_img(self.estilo, w, h, self.progreso, self._fase, self.col)))
-        alto = max(self.pos[k][1] + img.height for k, img in e.items()) + 10
+            self.app.icon_cfg, lambda w, h: barra_mensaje(self.tipo_barra, self.estilo, w, h, self.progreso, self._fase,
+                                                          self.col), self.cfg_m, getattr(self, "insignia", "")))
+        pos = acomodar_mensaje(e, self.pos)
+        alto = max(pos[k][1] + img.height for k, img in e.items()) + 10
         alto = max(alto, 90)
-        banda = self.pos["barra"][1] - 14 if "barra" in e else None
+        banda = pos["barra"][1] - 14 if "barra" in e else None
         fondo = fondo_mensaje(self.estilo, self.ANCHO, alto, self.col, banda)
         c = self.lienzo
         c.delete("all")
@@ -6844,7 +8288,7 @@ class NotificacionYTL:
         c.create_image(0, 0, image=self._fotos["_fondo"], anchor="nw")
         for k, img in e.items():
             self._fotos[k] = ImageTk.PhotoImage(img)
-            c.create_image(*self.pos[k], image=self._fotos[k], anchor="nw", tags=(k,))
+            c.create_image(*pos[k], image=self._fotos[k], anchor="nw", tags=(k,))
         # ✕ roja (siempre arriba a la derecha)
         x1, y1 = self.ANCHO - 4, 4
         c.create_rectangle(x1 - 30, y1, x1, y1 + 28, fill="#E81123", outline="", tags=("cerrar", "cerrar_fondo"))
@@ -6863,7 +8307,8 @@ class NotificacionYTL:
         if self.progreso is None or "barra" not in self._fotos:
             return self._render()
         sx, sy = self.escala.get("barra", (1.0, 1.0))
-        img = barra_img(self.estilo, max(4, round(414 * sx)), max(4, round(34 * sy)), self.progreso, self._fase, self.col)
+        img = barra_mensaje(self.tipo_barra, self.estilo, max(4, round(414 * sx)), max(4, round(34 * sy)), self.progreso,
+                            self._fase, self.col)
         self._fotos["barra"] = ImageTk.PhotoImage(img)
         self.lienzo.itemconfigure("barra", image=self._fotos["barra"])
 
@@ -8221,6 +9666,504 @@ class ThemeCreator:
         self.win.destroy()
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# ASISTENTE DE BIENVENIDA (primera vez que se abre YTLoader; luego en Ayuda)
+# ═══════════════════════════════════════════════════════════════════════════
+# ============================================================================
+# EXTENSIÓN «ENVIAR A YTLOADER» PARA NAVEGADORES CHROMIUM (Herramientas → Instalar extensión del navegador…)
+# ============================================================================
+# Ningún navegador deja que un programa instale una extensión que no viene de su tienda: la persona tiene que pulsar
+# «Cargar descomprimida». Esta ventana hace todo lo demás: abre la página de extensiones del navegador que elijas,
+# copia la ruta de la carpeta y explica los 3 pasos.
+NAVEGADORES_CHROMIUM = (
+    # (nombre, página de extensiones, rutas posibles en Windows, nombres en Linux/macOS)
+    ("Microsoft Edge", "edge://extensions",
+     [r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"],
+     ["microsoft-edge", "microsoft-edge-stable"]),
+    ("Google Chrome", "chrome://extensions",
+     [r"%ProgramFiles%\Google\Chrome\Application\chrome.exe", r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
+      r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"],
+     ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]),
+    ("Brave", "brave://extensions",
+     [r"%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe",
+      r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"], ["brave-browser", "brave"]),
+    ("Opera", "opera://extensions", [r"%LOCALAPPDATA%\Programs\Opera\opera.exe"], ["opera"]),
+    ("Opera GX", "opera://extensions", [r"%LOCALAPPDATA%\Programs\Opera GX\opera.exe"], []),
+    ("Vivaldi", "vivaldi://extensions", [r"%LOCALAPPDATA%\Vivaldi\Application\vivaldi.exe"], ["vivaldi", "vivaldi-stable"]),
+)
+
+
+def carpeta_extension() -> Path | None:
+    for c in [APP_DIR / "extension_chromium"] + ([Path(sys._MEIPASS) / "extension_chromium"]
+                                                  if hasattr(sys, "_MEIPASS") else []):
+        if (c / "manifest.json").is_file():
+            return c
+    return None
+
+
+def navegadores_instalados() -> list[tuple[str, str, str]]:
+    """[(nombre, ejecutable, página de extensiones)] de los navegadores Chromium que hay en este equipo."""
+    salida = []
+    for nombre, pagina, rutas, comandos in NAVEGADORES_CHROMIUM:
+        exe = None
+        if IS_WINDOWS:
+            exe = next((os.path.expandvars(r) for r in rutas if Path(os.path.expandvars(r)).is_file()), None)
+        else:
+            exe = next((shutil.which(c) for c in comandos if shutil.which(c)), None)
+        if exe:
+            salida.append((nombre, exe, pagina))
+    return salida
+
+
+class InstalarExtension:
+    """Ventana guiada para instalar la extensión «Enviar a YTLoader» en Edge, Chrome, Brave, Opera o Vivaldi."""
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        carpeta = carpeta_extension()
+        if carpeta is None:
+            messagebox.showinfo(APP_TITLE, "Esta versión de YTLoader no trae la extensión del navegador. Puedes "
+                                           "descargarla desde la web de YTLoader.", parent=app.root)
+            return
+        self.carpeta = str(carpeta)
+        w = self.win = tk.Toplevel(app.root)
+        w.title("Extensión del navegador")
+        w.transient(app.root)
+        w.resizable(False, False)
+        marco = ttk.Frame(w, padding=18)
+        marco.pack(fill="both", expand=True)
+        ttk.Label(marco, text="🧩 Enviar a YTLoader", font=("Segoe UI", 14, "bold")).pack(anchor="w")
+        ttk.Label(marco, text="Con esta extensión, en YouTube (o cualquier sitio) pulsas un botón del navegador y el "
+                              "video o la canción se añade a la lista de YTLoader. También con clic derecho o con "
+                              "Alt+Shift+M (música) y Alt+Shift+V (video).",
+                  wraplength=470, justify="left").pack(anchor="w", pady=(4, 12))
+        caja = ttk.LabelFrame(marco, text="1. Elige tu navegador", padding=10)
+        caja.pack(fill="x")
+        navegadores = navegadores_instalados()
+        if navegadores:
+            for i, (nombre, exe, pagina) in enumerate(navegadores):
+                ttk.Button(caja, text=nombre + SIN_TRADUCIR, width=18,
+                           command=lambda e=exe, p=pagina: self._abrir(e, p)).grid(row=i // 3, column=i % 3,
+                                                                                   padx=3, pady=3, sticky="w")
+        else:
+            ttk.Label(caja, text="No encontré Edge, Chrome, Brave, Opera ni Vivaldi. Abre la página de extensiones "
+                                 "de tu navegador a mano.", wraplength=440, justify="left").pack(anchor="w")
+        pasos = ttk.LabelFrame(marco, text="2. En la página de extensiones que se abre", padding=10)
+        pasos.pack(fill="x", pady=(10, 0))
+        for linea in ("• Activa el «Modo de desarrollador» (Opera y Vivaldi: arriba a la derecha).",
+                      "• Pulsa «Cargar descomprimida» (Load unpacked).",
+                      "• Elige esta carpeta (la ruta ya está copiada: pégala con Ctrl+V):"):
+            ttk.Label(pasos, text=linea, wraplength=450, justify="left").pack(anchor="w", pady=1)
+        ruta = ttk.Entry(pasos, width=62)
+        ruta.insert(0, self.carpeta)
+        ruta.configure(state="readonly")
+        ruta.pack(fill="x", pady=(4, 4))
+        fila = ttk.Frame(pasos)
+        fila.pack(anchor="w")
+        ttk.Button(fila, text="📋 Copiar ruta", command=self._copiar).pack(side="left")
+        ttk.Button(fila, text="📂 Abrir carpeta", command=lambda: open_folder(Path(self.carpeta))).pack(side="left",
+                                                                                                    padx=(6, 0))
+        ttk.Label(marco, text="3. La primera vez que envíes algo, el navegador pregunta si abrir YTLoader: marca "
+                              "«Permitir siempre».", wraplength=470, justify="left").pack(anchor="w", pady=(10, 0))
+        self.estado = ttk.Label(marco, text="", foreground="green")
+        self.estado.pack(anchor="w", pady=(6, 0))
+        ttk.Button(marco, text="Cerrar", command=w.destroy).pack(anchor="e", pady=(8, 0))
+        w.update_idletasks()
+        r = app.root
+        w.geometry(f"+{r.winfo_rootx() + max(0, (r.winfo_width() - w.winfo_width()) // 2)}"
+                   f"+{r.winfo_rooty() + max(0, (r.winfo_height() - w.winfo_height()) // 3)}")
+
+    def _copiar(self) -> None:
+        self.win.clipboard_clear()
+        self.win.clipboard_append(self.carpeta)
+        self.estado.config(text="✔ Ruta copiada. Pégala con Ctrl+V al elegir la carpeta.")
+
+    def _abrir(self, exe: str, pagina: str) -> None:
+        self._copiar()
+        try:
+            subprocess.Popen([exe, pagina], close_fds=True)
+            self.estado.config(text="✔ Página de extensiones abierta y ruta copiada. Sigue los pasos de abajo.")
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo abrir el navegador:\n{exc}", parent=self.win)
+
+
+class AsistenteBienvenida:
+    """Introducción + configuración guiada. Todo lo elegido se puede cambiar después en los menús."""
+
+    TEMAS = (("light", "☀ Claro"), ("dark", "🌙 Oscuro"), ("aero", "💧 Frutiger Aero"), ("metro", "▦ Frutiger Metro"),
+             ("macglass", " macOS Glass"), ("ytloader", "⚡ YTLoader (azul y amarillo)"))
+    PASOS = ("Idioma", "Bienvenida", "Aspecto", "Carpetas", "Música", "Video", "Subtítulos", "Velocidad y sistema", "¡Listo!")
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        musica, video = app.tabs["music"], app.tabs["video"]
+        self.paso = 0
+        # Copias de trabajo: nada se aplica hasta «Terminar» (salvo el tema, que se ve al momento)
+        self.tema_inicial = app.theme.mode
+        self.idioma_inicial = IDIOMA["codigo"]
+        self.v = {
+            "tema": tk.StringVar(value=app.theme.mode if app.theme.mode in dict(self.TEMAS) else "light"),
+            "estilo": tk.StringVar(value=app.ui_style),
+            "dir_musica": tk.StringVar(value=musica.dest_path_var.get()),
+            "dir_video": tk.StringVar(value=video.dest_path_var.get()),
+            "fmt_musica": tk.StringVar(value=musica.fmt_var.get()),
+            "cal_musica": tk.StringVar(value=musica.quality_var.get()),
+            "portada": tk.BooleanVar(value=bool(musica.cover_var.get())),
+            "canales": tk.StringVar(value=CANALES_AUDIO["modo"]),
+            "fmt_video": tk.StringVar(value=video.fmt_var.get()),
+            "cal_video": tk.StringVar(value=video.quality_var.get()),
+            "fps": tk.IntVar(value=FPS_VIDEO["fps"]),
+            "codec": tk.StringVar(value=CODEC_VIDEO["modo"]),
+            "subs": tk.BooleanVar(value=bool(video.subtitles_var.get())),
+            "idiomas": tk.StringVar(value=video.sub_langs_var.get()),
+            "subs_ia": tk.BooleanVar(value=bool(SUBS_IA["activo"])),
+            "modelo": tk.StringVar(value=SUBS_IA["modelo"]),
+            "velocidad": tk.StringVar(value=VELOCIDAD["perfil"] if VELOCIDAD["perfil"] in VELOCIDADES else "equilibrado"),
+            "motor": tk.StringVar(value=app.engine),
+            "inicio": tk.BooleanVar(value=bool(app.inicio_var.get())),
+            "bandeja": tk.BooleanVar(value=bool(app.bandeja_var.get())),
+            "sonidos": tk.BooleanVar(value=bool(app.sounds_var.get())),
+            "notif": tk.BooleanVar(value=bool(app.notif_var.get())),
+        }
+        w = self.win = tk.Toplevel(app.root)
+        w.title("Bienvenido a YTLoader")
+        w.transient(app.root)
+        w.resizable(False, False)
+        w.protocol("WM_DELETE_WINDOW", self.omitir)
+        cab = ttk.Frame(w, padding=(18, 14, 18, 6))
+        cab.pack(fill="x")
+        self.titulo = ttk.Label(cab, font=("Segoe UI", 15, "bold"))
+        self.titulo.pack(anchor="w")
+        self.indicador = ttk.Label(cab)
+        self.indicador.pack(anchor="w")
+        self.barra = ttk.Progressbar(cab, maximum=len(self.PASOS) - 1, length=520)
+        self.barra.pack(fill="x", pady=(6, 0))
+        self.cuerpo = ttk.Frame(w, padding=(18, 10, 18, 10), width=580, height=360)
+        self.cuerpo.pack(fill="both", expand=True)
+        self.cuerpo.pack_propagate(False)
+        ttk.Separator(w).pack(fill="x")
+        pie = ttk.Frame(w, padding=(18, 10))
+        pie.pack(fill="x")
+        self.b_omitir = ttk.Button(pie, text="Omitir", command=self.omitir)
+        self.b_omitir.pack(side="left")
+        self.b_sig = ttk.Button(pie, text="Siguiente ›", command=self.siguiente)
+        self.b_sig.pack(side="right")
+        self.b_atras = ttk.Button(pie, text="‹ Atrás", command=self.atras)
+        self.b_atras.pack(side="right", padx=(0, 6))
+        self.mostrar()
+        w.update_idletasks()
+        x = app.root.winfo_rootx() + max(0, (app.root.winfo_width() - w.winfo_width()) // 2)
+        y = app.root.winfo_rooty() + max(0, (app.root.winfo_height() - w.winfo_height()) // 3)
+        w.geometry(f"+{x}+{y}")
+        w.grab_set()
+        w.focus_set()
+
+    # ------------------------------------------------------------ navegación
+    def mostrar(self) -> None:
+        for hijo in self.cuerpo.winfo_children():
+            hijo.destroy()
+        ultimo = len(self.PASOS) - 1
+        if self.paso == 0:       # en el idioma elegido y, por si acaso, también en inglés
+            nombre = tr("Idioma")
+            self.titulo.config(text="🌐 " + nombre + ("" if nombre == "Language" else "  ·  Language") + SIN_TRADUCIR)
+        else:
+            self.titulo.config(text=("👋 " if self.paso == 1 else "🎉 " if self.paso == ultimo else "")
+                               + tr(self.PASOS[self.paso]))
+        self.win.title("Bienvenido a YTLoader")
+        self.b_omitir.config(text="Omitir")
+        self.b_atras.config(text="‹ Atrás")
+        self.indicador.config(text=f"Paso {self.paso + 1} de {len(self.PASOS)}")
+        self.barra.config(value=self.paso)
+        self.b_atras.config(state="normal" if self.paso else "disabled")
+        self.b_sig.config(text="Terminar ✔" if self.paso == ultimo else "Empezar ›" if self.paso == 1 else "Siguiente ›")
+        getattr(self, f"_paso_{self.paso}")(self.cuerpo)
+
+    def siguiente(self) -> None:
+        if self.paso == len(self.PASOS) - 1:
+            self.terminar()
+        else:
+            self.paso += 1
+            self.mostrar()
+
+    def atras(self) -> None:
+        if self.paso:
+            self.paso -= 1
+            self.mostrar()
+
+    def omitir(self) -> None:
+        """Cierra sin cambiar nada (el tema vuelve al de antes, el idioma elegido se queda) y no vuelve a salir solo."""
+        if self.app.theme.mode != self.tema_inicial:
+            self.app._set_theme(self.tema_inicial)
+        self._cerrar()
+
+    def _cerrar(self) -> None:
+        self.app.settings["asistente"] = APP_VERSION
+        self.app.settings["idioma"] = IDIOMA["codigo"]
+        self.app.save_settings()
+        try:
+            self.win.grab_release()
+        except tk.TclError:
+            pass
+        self.win.destroy()
+        if IDIOMA["codigo"] != self.idioma_inicial:      # la ventana principal se hizo en el idioma anterior
+            self.app.root.after(200, self.app.reiniciar)
+
+    # ------------------------------------------------------------ ayudas
+    @staticmethod
+    def _texto(padre, texto: str, **kw) -> ttk.Label:
+        lbl = ttk.Label(padre, text=texto, wraplength=520, justify="left", **kw)
+        lbl.pack(anchor="w", pady=(0, 6))
+        return lbl
+
+    @staticmethod
+    def _fila(padre, etiqueta: str) -> ttk.Frame:
+        fila = ttk.Frame(padre)
+        fila.pack(fill="x", pady=3)
+        ttk.Label(fila, text=etiqueta, width=22).pack(side="left")
+        return fila
+
+    def _carpeta(self, padre, etiqueta: str, var: tk.StringVar) -> None:
+        fila = self._fila(padre, etiqueta)
+        ttk.Entry(fila, textvariable=var, width=46).pack(side="left", fill="x", expand=True)
+
+        def elegir() -> None:
+            ruta = filedialog.askdirectory(parent=self.win, initialdir=var.get() or str(Path.home()),
+                                           title=f"Elegir carpeta: {etiqueta}")
+            if ruta:
+                var.set(str(Path(ruta)))
+        ttk.Button(fila, text="Examinar…", command=elegir).pack(side="left", padx=(6, 0))
+
+    # ------------------------------------------------------------ pasos
+    def _paso_0(self, c) -> None:
+        """Lo primero: el idioma. Al elegir uno, el asistente cambia al momento."""
+        sistema = idioma_del_sistema()
+        self._texto(c, "Elige el idioma de YTLoader. El asistente cambia al momento; la ventana principal, "
+                       "al terminar.")
+        marco = ttk.Frame(c)
+        marco.pack(fill="x", pady=(4, 8))
+        var = tk.StringVar(value=IDIOMA["codigo"])
+
+        def elegir() -> None:
+            cargar_idioma(var.get())
+            self.mostrar()
+        for i, (codigo, nombre) in enumerate(IDIOMAS_UI.items()):
+            if codigo != "es" and not (carpeta_idiomas() and (carpeta_idiomas() / f"{codigo}.json").is_file()):
+                continue
+            ttk.Radiobutton(marco, text=nombre + ("  ✓" if codigo == sistema else "") + SIN_TRADUCIR, value=codigo,
+                            variable=var, command=elegir).grid(row=i // 3, column=i % 3, sticky="w",
+                                                               padx=(0, 26), pady=2)
+        ttk.Label(c, text="✓ = el idioma de tu PC", foreground="gray").pack(anchor="w")
+        if IDIOMA["codigo"] != "es":
+            self._texto(c, "")
+            self._texto(c, "Los textos de YTLoader están traducidos automáticamente desde el español: "
+                           "si ves algo raro, avísanos en GitHub.")
+
+    def _paso_1(self, c) -> None:
+        foto = None
+        for carpeta in [APP_DIR] + ([Path(sys._MEIPASS)] if hasattr(sys, "_MEIPASS") else []):
+            ruta = carpeta / "icon.png"
+            if ruta.is_file() and PIL_OK:
+                try:
+                    from PIL import Image, ImageTk
+                    foto = ImageTk.PhotoImage(Image.open(ruta).convert("RGBA").resize((72, 72)), master=self.win)
+                except Exception:
+                    foto = None
+                break
+        arriba = ttk.Frame(c)
+        arriba.pack(fill="x", pady=(0, 8))
+        if foto is not None:
+            lbl = ttk.Label(arriba, image=foto)
+            lbl.image = foto
+            lbl.pack(side="left", padx=(0, 12))
+        caja = ttk.Frame(arriba)
+        caja.pack(side="left", fill="x")
+        ttk.Label(caja, text=f"YTLoader {APP_VERSION}", font=("Segoe UI", 13, "bold")).pack(anchor="w")
+        ttk.Label(caja, text="Fast · Portable · Seamless").pack(anchor="w")
+        self._texto(c, "YTLoader descarga música y videos de YouTube y de cientos de sitios más. "
+                       "Pegas un enlace, eliges el formato y listo.")
+        for linea in ("🎵  Música en MP3, M4A, FLAC… con carátula y título.",
+                      "🎬  Video hasta 8K, a 60 fps, en MP4, MKV, WEBM y más.",
+                      "💬  Subtítulos: si el video no los trae, la IA los escribe (sin internet).",
+                      "📂  Playlists completas, directos y descargas que puedes pausar y reanudar."):
+            ttk.Label(c, text=linea).pack(anchor="w", pady=1)
+        self._texto(c, "")
+        self._texto(c, "Este asistente lo deja a tu gusto en un minuto. Todo se puede cambiar después "
+                       "en el menú Ver, y puedes volver a abrirlo en Ayuda → Asistente de configuración.")
+
+    def _paso_2(self, c) -> None:
+        self._texto(c, "Elige cómo se ve YTLoader. El tema cambia al momento para que lo veas.")
+        marco = ttk.LabelFrame(c, text="Tema", padding=8)
+        marco.pack(fill="x")
+        for i, (valor, nombre) in enumerate(self.TEMAS):
+            ttk.Radiobutton(marco, text=nombre, value=valor, variable=self.v["tema"],
+                            command=lambda: self.app.theme.aplicar(self.v["tema"].get())
+                            ).grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 30), pady=2)
+        marco2 = ttk.LabelFrame(c, text="Diseño de la ventana", padding=8)
+        marco2.pack(fill="x", pady=(10, 0))
+        ttk.Radiobutton(marco2, text="Clásico: pestañas de Música y Video", value="classic",
+                        variable=self.v["estilo"]).pack(anchor="w", pady=2)
+        ttk.Radiobutton(marco2, text="Gestor: una sola lista de descargas (estilo JDownloader)", value="jd2",
+                        variable=self.v["estilo"]).pack(anchor="w", pady=2)
+
+    def _paso_3(self, c) -> None:
+        self._texto(c, "¿Dónde guardo lo que descargues? Por defecto, en tus carpetas de Música y Videos.")
+        self._carpeta(c, "🎵 Música", self.v["dir_musica"])
+        self._carpeta(c, "🎬 Video", self.v["dir_video"])
+        self._texto(c, "")
+        self._texto(c, "Consejo: si tu disco C: está casi lleno, elige una carpeta en otro disco o en una memoria USB.")
+
+    def _paso_4(self, c) -> None:
+        self._texto(c, "Formato para la música. Si no sabes cuál, MP3 se oye en todas partes.")
+        fila = self._fila(c, "Formato")
+        ttk.Combobox(fila, textvariable=self.v["fmt_musica"], values=list(AUDIO_FORMATS), state="readonly",
+                     width=12).pack(side="left")
+        fila = self._fila(c, "Calidad")
+        ttk.Combobox(fila, textvariable=self.v["cal_musica"], values=list(AUDIO_QUALITIES), state="readonly",
+                     width=12).pack(side="left")
+        ttk.Checkbutton(c, text="Poner la carátula y el título dentro de la canción", variable=self.v["portada"]
+                        ).pack(anchor="w", pady=(6, 8))
+        marco = ttk.LabelFrame(c, text="Canales de audio (música y video)", padding=8)
+        marco.pack(fill="x")
+        for valor, nombre in CANALES_OPCIONES.items():
+            ttk.Radiobutton(marco, text=nombre, value=valor, variable=self.v["canales"]).pack(anchor="w", pady=1)
+
+    def _paso_5(self, c) -> None:
+        self._texto(c, "Formato para los videos. MP4 se abre en cualquier reproductor, móvil o tele.")
+        fila = self._fila(c, "Formato")
+        ttk.Combobox(fila, textvariable=self.v["fmt_video"], values=list(VIDEO_FORMATS), state="readonly",
+                     width=12).pack(side="left")
+        fila = self._fila(c, "Calidad")
+        ttk.Combobox(fila, textvariable=self.v["cal_video"], values=list(VIDEO_QUALITIES), state="readonly",
+                     width=18).pack(side="left")
+        fila = self._fila(c, "Fluidez")
+        ttk.Combobox(fila, textvariable=self.v["fps"], values=list(FPS_OPCIONES), state="readonly",
+                     width=6).pack(side="left")
+        ttk.Label(fila, text="  fps  (0 = la que tenga el video)").pack(side="left")
+        marco = ttk.LabelFrame(c, text="Códec para 2K / 4K / 8K", padding=8)
+        marco.pack(fill="x", pady=(6, 0))
+        for valor, nombre in CODEC_OPCIONES.items():
+            ttk.Radiobutton(marco, text=nombre, value=valor, variable=self.v["codec"]).pack(anchor="w", pady=1)
+        self._texto(c, "Más resolución pesa mucho más: si tu pantalla es pequeña, 1080p se ve igual de bien.")
+
+    def _paso_6(self, c) -> None:
+        self._texto(c, "Los subtítulos se guardan junto al video (o dentro de él) en los idiomas que pidas.")
+        ttk.Checkbutton(c, text="Descargar subtítulos con los videos", variable=self.v["subs"]).pack(anchor="w")
+        fila = self._fila(c, "Idiomas")
+        ttk.Entry(fila, textvariable=self.v["idiomas"], width=20).pack(side="left")
+        ttk.Label(fila, text="  p. ej. es,en  ·  es = español, en = inglés").pack(side="left")
+        marco = ttk.LabelFrame(c, text="✨ Subtítulos con IA (Whisper)", padding=8)
+        marco.pack(fill="x", pady=(8, 0))
+        disponible = whisper_cli() is not None
+        ttk.Checkbutton(marco, text="Si el video no trae subtítulos, escucharlo y escribirlos con IA",
+                        variable=self.v["subs_ia"], state="normal" if disponible else "disabled").pack(anchor="w")
+        for valor, nombre in MODELOS_WHISPER.items():
+            ttk.Radiobutton(marco, text=nombre, value=valor, variable=self.v["modelo"],
+                            state="normal" if disponible else "disabled").pack(anchor="w", padx=(20, 0))
+        ttk.Label(marco, text=("Funciona sin internet. Si hace falta otro idioma, lo traduce (la primera vez descarga "
+                               "el traductor de ese idioma, unos 100 MB)." if disponible else
+                               "No se encontró Whisper en esta instalación."),
+                  wraplength=500, justify="left").pack(anchor="w", pady=(4, 0))
+
+    def _paso_7(self, c) -> None:
+        arriba = ttk.Frame(c)
+        arriba.pack(fill="x")
+        marco = ttk.LabelFrame(arriba, text="Velocidad de descarga", padding=8)
+        marco.pack(side="left", fill="both", expand=True, padx=(0, 8))
+        for valor, (nombre, _n) in VELOCIDADES.items():
+            ttk.Radiobutton(marco, text=nombre, value=valor, variable=self.v["velocidad"]).pack(anchor="w", pady=1)
+        ok_mds, _por_que = mds_available()
+        marco = ttk.LabelFrame(arriba, text="Motor de descarga", padding=8)
+        marco.pack(side="left", fill="both", expand=True)
+        for valor, nombre in ENGINES.items():
+            ttk.Radiobutton(marco, text=nombre, value=valor, variable=self.v["motor"],
+                            state="normal" if valor == "classic" or ok_mds else "disabled").pack(anchor="w", pady=1)
+        marco = ttk.LabelFrame(c, text="Sistema", padding=8)
+        marco.pack(fill="x", pady=(8, 0))
+        sistema = "Windows" if IS_WINDOWS else "la sesión"
+        for clave, texto in (("inicio", f"Iniciar YTLoader al arrancar {sistema} (oculto en la bandeja)"),
+                             ("bandeja", "Icono junto al reloj (bandeja del sistema)"),
+                             ("sonidos", "Sonidos de YTLoader"),
+                             ("notif", "Avisos y mensajes de YTLoader")):
+            ttk.Checkbutton(marco, text=texto, variable=self.v[clave]).pack(anchor="w", pady=1)
+
+    def _paso_8(self, c) -> None:
+        self._texto(c, "Todo listo. Al pulsar «Terminar» se guarda esto:")
+        v = self.v
+        resumen = (
+            ("Tema", dict(self.TEMAS).get(v["tema"].get(), v["tema"].get())),
+            ("Música", f"{v['dir_musica'].get()}  ·  {v['fmt_musica'].get().upper()} {v['cal_musica'].get()}"),
+            ("Video", f"{v['dir_video'].get()}  ·  {v['fmt_video'].get().upper()} {v['cal_video'].get()}"
+                      + (f" a {v['fps'].get()} fps" if v["fps"].get() else "")),
+            ("Audio", CANALES_OPCIONES[v["canales"].get()]),
+            ("Subtítulos", (f"sí ({v['idiomas'].get()})" if v["subs"].get() else "no")
+                           + (" + IA " + MODELOS_WHISPER[v["modelo"].get()] if v["subs"].get() and v["subs_ia"].get() else "")),
+            ("Velocidad", VELOCIDADES[v["velocidad"].get()][0]),
+            ("Motor", ENGINES[v["motor"].get()]),
+        )
+        tabla = ttk.Frame(c)
+        tabla.pack(fill="x")
+        for fila, (k, val) in enumerate(resumen):
+            ttk.Label(tabla, text=k, font=("Segoe UI", 9, "bold")).grid(row=fila, column=0, sticky="nw", padx=(0, 12), pady=1)
+            ttk.Label(tabla, text=val, wraplength=430, justify="left").grid(row=fila, column=1, sticky="w", pady=1)
+        self._texto(c, "")
+        self._texto(c, "Para descargar: copia un enlace, pégalo en YTLoader (Ctrl+V) y pulsa «Descargar». "
+                       "¡Disfrútalo!")
+        if IS_WINDOWS and carpeta_extension() is not None:
+            ttk.Button(c, text="🧩 Instalar la extensión del navegador…",
+                       command=lambda: InstalarExtension(self.app)).pack(anchor="w")
+
+    # ------------------------------------------------------------ aplicar
+    def terminar(self) -> None:
+        app, v = self.app, self.v
+        musica, video = app.tabs["music"], app.tabs["video"]
+        for tab, clave in ((musica, "dir_musica"), (video, "dir_video")):
+            ruta = v[clave].get().strip()
+            if ruta:
+                try:
+                    Path(ruta).mkdir(parents=True, exist_ok=True)
+                    tab.dest_mode_var.set("custom")
+                    tab.dest_path_var.set(ruta)
+                except OSError as exc:
+                    messagebox.showwarning(APP_TITLE, f"No se pudo usar la carpeta:\n{ruta}\n\n{exc}\n\n"
+                                                      "Se mantiene la anterior.", parent=self.win)
+        musica.fmt_var.set(v["fmt_musica"].get())
+        musica.quality_var.set(v["cal_musica"].get())
+        musica.cover_var.set(v["portada"].get())
+        video.fmt_var.set(v["fmt_video"].get())
+        video.quality_var.set(v["cal_video"].get())
+        video.subtitles_var.set(v["subs"].get())
+        video.sub_langs_var.set(v["idiomas"].get().strip() or "es,en.*")
+        CANALES_AUDIO["modo"] = v["canales"].get()
+        app.canales_var.set(CANALES_AUDIO["modo"])
+        FPS_VIDEO["fps"] = int(v["fps"].get())
+        app.fps_var.set(FPS_VIDEO["fps"])
+        CODEC_VIDEO["modo"] = v["codec"].get()
+        app.codec_var.set(CODEC_VIDEO["modo"])
+        SUBS_IA["activo"], SUBS_IA["modelo"] = bool(v["subs_ia"].get()), v["modelo"].get()
+        subs_ia_var().set(SUBS_IA["activo"])
+        subs_modelo_var().set(MODELOS_WHISPER[SUBS_IA["modelo"]])
+        VELOCIDAD["perfil"] = v["velocidad"].get()
+        app.velocidad_var.set(VELOCIDAD["perfil"])
+        if v["motor"].get() != app.engine:
+            app.change_engine(v["motor"].get())
+        if bool(v["inicio"].get()) != bool(app.inicio_var.get()):
+            app.inicio_var.set(v["inicio"].get())
+            app._set_inicio()
+        if bool(v["bandeja"].get()) != bool(app.bandeja_var.get()):
+            app.bandeja_var.set(v["bandeja"].get())
+            app._set_bandeja()
+        app.sounds_var.set(v["sonidos"].get())
+        app.sounds.enabled = bool(v["sonidos"].get())
+        app.notif_var.set(v["notif"].get())
+        if v["estilo"].get() != app.ui_style:
+            app._apply_ui_style(v["estilo"].get())
+        app._set_theme(v["tema"].get())
+        app.log("🎉 YTLoader configurado con el asistente. Puedes volver a abrirlo en Ayuda → Asistente de configuración.",
+                "ok")
+        self._cerrar()
+
+
+
 class App:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -8255,9 +10198,9 @@ class App:
         self.style_var = tk.StringVar(value=self.ui_style)
         self.scan_var = tk.BooleanVar(value=bool(self.settings.get("scan", True)))
         self.playlist_numbering_var = tk.BooleanVar(value=bool(self.settings.get("playlist_numbering", True)))
-        self.status_var = tk.StringVar(value="Listo")
-        self.counts_var = tk.StringVar()
-        self.detail_var = tk.StringVar(value="")
+        self.status_var = TextoVar(value="Listo")
+        self.counts_var = TextoVar()
+        self.detail_var = TextoVar(value="")
         if isinstance(self.settings.get("sonidos_eventos"), dict):     # Linux/macOS: lo elegido en Ver → Sonidos…
             SONIDOS_USUARIO.update({str(k): str(v) for k, v in self.settings["sonidos_eventos"].items()
                                     if k in EVENTOS_SONIDO})
@@ -8265,6 +10208,25 @@ class App:
         self.sounds_var = tk.BooleanVar(value=self.sounds.enabled)
         self.bandeja_var = tk.BooleanVar(value=bool(self.settings.get("bandeja", True)))   # icono junto al reloj
         self.notif_var = tk.BooleanVar(value=bool(self.settings.get("notificaciones", True)))
+        VELOCIDAD["perfil"] = str(self.settings.get("velocidad", "equilibrado"))
+        if VELOCIDAD["perfil"] not in VELOCIDADES and VELOCIDAD["perfil"] != "personalizado":
+            VELOCIDAD["perfil"] = "equilibrado"
+        try:
+            VELOCIDAD["workers"] = max(1, min(16, int(self.settings.get("workers", 4))))
+        except (TypeError, ValueError):
+            VELOCIDAD["workers"] = 4
+        FPS_VIDEO["fps"] = self.settings.get("fps", 0) if self.settings.get("fps", 0) in FPS_OPCIONES else 0
+        self.fps_var = tk.IntVar(value=FPS_VIDEO["fps"])
+        CODEC_VIDEO["modo"] = (self.settings.get("codec_video", "fluido")
+                               if self.settings.get("codec_video", "fluido") in CODEC_OPCIONES else "fluido")
+        self.codec_var = tk.StringVar(value=CODEC_VIDEO["modo"])
+        CANALES_AUDIO["modo"] = (self.settings.get("canales_audio", "estereo")
+                                 if self.settings.get("canales_audio", "estereo") in CANALES_OPCIONES else "estereo")
+        self.canales_var = tk.StringVar(value=CANALES_AUDIO["modo"])
+        self.velocidad_var = tk.StringVar(value=VELOCIDAD["perfil"])
+        SUBS_IA["activo"] = bool(self.settings.get("subs_ia", True))
+        SUBS_IA["modelo"] = "small" if self.settings.get("subs_ia_modelo") == "small" else "base"
+        SUBS_IA["guardar"] = self.save_settings
         self.inicio_var = tk.BooleanVar(value=inicio_sistema_activo())    # arrancar con Windows / la sesión
         if self.inicio_var.get():
             try:
@@ -8309,9 +10271,10 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self._poll_events()
         self._startup_checks()
-        if not INICIO_OCULTO:       # al arrancar con el sistema, en silencio
+        if not INICIO_OCULTO and not SECUNDARIA["activa"]:   # al arrancar con el sistema (o 2.ª ventana), en silencio
             self.root.after(400, lambda: self.sounds.play("startup"))
-        self.root.after(4000, lambda: self.check_app_update(manual=False))
+        if not SECUNDARIA["activa"]:      # las actualizaciones las busca solo el principal
+            self.root.after(4000, lambda: self.check_app_update(manual=False))
         if self.inocentes_var.get():
             self.root.after(2500, self._iniciar_inocentes)
         self.root.after(2600, self.revelar_inocentes)
@@ -8434,6 +10397,13 @@ class App:
         self.theme_menu = make_menu(self.view_menu, tearoff=0)
         self._fill_theme_menu()
         self.view_menu.add_cascade(label="Tema", menu=self.theme_menu)
+        idioma_menu = make_menu(self.view_menu, tearoff=0)
+        self.idioma_var = tk.StringVar(value=IDIOMA["codigo"])
+        for codigo, nombre in IDIOMAS_UI.items():
+            if codigo == "es" or (carpeta_idiomas() and (carpeta_idiomas() / f"{codigo}.json").is_file()):
+                idioma_menu.add_radiobutton(label=nombre + SIN_TRADUCIR, value=codigo, variable=self.idioma_var,
+                                            command=self._cambiar_idioma)
+        self.view_menu.add_cascade(label="🌐 Idioma (Language)", menu=idioma_menu)
         self.view_menu.add_command(label="Alternar claro / oscuro   (Ctrl+D)", command=self._toggle_theme)
         self.view_menu.add_command(
             label="Reaplicar tema a barra de título",
@@ -8447,6 +10417,26 @@ class App:
                                        command=self._set_sounds)
         self.view_menu.add_checkbutton(label="Icono en la bandeja del sistema", variable=self.bandeja_var,
                                        onvalue=True, offvalue=False, command=self._set_bandeja)
+        menu_vel = tk.Menu(self.view_menu, tearoff=False)
+        for clave, (texto_vel, _n) in VELOCIDADES.items():
+            menu_vel.add_radiobutton(label=texto_vel, value=clave, variable=self.velocidad_var,
+                                     command=self._set_velocidad)
+        menu_vel.add_separator()
+        menu_vel.add_radiobutton(label="🔧 Personalizado…", value="personalizado", variable=self.velocidad_var,
+                                 command=self._velocidad_personalizada)
+        self.view_menu.add_cascade(label="Velocidad de descarga", menu=menu_vel)
+        menu_fps = tk.Menu(self.view_menu, tearoff=False)
+        for valor, texto_fps in FPS_OPCIONES.items():
+            menu_fps.add_radiobutton(label=texto_fps, value=valor, variable=self.fps_var, command=self._set_fps)
+        self.view_menu.add_cascade(label="Fluidez del video (fps)", menu=menu_fps)
+        menu_codec = tk.Menu(self.view_menu, tearoff=False)
+        for valor, texto_cod in CODEC_OPCIONES.items():
+            menu_codec.add_radiobutton(label=texto_cod, value=valor, variable=self.codec_var, command=self._set_codec)
+        self.view_menu.add_cascade(label="Códec de video (2K / 4K / 8K)", menu=menu_codec)
+        menu_canales = tk.Menu(self.view_menu, tearoff=False)
+        for valor, texto_c in CANALES_OPCIONES.items():
+            menu_canales.add_radiobutton(label=texto_c, value=valor, variable=self.canales_var, command=self._set_canales)
+        self.view_menu.add_cascade(label="Canales de audio (estéreo / mono)", menu=menu_canales)
         self.view_menu.add_separator()
         # Tema, estilo de interfaz, icono, avisos y sonidos: todo en un panel
         self.view_menu.add_command(label="🎨 Personalizar…", command=self.abrir_personalizar)
@@ -8464,9 +10454,14 @@ class App:
         tools_menu.add_separator()
         tools_menu.add_command(label="Comprimir / convertir con HandBrake…", command=self.open_handbrake)
         tools_menu.add_command(label="Comprimir con GetCompress…", command=self.open_getcompress)
+        if IS_WINDOWS:                       # los enlaces ytloader:// que usa la extensión solo se registran en Windows
+            tools_menu.add_separator()
+            tools_menu.add_command(label="🧩 Instalar extensión del navegador…", command=lambda: InstalarExtension(self))
         bar.add_cascade(label="Herramientas", menu=tools_menu)
 
         help_menu = make_menu(bar, tearoff=0)
+        help_menu.add_command(label="Asistente de configuración…", command=self.abrir_asistente)
+        help_menu.add_separator()
         help_menu.add_command(label="Buscar actualizaciones (YTLoader y yt-dlp)…",
                               command=lambda: self.check_app_update(manual=True))
         help_menu.add_command(label="Acerca de", command=lambda: messagebox.showinfo(
@@ -8598,7 +10593,16 @@ class App:
             "icon": self.icon_cfg,
             "sounds": bool(self.sounds_var.get()),
             "bandeja": bool(self.bandeja_var.get()),
+            "velocidad": VELOCIDAD["perfil"],
+            "workers": VELOCIDAD["workers"],
+            "fps": FPS_VIDEO["fps"],
+            "codec_video": CODEC_VIDEO["modo"],
+            "canales_audio": CANALES_AUDIO["modo"],
+            "subs_ia": bool(SUBS_IA["activo"]),
+            "subs_ia_modelo": SUBS_IA["modelo"],
             "notificaciones": bool(self.notif_var.get()),
+            "asistente": self.settings.get("asistente", ""),
+            "idioma": self.settings.get("idioma", ""),
             "splash": self.settings.get("splash", {}),
             "mensajes": self.settings.get("mensajes", {}),
             "sonidos_eventos": dict(SONIDOS_USUARIO),
@@ -9539,7 +11543,7 @@ class App:
     # --------------------------------------------------------------------- log
     def log(self, text: str, tag: str | None = None) -> None:
         try:
-            self.log_window.write(text, tag)
+            self.log_window.write(tr(text), tag)
         except Exception:
             pass
 
@@ -9901,6 +11905,8 @@ class App:
         fila2.pack(fill="x", pady=(6, 0))
         ttk.Button(fila2, text="Crear tema…", command=self.crear_tema).pack(side="left")
         ttk.Button(fila2, text="Importar tema…", command=self.importar_tema).pack(side="left", padx=(6, 0))
+        ttk.Button(fila2, text="📦 Guardar todo (.ytltema)…", command=self.exportar_personalizacion
+                   ).pack(side="left", padx=(6, 0))
         ttk.Button(fila2, text="Abrir carpeta de temas", command=self._open_themes_dir).pack(side="left", padx=(6, 0))
 
         ttk.Separator(ap).pack(fill="x", pady=12)
@@ -9980,7 +11986,8 @@ class App:
             actual.update(cambios)
             self.settings["mensajes"] = {"estilo": actual["estilo"], "colores": dict(actual["colores"]),
                                          "pos": {k: list(v) for k, v in actual["pos"].items()},
-                                         "escala": {k: list(v) for k, v in actual["escala"].items()}}
+                                         "escala": {k: list(v) for k, v in actual["escala"].items()},
+                                         "barra": actual["barra"], "icono": actual["icono"]}
             self.save_settings()
             ver_mensaje()
 
@@ -9988,16 +11995,17 @@ class App:
             actual = mensajes_cfg(self.settings.get("mensajes"))
             col = colores_mensaje(actual["estilo"], self.theme.palette, actual["colores"])
             try:
-                icono = construir_icono(ICONO_ACTUAL or icono_spec(self.icon_cfg), 64)
+                icono = icono_mensajes(actual, self.icon_cfg, 64)
             except Exception:
                 icono = None
             datos = {"remitente": SERVICIO_MENSAJES, "titulo": "Seguimos descargando",
                      "texto": "YTLoader está corriendo en segundo plano, tómate un café mientras",
                      "tip": "tip: " + TIPS_YTL[0]}
-            e = elementos_mensaje(actual["estilo"], col, datos, icono, 30)
+            e = elementos_mensaje(actual["estilo"], col, datos, icono, 62, barra=actual["barra"])
             if alto_fijo is None:          # la vista previa ya con los tamaños elegidos (el editor los aplica él)
                 e = escalar_elementos(e, actual["escala"], rehacer_icono_barra(
-                    self.icon_cfg, lambda w, h: barra_img(actual["estilo"], w, h, 30, 0, col)))
+                    self.icon_cfg, lambda w, h: barra_mensaje(actual["barra"], actual["estilo"], w, h, 62, 0, col),
+                    actual))
             alto = alto_fijo or max(actual["pos"][k][1] + img.height for k, img in e.items()) + 10
             fondo = fondo_mensaje(actual["estilo"], MENSAJE_ANCHO, alto, col, actual["pos"]["barra"][1] - 14)
             return actual, col, e, fondo
@@ -10036,8 +12044,8 @@ class App:
                               lambda pos, escala: guardar_mensajes(pos={k: tuple(x) for k, x in pos.items()},
                                                                    escala={k: tuple(x) for k, x in escala.items()}),
                               escala=actual["escala"],
-                              rehacer=rehacer_icono_barra(self.icon_cfg, lambda w, h: barra_img(
-                                  actual["estilo"], w, h, 30, 0, col)))
+                              rehacer=rehacer_icono_barra(self.icon_cfg, lambda w, h: barra_mensaje(
+                                  actual["barra"], actual["estilo"], w, h, 62, 0, col), actual))
 
         ttk.Button(fila_e, text="✥ Mover elementos…", command=mover_mensaje).pack(side="left", padx=(12, 0))
 
@@ -10057,6 +12065,59 @@ class App:
             ttk.Button(fila_c, text=texto_c, command=cambiar_color).pack(side="left", padx=(4, 0))
         ttk.Button(fila_c, text="Colores del estilo",
                    command=lambda: guardar_mensajes(colores={})).pack(side="left", padx=(10, 0))
+
+        fila_b = tk.Frame(ms, bg=p.bg)
+        fila_b.pack(fill="x", pady=(8, 0))
+        tk.Label(fila_b, text="Barra de progreso:", bg=p.bg, fg=p.fg, font=(fuente, 9)).pack(side="left")
+        barra_m = tk.StringVar(value=BARRAS_MENSAJE[mensajes_cfg(self.settings.get("mensajes"))["barra"]])
+        cb_b = ttk.Combobox(fila_b, textvariable=barra_m, values=list(BARRAS_MENSAJE.values()), state="readonly",
+                            width=28)
+        cb_b.pack(side="left", padx=(4, 0))
+        cb_b.bind("<<ComboboxSelected>>", lambda _e: guardar_mensajes(
+            barra=next(k for k, n in BARRAS_MENSAJE.items() if n == barra_m.get())))
+
+        fila_i = tk.Frame(ms, bg=p.bg)
+        fila_i.pack(fill="x", pady=(8, 0))
+        tk.Label(fila_i, text="Icono:", bg=p.bg, fg=p.fg, font=(fuente, 9)).pack(side="left")
+
+        def icono_propio() -> None:
+            ruta = filedialog.askopenfilename(parent=v, title="Icono para los mensajes", filetypes=[
+                ("Imágenes", "*.png *.ico *.jpg *.jpeg *.gif *.bmp *.webp"), ("Todos", "*.*")])
+            if not ruta:
+                return
+            try:
+                DATOS_DIR.mkdir(parents=True, exist_ok=True)
+                preparar_icono_aviso(Path(ruta)).save(DATOS_DIR / ICONO_MENSAJES_ARCHIVO)  # cuadrado, 128×128
+            except Exception as exc:
+                messagebox.showerror(APP_TITLE, f"No se pudo usar esa imagen:\n{exc}", parent=v)
+                return
+            guardar_mensajes(icono="propio")
+
+        def icono_dibujado(nombre: str) -> None:
+            """Tras dibujar: se elige el color y el dibujo pasa a ser el icono de los mensajes."""
+            mascara = mascara_simbolo(nombre) if nombre else None
+            if mascara is None:
+                return
+            actual = mensajes_cfg(self.settings.get("mensajes"))
+            base = colores_mensaje(actual["estilo"], self.theme.palette, actual["colores"])["texto"]
+            _rgb, hexa = colorchooser.askcolor(color=base, parent=v, title="Color de tu dibujo")
+            if not hexa:
+                return
+            try:
+                lienzo = Image.new("RGBA", (128, 128), _hex_rgb(hexa.upper()) + (255,))
+                lienzo.putalpha(mascara.convert("L").resize((128, 128), Image.LANCZOS))
+                DATOS_DIR.mkdir(parents=True, exist_ok=True)
+                lienzo.save(DATOS_DIR / ICONO_MENSAJES_ARCHIVO)
+            except Exception as exc:
+                messagebox.showerror(APP_TITLE, f"No se pudo usar el dibujo:\n{exc}", parent=v)
+                return
+            guardar_mensajes(icono="propio")
+
+        ttk.Button(fila_i, text="Elegir imagen…", command=icono_propio).pack(side="left", padx=(4, 0))
+        ttk.Button(fila_i, text="✎ Dibujar…",
+                   command=lambda: EditorSimbolo(self, v, al_guardar=icono_dibujado)).pack(side="left", padx=(6, 0))
+        ttk.Button(fila_i, text="Usar el de YTLoader",
+                   command=lambda: guardar_mensajes(icono="ytloader")).pack(side="left", padx=(6, 0))
         rotulo(ms, "«Fondo 2» es la franja de abajo en el estilo «Del tema», y el segundo color del fondo en los "
                    "demás.", gris=True).pack(fill="x", pady=(6, 0))
         ver_mensaje()
@@ -10609,6 +12670,7 @@ class App:
         menu.add_separator()
         menu.add_command(label="Crear tema…", command=self.crear_tema)
         menu.add_command(label="Importar tema…", command=self.importar_tema)
+        menu.add_command(label="📦 Guardar toda mi personalización (.ytltema)…", command=self.exportar_personalizacion)
         menu.add_command(label="Abrir carpeta de temas", command=self._open_themes_dir)
 
     def _tema_a_guardar(self) -> str:
@@ -10670,6 +12732,44 @@ class App:
         self._fill_theme_menu()
         self._set_theme(ident)
         self.log(f"🎨 Tema importado: {nombre}", "info")
+        try:
+            extra = leer_personalizacion(origen)
+        except (ValueError, OSError, zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            self.log(f"⚠ La personalización del tema no es válida y se ignoró: {exc}", "warn")
+            extra = None
+        if extra is not None and messagebox.askyesno(
+                APP_TITLE, f"«{nombre}» trae además su propia personalización:\n"
+                           "icono, avisos, mensajes, pantalla de carga y sonidos.\n\n"
+                           "¿Aplicarla también? (Sustituye la tuya actual.)", parent=self.root):
+            hecho = aplicar_personalizacion(self, *extra)
+            self.log(f"🎨 Personalización aplicada: {', '.join(hecho) or 'nada'}", "ok")
+            messagebox.showinfo(APP_TITLE, "Listo. Se aplicó: " + (", ".join(hecho) or "nada") + ".\n\n"
+                                "La pantalla de carga nueva se verá al volver a abrir YTLoader.", parent=self.root)
+
+    def exportar_personalizacion(self) -> None:
+        """Guarda el tema activo y TODA la personalización (icono, avisos, mensajes, carga, sonidos) en un .ytltema."""
+        nombre = simpledialog.askstring(APP_TITLE, "Nombre de tu tema (así lo verán quienes lo importen):",
+                                        initialvalue=TEMAS_PERSONALIZADOS.get(self.theme.mode, "Mi YTLoader"),
+                                        parent=self.root)
+        if not nombre or not nombre.strip():
+            return
+        nombre = nombre.strip()[:40]
+        slug = re.sub(r"[^a-z0-9]+", "-", nombre.lower()).strip("-")[:30] or "mi-ytloader"
+        destino = filedialog.asksaveasfilename(
+            parent=self.root, title="Guardar toda mi personalización", defaultextension=".ytltema",
+            initialfile=f"{slug}.ytltema", filetypes=[("Tema de YTLoader", "*.ytltema")])
+        if not destino:
+            return
+        try:
+            incluido = exportar_personalizacion(self, Path(destino), nombre)
+            leer_tema(Path(destino), set(tkfont.families(self.root)))       # comprobación de ida y vuelta
+            leer_personalizacion(Path(destino))
+        except Exception as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo crear el .ytltema:\n{exc}", parent=self.root)
+            return
+        self.log(f"📦 Personalización guardada en {destino}: {', '.join(incluido)}", "ok")
+        messagebox.showinfo(APP_TITLE, f"Guardado en:\n{destino}\n\nIncluye: {', '.join(incluido)}.\n\n"
+                            "Quien lo abra con «Importar tema…» tendrá tu YTLoader igual que el tuyo.", parent=self.root)
 
     def _set_theme(self, mode: str) -> None:
         self.theme.aplicar(mode)
@@ -11014,10 +13114,11 @@ class App:
         self.save_settings()
         self._global_peak = 0.0
         self._set_busy(True)
+        self._lote_inicio = time.time()
         self.log(f"=== Iniciando {len(pending)} descarga(s) ===", "info")
-        if any(j.kind == "video" and j.quality == QUALITY_4K for j in pending):
-            self.log("🧪 4K experimental: YouTube solo ofrece 4K en VP9/AV1. Se recomienda MKV o WEBM; "
-                     "en MP4 el motor clásico prioriza H.264 y puede quedarse en 1080p.", "warn")
+        if any(j.kind == "video" and VIDEO_QUALITIES.get(j.quality, 0) > 1080 for j in pending):
+            self.log("🧪 2K/4K/8K: a esas resoluciones YouTube solo ofrece VP9/AV1 (no H.264). En MP4 se guardan así; "
+                     "si tu reproductor no los abre, usa MKV o WEBM, o instala las extensiones de video VP9/AV1.", "warn")
         self.sounds.play("download_start")
         self.cobrar_descarga(pending)   # Día de los Inocentes (si está activo); no bloquea la descarga
         self.manager.start(pending, self.scan_var.get())
@@ -11194,6 +13295,44 @@ class App:
         self.rows(job.kind).refresh_job(job)
         self._maybe_update_global()
 
+    def _cambiar_idioma(self) -> None:
+        """Ver → Idioma: se guarda y, como toda la ventana está hecha en el idioma anterior, se reinicia."""
+        codigo = self.idioma_var.get()
+        if codigo == IDIOMA["codigo"]:
+            return
+        self.settings["idioma"] = codigo
+        self.save_settings()
+        if self.manager.running:
+            messagebox.showinfo(APP_TITLE, "El idioma cambiará la próxima vez que abras YTLoader (hay descargas "
+                                           "en curso).", parent=self.root)
+            return
+        if messagebox.askyesno(APP_TITLE, "YTLoader se reiniciará para cambiar el idioma. ¿Reiniciar ahora?",
+                               parent=self.root):
+            self.reiniciar()
+
+    def reiniciar(self) -> None:
+        """Cierra YTLoader y lo vuelve a abrir (al cambiar de idioma)."""
+        if self.manager.running:
+            return
+        orden = _orden_inicio()[:-1]                    # sin «--bandeja»: que se vea
+        self._finish_close(None)
+        try:
+            self.root.winfo_exists()                    # sigue abierto: se canceló el cierre
+            return
+        except tk.TclError:
+            pass
+        try:
+            subprocess.Popen(orden, close_fds=True, cwd=str(APP_DIR))
+        except OSError:
+            write_crash_log(traceback.format_exc())
+
+    def abrir_asistente(self) -> None:
+        """Ayuda → Asistente de configuración (y solo, la primera vez que se abre YTLoader)."""
+        if self.manager.running:
+            messagebox.showinfo(APP_TITLE, "Espera a que terminen las descargas para usar el asistente.", parent=self.root)
+            return
+        AsistenteBienvenida(self)
+
     def _set_sounds(self) -> None:
         self.sounds.enabled = bool(self.sounds_var.get())
         self.save_settings()
@@ -11299,6 +13438,57 @@ class App:
             except Exception:
                 write_crash_log(traceback.format_exc())
 
+    def _mensaje_final(self, terminados: list[Path], fallidos: list, ok: int, fail: int, cancelled: bool) -> None:
+        """Los mensajes de «descarga completa», «falló» y «cancelada» (remasterizados en 1.3.5)."""
+        tardo = duracion_texto(time.time() - getattr(self, "_lote_inicio", time.time()))
+        audio_ext = {"." + e for e in AUDIO_FORMATS} | {".mp3", ".m4a", ".opus", ".ogg", ".flac", ".wav", ".aac"}
+        canciones = sum(1 for p in terminados if p.suffix.lower() in audio_ext)
+        videos = len(terminados) - canciones
+
+        def contar(n: int, uno: str, varios: str) -> str:
+            return f"{n} {uno if n == 1 else varios}"
+
+        def ver_registro() -> None:
+            self._leave_background()
+            self.log_window.show()
+
+        if cancelled:
+            partes = [contar(len(terminados), "archivo listo", "archivos listos")] if terminados else []
+            self.notificar("Descarga cancelada",
+                           " · ".join(partes + ["lo que quedó a medias se guarda para reanudarlo"]),
+                           insignia="cancel", tip=False, segundos=8.0)
+            return
+        if terminados:
+            tipos = " y ".join(x for x in (contar(canciones, "canción", "canciones") if canciones else "",
+                                           contar(videos, "video", "videos") if videos else "") if x)
+            peso = jd_size(real_size(terminados), 1)
+            if len(terminados) == 1:
+                nombre = terminados[0].stem
+                nombre = nombre if len(nombre) <= 44 else nombre[:42] + "…"
+                texto = f"«{nombre}»\n{terminados[0].suffix.lstrip('.').upper()} · {peso} · en {tardo}"
+            else:
+                texto = f"{tipos}\n{peso} · en {tardo}"
+            if fail:
+                titulo, insignia = "¡Casi todo listo!", "aviso"
+                texto += f" · {contar(fail, 'falló', 'fallaron')}"
+            else:
+                titulo, insignia = ("¡Canción lista!" if canciones == 1 and len(terminados) == 1 else
+                                    "¡Video listo!" if len(terminados) == 1 else "¡Descarga completa!"), "ok"
+            self.notificar(titulo, texto, progreso=100, segundos=12.0, insignia=insignia, tip=False,
+                           tip_fijo="Haz clic aquí para verlo en su carpeta",
+                           al_clic=lambda: mostrar_en_carpeta(terminados[0]))
+        elif fail:
+            primero = fallidos[0] if fallidos else None
+            nombre = (getattr(primero, "title", "") or getattr(primero, "url", "") or "") if primero else ""
+            nombre = nombre if len(nombre) <= 44 else nombre[:42] + "…"
+            motivo = motivo_error(getattr(primero, "error_text", "")) if primero else "mira el registro"
+            titulo = "No se pudo descargar" if fail == 1 else f"Fallaron {fail} descargas"
+            texto = (f"«{nombre}»\n" if nombre else "") + f"Motivo: {motivo}"
+            if fail > 1:
+                texto += f"\n(y {fail - 1} más)"
+            texto += "\nHaz clic aquí para ver el registro"
+            self.notificar(titulo, texto, segundos=15.0, insignia="error", tip=False, al_clic=ver_registro)
+
     def _on_batch_done(self, ok: int, fail: int, scan_state: str) -> None:
         self._set_busy(False)
         batch = self.manager.last_batch or {}
@@ -11316,14 +13506,7 @@ class App:
             self._leave_background()  # al terminar, vuelve la ventana para que el usuario lo vea
         if sin_vista and self._closing is None and not paused:
             terminados = [p for j, fs in batch.get("finished", []) if j.status == STATUS_OK for p in fs if p.is_file()]
-            if cancelled:
-                self.notificar("Descarga cancelada", f"{ok} correcto(s), {fail} con error.")
-            elif terminados:
-                self.notificar("¡Descarga completa!", f"{len(terminados)} archivo(s) · "
-                               f"{jd_size(real_size(terminados), 1)}" + (f" · {fail} con error" if fail else ""),
-                               progreso=100)
-            elif fail:
-                self.notificar("Error en la descarga", f"{fail} elemento(s) no se pudieron descargar. Mira el registro.")
+            self._mensaje_final(terminados, batch.get("fallidos", []), ok, fail, cancelled)
         if scan_state == "threat":
             messagebox.showwarning(APP_TITLE, "🚨 Windows Defender detectó amenazas en los archivos descargados.\n"
                                               "No abras los archivos y revisa el historial de protección.")
@@ -11354,32 +13537,62 @@ class App:
         return text if len(text) <= 110 else text[:107] + "…"
 
     def _show_summary(self, normal: list, failed: list) -> None:
+        """Ventana de fin de descarga, con el mismo diseño que los mensajes nuevos (ResumenDescarga)."""
         files = [p for _job, fs in normal for p in fs if p.is_file()]
-        if files:
-            size = real_size(files)  # tamaño REAL de los archivos en disco
-            folders = sorted({str(p.parent) for p in files})
-            lines = [f"Archivos ({len(files)}):"] + [f"  • {p.name}" for p in files[:6]]
-            if len(files) > 6:
-                lines.append(f"  … y {len(files) - 6} más")
-            lines += ["", f"Tamaño final: {jd_size(size, 2)}",
-                      f"Carpeta: {folders[0]}" + (f"  (+{len(folders) - 1} más)" if len(folders) > 1 else "")]
-            if failed:
-                lines += ["", f"⚠ {len(failed)} elemento(s) fallaron (consulta el registro)."]
-            choice = XPDialog(self.root, APP_TITLE, "¡Descarga completa!", lines,
-                              [("open", "Abrir carpeta"), ("ok", "Aceptar")], default="ok", icon="✔").show()
-            if choice == "open":
-                open_folder(Path(folders[0]))
+        if not files and not failed:
             return
-        if failed:
-            lines = ["No se pudo completar la descarga:", ""] + [
-                f"  • {j.title or j.url}: {self._short_error(j)}" for j in failed[:4]]
-            if len(failed) > 4:
-                lines.append(f"  … y {len(failed) - 4} más")
-            choice = XPDialog(self.root, APP_TITLE, "Error en la descarga", lines,
-                              [("log", "Ver registro"), ("ok", "Aceptar")], default="ok", icon="✖",
-                              kind="error").show()
-            if choice == "log":
-                self.log_window.show()
+        tardo = duracion_texto(time.time() - getattr(self, "_lote_inicio", time.time()))
+        audio_ext = {"." + e for e in AUDIO_FORMATS} | {".mp3", ".m4a", ".opus", ".ogg", ".flac", ".wav", ".aac"}
+
+        def recortar(texto: str, n: int) -> str:
+            return texto if len(texto) <= n else texto[:n - 1] + "…"
+
+        filas = [("♪" if p.suffix.lower() in audio_ext else "▶", recortar(p.name, 60), jd_size(p.stat().st_size, 1))
+                 for p in files[:6]]
+        if len(files) > 6:
+            filas.append(("", f"… y {len(files) - 6} más", ""))
+        filas += [("✕", recortar(j.title or j.url, 50), motivo_error(j.error_text)) for j in failed[:4]]
+        if len(failed) > 4:
+            filas.append(("", f"… y {len(failed) - 4} más con error", ""))
+        if files:
+            canciones = sum(1 for p in files if p.suffix.lower() in audio_ext)
+            if len(files) == 1:
+                titulo = "¡Canción lista!" if canciones else "¡Video listo!"
+            else:
+                titulo = "¡Descarga completa!"
+            if failed:
+                titulo = "¡Casi todo listo!"
+            cuenta = f"{len(files)} archivo{'s' if len(files) != 1 else ''}"
+            texto = f"{cuenta} · {jd_size(real_size(files), 2)} · en {tardo}"
+            if failed:
+                texto += f"\n{len(failed)} no se pudo descargar" if len(failed) == 1 else \
+                    f"\n{len(failed)} no se pudieron descargar"
+            carpetas = sorted({str(p.parent) for p in files})
+            pie = "Carpeta: " + carpetas[0] + (f"   (+{len(carpetas) - 1} más)" if len(carpetas) > 1 else "")
+            botones = [("open", "📂 Abrir carpeta")]
+            if len(files) == 1:
+                botones.append(("play", "▶ Reproducir"))
+            if failed:
+                botones.append(("retry", "↻ Reintentar fallidos"))
+            botones.append(("ok", "Aceptar"))
+            eleccion = ResumenDescarga(self, titulo, texto, "aviso" if failed else "ok", 100, filas, pie,
+                                       botones, "ok").show()
+        else:
+            titulo = "No se pudo descargar" if len(failed) == 1 else f"Fallaron {len(failed)} descargas"
+            texto = recortar(failed[0].title or failed[0].url, 44) if len(failed) == 1 else \
+                "Abajo tienes el motivo de cada una."
+            eleccion = ResumenDescarga(
+                self, titulo, texto, "error", None, filas, "Puedes volver a intentarlo, o ver el error completo en el "
+                                                        "registro.",
+                [("retry", "↻ Reintentar"), ("log", "📜 Ver registro"), ("ok", "Aceptar")], "ok").show()
+        if eleccion == "open":
+            mostrar_en_carpeta(files[0])
+        elif eleccion == "play":
+            open_path(files[0])
+        elif eleccion == "log":
+            self.log_window.show()
+        elif eleccion == "retry":
+            self.root.after(100, lambda: self.start_downloads([j for j in failed if not j.removed]))
 
     def _ask_keep_live(self, job: Job, files: list[Path]) -> None:
         main = files[0]
@@ -11411,6 +13624,13 @@ class App:
     # ------------------------------------------------- segundo plano y bandeja
     def _enter_background(self) -> None:
         self.background = True
+        if SECUNDARIA["activa"]:          # sin bandeja propia: queda minimizada y el aviso lo da el principal
+            self.root.iconify()
+            self.log("📥 Descargando en segundo plano (ventana minimizada).", "info")
+            self.notificar("Seguimos descargando", "La segunda ventana de YTLoader sigue descargando.",
+                           progreso=self._pct_global if self._pct_global is not None else "indet", segundos=None)
+            self.update_global_progress()
+            return
         if self.tray is None:
             self.tray = TrayIcon(self) if TrayIcon.available() else None
             if self.tray is not None and not self.tray.start():
@@ -11465,16 +13685,150 @@ class App:
             else:
                 self.on_close()
 
+    # ---- enlaces que llegan de fuera (extensión del navegador: «Enviar a YTLoader»)
+    def agregar_desde_fuera(self, url: str, tipo: str = "video", titulo: str = "") -> None:
+        pedido = leer_enlace_agregar("ytloader://agregar?" + __import__("urllib.parse").parse.urlencode(
+            {"url": url, "tipo": tipo, "titulo": titulo}))
+        if pedido is None:
+            return
+        kind = "music" if pedido["tipo"] == "musica" else "video"
+        lista = "Música" if kind == "music" else "Video"
+        nombre = pedido["titulo"] or pedido["url"]
+        nombre = nombre if len(nombre) <= 60 else nombre[:58] + "…"
+        motivo = motivo_bloqueo(pedido["url"])
+        if motivo:
+            self.log(f"🚫 Enlace del navegador rechazado: {motivo}", "warn")
+            self.notificar("No se añadió", motivo, insignia="error", tip=False, forzar=True, segundos=6.0)
+            return
+        if self.has_job(kind, pedido["url"]):
+            self.notificar(f"Ya estaba en {lista}", nombre, insignia="aviso", tip=False, forzar=True, segundos=5.0)
+            return
+        tab = self.tabs[kind]
+        tab.url_var.set(pedido["url"])
+        tab.add_links()
+        try:
+            self.notebook.select(0 if kind == "music" else 1)
+        except tk.TclError:
+            pass
+        self.log(f"🌐 Desde el navegador → {lista}: {nombre}", "info")
+        self.notificar(f"Añadido a {lista}", nombre + "\nPulsa «Descargar» cuando quieras", insignia="ok", tip=False,
+                       forzar=True, segundos=5.0)
+
+    # ---- otras ventanas de YTLoader (ver ServicioInstancia)
+    def _vigilar_principal(self) -> None:
+        """Segunda ventana: cada 3 s mira si el principal sigue vivo; si se cerró, esta hereda el servicio."""
+        if not SECUNDARIA["activa"]:
+            return self._heredar_servicio()
+        resultado: dict = {}
+
+        def comprobar() -> None:          # en otro hilo: la conexión puede tardar hasta 1,5 s
+            resultado["vivo"] = enviar_a_principal(SECUNDARIA["principal"], "hola")
+
+        hilo = threading.Thread(target=comprobar, daemon=True)
+        hilo.start()
+
+        def ver() -> None:
+            if hilo.is_alive():
+                self.root.after(200, ver)
+            elif resultado.get("vivo"):
+                self.root.after(3000, self._vigilar_principal)
+            else:
+                # Con varias ventanas, que no hereden todas a la vez: espera al azar y mira si otra ya lo hizo
+                self.root.after(random.randint(100, 1200), self._heredar_servicio)
+        ver()
+
+    def _heredar_servicio(self) -> None:
+        if getattr(self, "servicio", None) is not None:
+            return
+        otro = buscar_principal()
+        if otro is not None:              # otra ventana ya heredó el servicio: esta lo comparte con ella
+            SECUNDARIA.update(activa=True, principal=otro)
+            self.log("🪟 El YTLoader principal se cerró; el servicio ahora lo lleva otra ventana.", "info")
+            self.root.after(3000, self._vigilar_principal)
+            return
+        SECUNDARIA.update(activa=False, principal=None)
+        try:
+            self.servicio = ServicioInstancia()
+        except OSError as exc:
+            self.log(f"No se pudo abrir el buzón entre ventanas de YTLoader: {exc}", "warn")
+            return
+        self.root.title(APP_TITLE)
+        self._iniciar_bandeja()
+        self._atender_instancias()
+        self.log("🪟 El YTLoader principal se cerró: esta ventana sigue con el servicio "
+                 "(bandeja y mensajes).", "ok")
+        self.notificar("Servicio de mensajes", "El YTLoader principal se cerró. Esta ventana sigue con el servicio "
+                                               "de mensajes y el icono de la bandeja.")
+
+    def _atender_instancias(self) -> None:
+        servicio = getattr(self, "servicio", None)
+        if servicio is None:
+            return
+        while True:
+            try:
+                orden, datos = servicio.cola.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                if orden == "mostrar":
+                    self._on_tray("show")
+                    self.root.attributes("-topmost", True)
+                    self.root.after(300, lambda: self.root.attributes("-topmost", False))
+                elif orden == "agregar":
+                    self.agregar_desde_fuera(str(datos.get("url", "")), str(datos.get("tipo", "video")),
+                                             str(datos.get("titulo", "")))
+                elif orden == "abrir":
+                    ruta = str(datos.get("ruta", ""))
+                    if ruta.lower().endswith(".ytl") and os.path.isfile(ruta):
+                        self.importar_lista(ruta)
+                elif orden == "notificar":
+                    if getattr(self, "_notif_remota", None) is not None:
+                        self._notif_remota.cerrar()
+                    self._notif_remota = None
+                    if (datos.get("forzar") or self.notif_var.get()) and PIL_OK:
+                        progreso = datos.get("progreso")
+                        progreso = progreso if progreso == "indet" or isinstance(progreso, (int, float)) else None
+                        segundos = datos.get("segundos")
+                        self._notif_remota = NotificacionYTL(
+                            self, str(datos.get("titulo", ""))[:80], str(datos.get("texto", ""))[:300], progreso,
+                            float(segundos) if isinstance(segundos, (int, float)) else None, lambda: None,
+                            tip=bool(datos.get("tip", True)),
+                            insignia=str(datos.get("insignia", "")) if datos.get("insignia") in ("ok", "aviso", "error",
+                                                                                                 "cancel") else "",
+                            tip_fijo=str(datos.get("tip_fijo", ""))[:120])
+                elif orden in ("actualizar", "cerrar"):
+                    n = getattr(self, "_notif_remota", None)
+                    if n is not None and n.vivo():
+                        if orden == "cerrar":
+                            n.cerrar()
+                        else:
+                            progreso = datos.get("progreso", "sin cambio")
+                            if not (progreso in ("sin cambio", "indet", None) or isinstance(progreso, (int, float))):
+                                progreso = "sin cambio"
+                            n.actualizar(datos.get("titulo"), datos.get("texto"), progreso)
+            except Exception:
+                write_crash_log(traceback.format_exc())
+        self.root.after(250, self._atender_instancias)
+
     # ---- notificaciones propias (abajo a la derecha)
     def notificar(self, titulo: str, texto: str, progreso=None, segundos: float | None = 7.0, al_clic=None,
-                  forzar: bool = False, tip: bool = True) -> "NotificacionYTL | None":
+                  forzar: bool = False, tip: bool = True, insignia: str = "",
+                  tip_fijo: str = "") -> "NotificacionYTL | None":
         if not (forzar or self.notif_var.get()) or not PIL_OK:
             return None
+        if SECUNDARIA["activa"]:       # los mensajes los enseña el YTLoader principal (si sigue abierto)
+            info = SECUNDARIA["principal"]
+            if enviar_a_principal(info, "notificar", titulo=titulo, texto=texto, progreso=progreso,
+                                  segundos=segundos, forzar=forzar, tip=tip, insignia=insignia, tip_fijo=tip_fijo):
+                self._notif = NotificacionRemota(self, info, progreso, segundos)  # type: ignore[assignment]
+                return self._notif  # type: ignore[return-value]
+            # el principal no contestó: el vigilante hará que esta ventana herede el servicio; mientras, se ve aquí
         if self._notif is not None:
             self._notif.cerrar()
         try:
             self._notif = NotificacionYTL(self, titulo, texto, progreso, segundos,
-                                          al_clic or (lambda: self._on_tray("show")), tip=tip)
+                                          al_clic or (lambda: self._on_tray("show")), tip=tip, insignia=insignia,
+                                          tip_fijo=tip_fijo)
         except Exception:
             write_crash_log(traceback.format_exc())
             self._notif = None
@@ -11500,10 +13854,70 @@ class App:
 
     # ---- icono fijo en la bandeja del sistema (junto al reloj) mientras YTLoader está abierto
     def _iniciar_bandeja(self) -> None:
+        if SECUNDARIA["activa"]:          # el icono de la bandeja es el del YTLoader principal
+            return
         if self.tray is None and self.bandeja_var.get() and TrayIcon.available():
             self.tray = TrayIcon(self)
             if not self.tray.start():
                 self.tray = None
+
+    def _set_velocidad(self) -> None:
+        VELOCIDAD["perfil"] = self.velocidad_var.get()
+        self.log(f"Velocidad de descarga: {VELOCIDADES[VELOCIDAD['perfil']][0]} (se aplica a las próximas descargas).",
+                 "info")
+        self.save_settings()
+
+    def _velocidad_personalizada(self) -> None:
+        """Ver → Velocidad de descarga → Personalizado…: conexiones (workers) por archivo, de 1 a 16."""
+        v = tk.Toplevel(self.root)
+        v.title("Velocidad personalizada")
+        v.transient(self.root)
+        v.resizable(False, False)
+        marco = ttk.Frame(v, padding=14)
+        marco.pack(fill="both", expand=True)
+        ttk.Label(marco, text="Conexiones a la vez por archivo (workers)", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(marco, text="Más conexiones suelen bajar más rápido, pero algunos sitios limitan o\n"
+                              "bloquean si abres demasiadas. Lo normal es 4; más de 8 rara vez ayuda.",
+                  justify="left").pack(anchor="w", pady=(2, 8))
+        n = tk.IntVar(value=VELOCIDAD["workers"])
+        fila = ttk.Frame(marco)
+        fila.pack(anchor="w")
+        ttk.Spinbox(fila, from_=1, to=16, textvariable=n, width=5, state="readonly").pack(side="left")
+        ttk.Label(fila, text="  (1 a 16)").pack(side="left")
+        botones = ttk.Frame(marco)
+        botones.pack(fill="x", pady=(12, 0))
+
+        def aceptar() -> None:
+            VELOCIDAD["perfil"], VELOCIDAD["workers"] = "personalizado", max(1, min(16, int(n.get())))
+            self.velocidad_var.set("personalizado")
+            self.log(f"Velocidad de descarga: personalizada, {VELOCIDAD['workers']} conexiones "
+                     "(se aplica a las próximas descargas).", "info")
+            self.save_settings()
+            v.destroy()
+
+        def cancelar() -> None:
+            self.velocidad_var.set(VELOCIDAD["perfil"])
+            v.destroy()
+        ttk.Button(botones, text="Aceptar", command=aceptar).pack(side="right")
+        ttk.Button(botones, text="Cancelar", command=cancelar).pack(side="right", padx=(0, 6))
+        v.protocol("WM_DELETE_WINDOW", cancelar)
+        v.grab_set()
+
+    def _set_canales(self) -> None:
+        CANALES_AUDIO["modo"] = self.canales_var.get()
+        self.log(f"Canales de audio: {CANALES_OPCIONES[CANALES_AUDIO['modo']]} (se aplica a las próximas descargas).",
+                 "info")
+        self.save_settings()
+
+    def _set_codec(self) -> None:
+        CODEC_VIDEO["modo"] = self.codec_var.get()
+        self.log(f"Códec de video: {CODEC_OPCIONES[CODEC_VIDEO['modo']]} (se aplica a las próximas descargas).", "info")
+        self.save_settings()
+
+    def _set_fps(self) -> None:
+        FPS_VIDEO["fps"] = int(self.fps_var.get())
+        self.log(f"Fluidez del video: {FPS_OPCIONES[FPS_VIDEO['fps']]} (se aplica a las próximas descargas).", "info")
+        self.save_settings()
 
     def _set_inicio(self) -> None:
         try:
@@ -11623,6 +14037,8 @@ class App:
             pass
         if self.tray is not None:
             self.tray.stop()
+        if getattr(self, "servicio", None) is not None:
+            self.servicio.cerrar()
         self.root.destroy()
 
 # ============================================================================
@@ -11630,6 +14046,48 @@ class App:
 # ============================================================================
 # Nota que deja «ytloader://desactivar-broma»: la copia abierta de YTLoader la ve y apaga la broma de los Inocentes.
 BROMA_PRO_NOTA = APP_DIR / "ytloader_pro.txt"
+
+
+AGREGAR_PENDIENTE: dict = {}       # «ytloader://agregar…» sin YTLoader abierto: se añade al arrancar
+
+
+def leer_enlace_agregar(enlace: str) -> dict | None:
+    """«ytloader://agregar?url=…&tipo=musica|video&titulo=…» (lo manda la extensión del navegador) → datos, o None."""
+    from urllib.parse import urlsplit, parse_qs
+    partes = urlsplit(enlace)
+    accion = (partes.netloc or partes.path).strip("/ ").lower()
+    if partes.scheme.lower() != "ytloader" or accion != "agregar":
+        return None
+    q = parse_qs(partes.query)
+    url = (q.get("url") or [""])[0].strip()
+    if not re.fullmatch(r"https?://\S{3,2040}", url):
+        return None
+    tipo = "musica" if (q.get("tipo") or [""])[0] == "musica" else "video"
+    titulo = "".join(c for c in (q.get("titulo") or [""])[0] if c.isprintable())[:120]
+    return {"url": url, "tipo": tipo, "titulo": titulo}
+
+
+def registrar_protocolo() -> None:
+    """Windows: que los enlaces ytloader:// (la extensión del navegador, la web) abran ESTE YTLoader."""
+    if not IS_WINDOWS:
+        return
+    import winreg
+    orden = _orden_inicio()[:-1]                 # sin «--bandeja»
+    comando = " ".join(f'"{x}"' for x in orden) + ' "%1"'
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Classes\ytloader\shell\open\command", 0,
+                                winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
+            try:
+                if winreg.QueryValueEx(k, "")[0] == comando:
+                    return
+            except OSError:
+                pass
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, comando)
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Classes\ytloader", 0, winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:YTLoader")
+            winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
+    except OSError:
+        pass
 
 
 def atender_enlace_ytloader(enlace: str) -> None:
@@ -11647,6 +14105,156 @@ def atender_enlace_ytloader(enlace: str) -> None:
     root.destroy()
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# UNA SOLA INSTANCIA (y una segunda que comparte el servicio)
+# ═══════════════════════════════════════════════════════════════════════════
+# El primer YTLoader es el «principal»: abre un buzón en 127.0.0.1 (solo este equipo) y deja en «instancia.json»
+# el puerto y una contraseña al azar. Otro YTLoader lo encuentra ahí y puede pedirle que se muestre, que abra una
+# lista .ytl o que enseñe un mensaje (así los mensajes y la bandeja son uno solo, aunque haya dos ventanas).
+INSTANCIA_ARCHIVO = SONIDOS_DIR.parent / "instancia.json"
+SECUNDARIA: dict = {"activa": False, "principal": None}
+
+
+class ServicioInstancia:
+    def __init__(self) -> None:
+        import secrets
+        import socket
+        self.cola: "queue.Queue[tuple[str, dict]]" = queue.Queue()
+        self.token = secrets.token_hex(16)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.puerto = self.sock.getsockname()[1]
+        threading.Thread(target=self._escuchar, daemon=True).start()
+        try:
+            INSTANCIA_ARCHIVO.parent.mkdir(parents=True, exist_ok=True)
+            INSTANCIA_ARCHIVO.write_text(json.dumps({"pid": os.getpid(), "puerto": self.puerto, "token": self.token}),
+                                         encoding="utf-8")
+        except OSError:
+            pass
+
+    def _escuchar(self) -> None:
+        import hmac
+        while True:
+            try:
+                con, _dir = self.sock.accept()
+            except OSError:
+                return
+            try:
+                with con:
+                    con.settimeout(3)
+                    crudo = b""
+                    while not crudo.endswith(b"\n") and len(crudo) < 65536:
+                        trozo = con.recv(4096)
+                        if not trozo:
+                            break
+                        crudo += trozo
+                    datos = json.loads(crudo.decode("utf-8"))
+                    if not (isinstance(datos, dict) and hmac.compare_digest(str(datos.get("token", "")), self.token)):
+                        continue                         # sin la contraseña del archivo: se ignora
+                    orden = str(datos.get("orden", ""))
+                    if orden != "hola":
+                        self.cola.put((orden, datos))
+                    con.sendall(b'{"ok": true}\n')
+            except (OSError, ValueError):
+                continue
+
+    def cerrar(self) -> None:
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        try:
+            datos = json.loads(INSTANCIA_ARCHIVO.read_text(encoding="utf-8"))
+            if datos.get("pid") == os.getpid():
+                INSTANCIA_ARCHIVO.unlink()
+        except (OSError, ValueError):
+            pass
+
+
+def enviar_a_principal(info: dict, orden: str, **datos) -> bool:
+    """Manda una orden al YTLoader principal. False si no contesta (p. ej. ya se cerró)."""
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", int(info["puerto"])), timeout=1.5) as s:
+            s.sendall((json.dumps({"token": info["token"], "orden": orden, **datos}) + "\n").encode("utf-8"))
+            s.settimeout(1.5)
+            return s.recv(64).startswith(b'{"ok"')
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def buscar_principal() -> dict | None:
+    """Los datos del YTLoader que ya está abierto, o None (si el archivo es de uno que se cerró mal, no contesta)."""
+    try:
+        info = json.loads(INSTANCIA_ARCHIVO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(info, dict) or info.get("pid") == os.getpid():
+        return None
+    return info if enviar_a_principal(info, "hola") else None
+
+
+def preguntar_instancia(root: tk.Tk) -> str | None:
+    """YTLoader ya está abierto: «mostrar» (ir a él), «otra» (abrir otro que comparte el servicio) o None."""
+    eleccion: dict = {"v": None}
+    v = tk.Toplevel(root)
+    v.title(APP_TITLE)
+    v.resizable(False, False)
+    v.attributes("-topmost", True)
+    marco = ttk.Frame(v, padding=18)
+    marco.pack(fill="both", expand=True)
+    ttk.Label(marco, text="ℹ  YTLoader ya está abierto", font=("Segoe UI", 12, "bold")).pack(anchor="w")
+    ttk.Label(marco, justify="left", wraplength=400,
+              text="Ya tienes un YTLoader funcionando (quizá escondido junto al reloj).\n\n"
+                   "Puedes ir a ese, o abrir otra ventana más. La otra ventana comparte el servicio del primero: "
+                   "un solo icono en la bandeja y los mensajes salen todos del mismo sitio.").pack(anchor="w", pady=(8, 14))
+    botones = ttk.Frame(marco)
+    botones.pack(fill="x")
+
+    def elegir(valor: str | None) -> None:
+        eleccion["v"] = valor
+        v.destroy()
+    ttk.Button(botones, text="Ir al que está abierto", command=lambda: elegir("mostrar")).pack(side="left")
+    ttk.Button(botones, text="Abrir otro (comparte el servicio)", command=lambda: elegir("otra")
+               ).pack(side="left", padx=(6, 0))
+    ttk.Button(botones, text="Cancelar", command=lambda: elegir(None)).pack(side="right")
+    v.protocol("WM_DELETE_WINDOW", lambda: elegir(None))
+    v.bind("<Escape>", lambda _e: elegir(None))
+    v.update_idletasks()
+    x = (v.winfo_screenwidth() - v.winfo_width()) // 2
+    y = (v.winfo_screenheight() - v.winfo_height()) // 3
+    v.geometry(f"+{x}+{y}")
+    v.focus_force()
+    root.wait_window(v)
+    return eleccion["v"]
+
+
+class NotificacionRemota:
+    """Lo que devuelve notificar() en el YTLoader secundario: el mensaje lo enseña el principal."""
+
+    def __init__(self, app: "App", info: dict, progreso, segundos: float | None) -> None:
+        self.app, self.info, self.progreso, self.win = app, info, progreso, app.root
+        self._fin = time.time() + segundos if segundos else None
+        self._vivo = True
+
+    def vivo(self) -> bool:
+        return self._vivo and (self._fin is None or time.time() < self._fin)
+
+    def actualizar(self, titulo: str | None = None, texto: str | None = None, progreso="sin cambio") -> None:
+        if not self.vivo():
+            return
+        if progreso != "sin cambio":
+            self.progreso = progreso
+        if not enviar_a_principal(self.info, "actualizar", titulo=titulo, texto=texto, progreso=progreso):
+            self._vivo = False
+
+    def cerrar(self) -> None:
+        if self._vivo:
+            enviar_a_principal(self.info, "cerrar")
+        self._vivo = False
+
+
 def main() -> None:
     try:
         import ctypes
@@ -11655,13 +14263,41 @@ def main() -> None:
     except Exception:
         pass
 
+    # El idioma, antes de que se cree cualquier ventana (si nunca se eligió, el de Windows)
+    cargar_idioma(load_config().get("idioma") or idioma_del_sistema())
+
     # «ytloader://desactivar-broma» (desde la web, al «comprar YTLoader PRO»): deja la nota y termina.
     enlace = next((a for a in sys.argv[1:] if a.lower().startswith("ytloader:")), None)
     if enlace is not None:
-        return atender_enlace_ytloader(enlace)
+        pedido = leer_enlace_agregar(enlace)
+        if pedido is None:
+            return atender_enlace_ytloader(enlace)
+        principal = buscar_principal()
+        if principal is not None and enviar_a_principal(principal, "agregar", **pedido):
+            return                       # lo añade el YTLoader que ya está abierto
+        AGREGAR_PENDIENTE.update(pedido)   # no hay ninguno abierto: se abre YTLoader y se añade
 
     root = tk.Tk()
     root.withdraw()
+
+    abrir = next((a for a in sys.argv[1:] if a.lower().endswith(".ytl") and os.path.isfile(a)), None)
+    principal = buscar_principal()
+    if principal is not None:
+        if abrir:      # doble clic en un .ytl con YTLoader abierto: lo abre el que ya está
+            enviar_a_principal(principal, "abrir", ruta=str(Path(abrir).resolve()))
+            enviar_a_principal(principal, "mostrar")
+            root.destroy()
+            return
+        if INICIO_OCULTO:      # arranque con el sistema y ya hay uno: nada que hacer
+            root.destroy()
+            return
+        eleccion = preguntar_instancia(root)
+        if eleccion != "otra":
+            if eleccion == "mostrar":
+                enviar_a_principal(principal, "mostrar")
+            root.destroy()
+            return
+        SECUNDARIA.update(activa=True, principal=principal)
 
     if not ensure_ytdlp(root):
         root.destroy()
@@ -11671,6 +14307,17 @@ def main() -> None:
         show_splash_screen(root)
         root.deiconify()
     app = App(root)
+    if SECUNDARIA["activa"]:
+        root.title(APP_TITLE + "  ·  segunda ventana (comparte el servicio)")
+        app.log("🪟 Segunda ventana de YTLoader: la bandeja y los mensajes son los del YTLoader que ya estaba abierto.",
+                "info")
+        root.after(3000, app._vigilar_principal)
+    else:
+        try:
+            app.servicio = ServicioInstancia()
+            app._atender_instancias()
+        except OSError as exc:
+            app.log(f"No se pudo abrir el buzón entre ventanas de YTLoader: {exc}", "warn")
     if INICIO_OCULTO:      # arrancó con el sistema: oculto en la bandeja, o minimizado si no hay bandeja
         if app.bandeja_var.get() and TrayIcon.available():
             app.oculto = True
@@ -11684,7 +14331,12 @@ def main() -> None:
         else:
             root.deiconify()
             root.iconify()
-    abrir = next((a for a in sys.argv[1:] if a.lower().endswith(".ytl") and os.path.isfile(a)), None)
+    if AGREGAR_PENDIENTE:
+        root.after(1200, lambda: app.agregar_desde_fuera(**AGREGAR_PENDIENTE))
+    if not SECUNDARIA["activa"]:
+        threading.Thread(target=registrar_protocolo, daemon=True).start()
+    if not INICIO_OCULTO and not app.settings.get("asistente"):
+        root.after(700, app.abrir_asistente)        # primera vez: introducción y configuración guiada
     if abrir:  # «YTLoader.exe lista.ytl»: se importa en cuanto la ventana está lista
         root.after(800, lambda: app.importar_lista(abrir))
     root.mainloop()

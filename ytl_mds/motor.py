@@ -72,10 +72,14 @@ class MotorYTL:
     def __init__(self, carpeta_destino, carpeta_temporal=None, perfil="equilibrado",
                  al_evento: Optional[Callable[[Evento], None]] = None,
                  antivirus: Optional[ProveedorEscaneo] = None,
-                 carpeta_ffmpeg=None, conservar_auxiliares=False):
+                 carpeta_ffmpeg=None, conservar_auxiliares=False, workers=None, fluido=True):
         self.carpeta_destino = carpeta_destino
         self.carpeta_temporal = carpeta_temporal or os.path.join(tempfile.gettempdir(), "ytl-mds")
         self.perfil: Perfil = PERFILES[perfil] if isinstance(perfil, str) else perfil
+        # Conexiones por archivo: las del perfil o un número a medida (1-16)
+        self.workers = max(1, min(16, int(workers))) if workers else self.perfil.workers
+        # fluido: VP9 antes que AV1/HDR (la mayoría de PCs decodifican VP9 por hardware; AV1 4K60 se traba sin él)
+        self.fluido = fluido
         self.al_evento = al_evento or (lambda e: None)
         self.antivirus = antivirus or ProveedorEscaneo()
         self.ffmpeg = verificacion.buscar_ffmpeg(carpeta_ffmpeg)
@@ -125,8 +129,10 @@ class MotorYTL:
     # --------------------------------------------------------------- descargar
     def descargar(self, url, modo="musica", formato=None, calidad="mejor", id_tarea=None,
                   control: Optional[ControlTarea] = None, album=None, numero_pista=None,
-                  subcarpeta=None, subtitulos=()):
-        """Ejecuta el ciclo completo de una pista. Devuelve la ruta final."""
+                  subcarpeta=None, subtitulos=(), fps=0):
+        """Ejecuta el ciclo completo de una pista. Devuelve la ruta final.
+        calidad: «mejor» o la altura («4320», «2160p»…). fps: 0 = lo que haya; 60/120 = se prefiere esa fluidez
+        (si el video no la tiene, se baja la mejor disponible)."""
         control = control or ControlTarea()
         # Carpeta estable por enlace: permite reanudar un .part en otra sesión
         carpeta = os.path.join(self.carpeta_temporal, "tarea_" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:12])
@@ -142,7 +148,7 @@ class MotorYTL:
                 ruta_descargada, info_yt = self._descarga_directa(url, carpeta, id_tarea, control)
             else:
                 ruta_descargada, info_yt = self._descarga_yt_dlp(
-                    url, carpeta, modo, formato, calidad, id_tarea, control, subtitulos)
+                    url, carpeta, modo, formato, calidad, id_tarea, control, subtitulos, fps)
             titulo = info_yt.get("title")
             if control.cancelado:
                 raise Cancelada()
@@ -216,7 +222,7 @@ class MotorYTL:
 
     # -------------------------------------------------------------- fases
     def _opciones_http(self):
-        return OpcionesHTTP(workers=self.perfil.workers)
+        return OpcionesHTTP(workers=self.workers)
 
     def _descarga_directa(self, url, carpeta, id_tarea, control):
         nombre = nombre_seguro(os.path.basename(urlparse(url).path))
@@ -248,7 +254,7 @@ class MotorYTL:
         finally:
             control.desvincular(d)
 
-    def _descarga_yt_dlp(self, url, carpeta, modo, formato, calidad, id_tarea, control, subtitulos):
+    def _descarga_yt_dlp(self, url, carpeta, modo, formato, calidad, id_tarea, control, subtitulos, fps=0):
         yt_dlp = _importar_yt_dlp()
         plantilla = os.path.join(carpeta, "%(title).80B [%(id)s].%(ext)s")
 
@@ -265,7 +271,7 @@ class MotorYTL:
             "outtmpl": plantilla, "quiet": True, "no_warnings": True, "noplaylist": True,
             "noprogress": True,          # el progreso lo informa el gancho; sin esto yt-dlp lo imprime igual
             "progress_hooks": [gancho], "retries": 5, "fragment_retries": 5,
-            "concurrent_fragment_downloads": self.perfil.workers,
+            "concurrent_fragment_downloads": self.workers,
             "continuedl": True, "restrictfilenames": False, "windowsfilenames": True,
             **_runtimes_js(),
         }
@@ -296,12 +302,21 @@ class MotorYTL:
                 raise ErrorMotor(f"Formato de video no soportado: {formato}")
             alto = None if str(calidad) in ("mejor", "best") else int(str(calidad).rstrip("p"))
             filtro = f"[height<={alto}]" if alto else ""
+            fps = int(fps or 0)
             if self.ffmpeg:
-                opciones["format"] = f"bv*{filtro}+ba/b{filtro}/b"
+                # 2.0: primero la fluidez pedida (120 → 60 → la que haya), sin bajar de resolución por ello
+                fluidez = [f"bv*{filtro}[fps>={f}]+ba/" for f in (120, 60) if fps and f <= fps]
+                opciones["format"] = "".join(fluidez) + f"bv*{filtro}+ba/b{filtro}/b"
                 opciones["merge_output_format"] = formato
+                orden = ["res", "fps"] if fps else ["res"]
+                # audio estéreo antes que 5.1 (E-AC-3/Dolby): muchos reproductores dejan mudo el multicanal
+                codec = ["vcodec:vp9"] if self.fluido else []
+                opciones["format_sort"] = orden + codec + ["channels:2"]
                 if formato == "mp4":
-                    # Igual que el motor clásico: a igual resolución, H.264/AAC (AV1/Opus en MP4 no abre en muchos reproductores)
-                    opciones["format_sort"] = ["res", "vcodec:h264", "acodec:aac"]
+                    # A igual resolución, H.264/AAC (AV1/Opus en MP4 no abre en muchos reproductores). Por encima
+                    # de 1080p H.264 no existe: se acepta VP9/AV1 para que 2K, 4K y 8K sean de verdad.
+                    opciones["format_sort"] = orden + ["vcodec:h264", "channels:2", "acodec:aac"] if not alto or alto <= 1080 \
+                        else orden + codec + ["vcodec:h264", "channels:2", "acodec:aac"]
             else:
                 opciones["format"] = f"b{filtro}/b"       # sin ffmpeg no se pueden unir pistas
                 self._emitir(EstadoDescarga.DESCARGANDO, url, id_tarea,

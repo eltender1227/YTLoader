@@ -1,5 +1,5 @@
 """ytl-mds: motor de descarga de YTLoader."""
-__version__ = "0.1.0"
+__version__ = "2.0.0"   # 2.0: 8K/4K/2K reales también en MP4, 60/120 fps y conexiones a medida
 
 from .eventos import Evento, EstadoDescarga
 from .perfiles import PERFILES, Perfil

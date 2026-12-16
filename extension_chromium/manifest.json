@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Enviar a YTLoader",
+  "version": "1.0.0",
+  "description": "Añade el video o la canción que estás viendo a la lista de YTLoader, como música o como video.",
+  "icons": {
+    "16": "iconos/icono16.png",
+    "32": "iconos/icono32.png",
+    "48": "iconos/icono48.png",
+    "128": "iconos/icono128.png"
+  },
+  "action": {
+    "default_title": "Enviar a YTLoader",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "iconos/icono16.png",
+      "32": "iconos/icono32.png"
+    }
+  },
+  "background": {
+    "service_worker": "fondo.js",
+    "type": "module"
+  },
+  "permissions": ["contextMenus", "activeTab"],
+  "commands": {
+    "enviar-musica": {
+      "suggested_key": { "default": "Alt+Shift+M" },
+      "description": "Enviar esta página a YTLoader como música"
+    },
+    "enviar-video": {
+      "suggested_key": { "default": "Alt+Shift+V" },
+      "description": "Enviar esta página a YTLoader como video"
+    }
+  }
+}
