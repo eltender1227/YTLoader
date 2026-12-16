@@ -74,7 +74,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.3.3"                # ← sube este número en cada versión nueva
+APP_VERSION = "1.3.4"                # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
@@ -345,48 +345,6 @@ class Folder:
 # ============================================================================
 # 2. PANTALLA DE INICIO, UTILIDADES DE ARCHIVOS Y FORMATO
 # ============================================================================
-def show_splash_screen(root: tk.Tk) -> None:
-    """Muestra exclusivamente la imagen del banner al iniciar."""
-    splash = tk.Toplevel(root)
-    splash.overrideredirect(True)
-    splash.configure(bg="#181818")
-
-    # Buscar la imagen
-    banner_path = None
-    for name in ("banner.png", "splash.png", "icon.png"):
-        path = APP_DIR / name
-        if path.is_file():
-            banner_path = path
-            break
-
-    if banner_path and PIL_OK:
-        try:
-            img = Image.open(banner_path)
-            img.thumbnail((600, 350), Image.Resampling.LANCZOS)
-            photo = ImageTk.PhotoImage(img)
-
-            lbl = tk.Label(splash, image=photo, bg="#181818", bd=0, highlightthickness=0)
-            lbl.image = photo
-            lbl.pack()
-
-            splash.update_idletasks()
-            w = photo.width()
-            h = photo.height()
-            x = (splash.winfo_screenwidth() - w) // 2
-            y = (splash.winfo_screenheight() - h) // 2
-            splash.geometry(f"{w}x{h}+{max(x, 0)}+{max(y, 0)}")
-        except Exception:
-            splash.destroy()
-            return
-    else:
-        splash.destroy()
-        return
-
-    splash.update()
-    time.sleep(2.0)
-    splash.destroy()
-
-
 def is_tiktok_url(url: str) -> bool:
     return "tiktok.com" in url.lower()
 
@@ -741,6 +699,13 @@ class SoundPlayer:
         if not self.enabled or name is None:
             return False
         path = self.folder / name
+        # Lo elegido por el usuario (panel de sonido de Windows o «Ver → Sonidos de YTLoader…») manda;
+        # si nunca eligió nada, vale un .wav puesto en la carpeta «sounds».
+        valor = eleccion_usuario(event)
+        if valor == "":
+            return False
+        if valor:
+            path = resolver_sonido(valor) or path
         if not path.is_file():
             return False
         try:
@@ -757,6 +722,610 @@ class SoundPlayer:
             return True
         except Exception:
             return False
+
+
+def generar_sonidos_avisos(carpeta: Path) -> dict[str, Path]:
+    """Sonidos propios de los avisos de YTLoader (info, advertencia, error y pregunta), generados aquí mismo como
+    .wav cortos: no hace falta incluir archivos de audio. Se crean una vez en `carpeta` y se reutilizan."""
+    import struct
+    import wave
+
+    tasa = 22050
+    # (frecuencia Hz, duración s) de cada nota
+    melodias = {
+        "info": [(659.25, 0.09), (880.0, 0.20)],                 # Mi → La: campanita suave hacia arriba
+        "pregunta": [(523.25, 0.08), (659.25, 0.08), (783.99, 0.18)],   # Do → Mi → Sol
+        "advertencia": [(587.33, 0.12), (0, 0.05), (587.33, 0.18)],    # Re, Re: dos toques
+        "error": [(392.0, 0.12), (293.66, 0.26)],                # Sol → Re: hacia abajo, más grave
+    }
+    rutas = {}
+    try:
+        carpeta.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return rutas
+    for nombre, notas in melodias.items():
+        ruta = carpeta / f"aviso_{nombre}.wav"
+        rutas[nombre] = ruta
+        if ruta.is_file():
+            continue
+        muestras = bytearray()
+        for freq, dur in notas:
+            n = int(tasa * dur)
+            for i in range(n):
+                t = i / tasa
+                if freq <= 0:
+                    v = 0.0
+                else:
+                    ataque = min(1.0, i / (tasa * 0.008))                 # sin chasquido al empezar
+                    caida = math.exp(-4.0 * t / dur)                      # se apaga como una campana
+                    v = ataque * caida * (0.75 * math.sin(2 * math.pi * freq * t)
+                                           + 0.25 * math.sin(4 * math.pi * freq * t))
+                muestras += struct.pack("<h", int(v * 0.35 * 32767))
+        try:
+            with wave.open(str(ruta), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(tasa)
+                w.writeframes(bytes(muestras))
+        except OSError:
+            rutas.pop(nombre, None)
+    return rutas
+
+
+# ---- Sonidos editables desde Windows (Panel de control → Sonido → pestaña Sonidos → «YTLoader»)
+# Cada evento se registra en HKCU\AppEvents (sin permisos de administrador). Windows guarda ahí el .wav que elija el
+# usuario («.Current»); YTLoader lo lee al reproducir. «(Ninguno)» deja el evento en silencio.
+SONIDOS_DIR = (Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "YTLoader" / "sonidos")
+SONIDOS_APP = "YTLoader"
+# clave del registro, nombre que se ve en Windows, sonido de fábrica (aviso_*.wav generado) o None (sin sonido)
+EVENTOS_SONIDO = {
+    "info": ("YTLoader_AvisoInfo", "Aviso: información", "info"),
+    "advertencia": ("YTLoader_AvisoAtencion", "Aviso: atención", "advertencia"),
+    "error_aviso": ("YTLoader_AvisoError", "Aviso: error", "error"),
+    "pregunta": ("YTLoader_AvisoPregunta", "Aviso: pregunta", "pregunta"),
+    "startup": ("YTLoader_Inicio", "Abrir YTLoader", None),
+    "download_start": ("YTLoader_DescargaInicio", "Descarga iniciada", None),
+    "download_done": ("YTLoader_DescargaFin", "Descargas terminadas", None),
+    "live_done": ("YTLoader_DirectoFin", "Directo terminado", None),
+    "error": ("YTLoader_DescargaError", "Error en una descarga", None),
+    "cancel": ("YTLoader_Cancelar", "Descarga cancelada", None),
+}
+
+
+def registrar_sonidos_windows(fabrica: dict[str, Path]) -> None:
+    """Da de alta los eventos de YTLoader en el Panel de control de sonido. No pisa lo que el usuario ya eligió."""
+    if not IS_WINDOWS:
+        return
+    import winreg
+
+    def poner(ruta: str, valor: str, solo_si_falta: bool = False) -> None:
+        clave = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, ruta, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE)
+        with clave:
+            if solo_si_falta:
+                try:
+                    winreg.QueryValueEx(clave, "")
+                    return
+                except OSError:
+                    pass
+            winreg.SetValueEx(clave, "", 0, winreg.REG_SZ, valor)
+
+    try:
+        poner(rf"AppEvents\Schemes\Apps\{SONIDOS_APP}", "YTLoader")
+        for clave, etiqueta, defecto in EVENTOS_SONIDO.values():
+            poner(rf"AppEvents\EventLabels\{clave}", etiqueta)
+            archivo = str(fabrica[defecto]) if defecto and defecto in fabrica else ""
+            base = rf"AppEvents\Schemes\Apps\{SONIDOS_APP}\{clave}"
+            poner(base + r"\.Default", archivo)
+            poner(base + r"\.Current", archivo, solo_si_falta=True)
+    except OSError:
+        pass
+
+
+# En Linux y macOS no existe el panel de sonido de Windows: lo elegido en «Ver → Sonidos de YTLoader…» se guarda
+# aquí (y en config.json, clave «sonidos_eventos»). evento → ruta del archivo, o "" para «(Ninguno)».
+SONIDOS_USUARIO: dict[str, str] = {}
+
+
+def eleccion_usuario(evento: str) -> str | None:
+    """Lo que eligió el usuario para `evento`: una ruta, "" (Ninguno) o None (nunca lo tocó)."""
+    clave = EVENTOS_SONIDO.get(evento, (None,))[0]
+    if clave is None:
+        return None
+    if IS_WINDOWS:
+        import winreg
+
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                rf"AppEvents\Schemes\Apps\{SONIDOS_APP}\{clave}\.Current") as k:
+                return str(winreg.QueryValueEx(k, "")[0] or "").strip()
+        except OSError:
+            return None
+    return SONIDOS_USUARIO.get(evento)
+
+
+def guardar_eleccion(evento: str, valor: str) -> None:
+    clave = EVENTOS_SONIDO[evento][0]
+    if IS_WINDOWS:
+        import winreg
+
+        try:
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,
+                                    rf"AppEvents\Schemes\Apps\{SONIDOS_APP}\{clave}\.Current", 0,
+                                    winreg.KEY_SET_VALUE) as k:
+                winreg.SetValueEx(k, "", 0, winreg.REG_SZ, valor)
+        except OSError:
+            pass
+        return
+    SONIDOS_USUARIO[evento] = valor
+
+
+def resolver_sonido(valor: str) -> Path | None:
+    ruta = Path(os.path.expandvars(valor))
+    if IS_WINDOWS and not ruta.is_absolute():
+        ruta = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Media" / ruta
+    return ruta if ruta.is_file() else None
+
+
+def sonido_elegido(evento: str, fabrica: dict[str, Path]) -> Path | None:
+    """El sonido que toca para `evento`: el elegido por el usuario o, si nunca eligió, el de fábrica."""
+    valor = eleccion_usuario(evento)
+    if valor is None:
+        defecto = EVENTOS_SONIDO.get(evento, (None, None, None))[2]
+        return fabrica.get(defecto) if defecto else None
+    return resolver_sonido(valor) if valor else None
+
+
+def reproducir_wav(ruta: Path) -> bool:
+    try:
+        if IS_WINDOWS:
+            import winsound
+
+            winsound.PlaySound(str(ruta), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            return True
+        player = "afplay" if IS_MAC else next((p for p in ("paplay", "aplay", "play") if shutil.which(p)), None)
+        if player:
+            subprocess.Popen([player, str(ruta)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+# Imágenes propias para los iconos de los avisos (Ver → Personalizar… → Avisos). Se guarda una copia en PNG,
+# así la imagen sigue aunque el archivo original se mueva o se borre.
+ICONOS_AVISOS_DIR = SONIDOS_DIR.parent / "iconos_avisos"
+
+
+def icono_aviso_propio(tipo: str) -> Path | None:
+    ruta = ICONOS_AVISOS_DIR / f"{tipo}.png"
+    return ruta if ruta.is_file() else None
+
+
+def poner_icono_aviso(tipo: str, origen: Path) -> Path:
+    """Copia `origen` (.ico, .png, .jpg…) como icono de `tipo`: cuadrada, con transparencia, 128×128."""
+    lienzo = preparar_icono_aviso(origen)
+    ICONOS_AVISOS_DIR.mkdir(parents=True, exist_ok=True)
+    destino = ICONOS_AVISOS_DIR / f"{tipo}.png"
+    lienzo.save(destino)
+    return destino
+
+
+def preparar_icono_aviso(origen: Path):
+    if origen.stat().st_size > 15 * 1024 * 1024:
+        raise ValueError("La imagen pesa más de 15 MB.")
+    with Image.open(origen) as im:
+        if getattr(im, "format", "") == "ICO" and hasattr(im, "ico"):
+            try:     # de un .ico, la imagen más grande que traiga
+                im.size = max(im.ico.sizes(), key=lambda s: s[0] * s[1])
+            except Exception:
+                pass
+        im.seek(0) if getattr(im, "is_animated", False) else None
+        img = im.convert("RGBA")
+    img.thumbnail((128, 128), Image.LANCZOS)
+    lienzo = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    lienzo.paste(img, ((128 - img.width) // 2, (128 - img.height) // 2), img)
+    return lienzo
+
+
+def quitar_icono_aviso(tipo: str) -> None:
+    try:
+        (ICONOS_AVISOS_DIR / f"{tipo}.png").unlink()
+    except OSError:
+        pass
+
+
+# Formas de los iconos de los avisos (Ver → Personalizar… → Avisos): 10 por tipo, como las plantillas del icono de la
+# app. Se dibujan con Pillow en el color del tema; sin Pillow, el círculo de siempre.
+FORMAS_AVISO = (("circulo", "Círculo"), ("cuadrado", "Cuadrado"), ("triangulo", "Triángulo"), ("rombo", "Rombo"),
+                ("hexagono", "Hexágono"), ("escudo", "Escudo"), ("bocadillo", "Bocadillo"), ("sello", "Sello"),
+                ("anillo", "Anillo"), ("cristal", "Cristal"))
+SIMBOLOS_AVISO = (("", "Del tipo de aviso"), ("i", "i"), ("!", "!"), ("?", "?"), ("x", "✕ Cruz"),
+                  ("check", "✓ Visto"), ("estrella", "★ Estrella"), ("corazon", "♥ Corazón"),
+                  ("flecha", "⬇ Descarga"), ("rayo", "⚡ Rayo"))
+SIMBOLO_DEL_TIPO = {"info": "i", "advertencia": "!", "error": "x", "pregunta": "?"}
+# Símbolos dibujados por el usuario (Personalizar → «Dibujar…»): PNG en escala de grises, blanco = símbolo.
+# Sirven para los avisos («propio:<nombre>») y para el icono de la app (campo «dibujo»).
+SIMBOLOS_DIR = SONIDOS_DIR.parent / "simbolos"
+PROPIO = "propio:"
+
+
+def simbolos_propios() -> list[str]:
+    try:
+        return sorted((p.stem for p in SIMBOLOS_DIR.glob("*.png")), key=str.lower)
+    except OSError:
+        return []
+
+
+def mascara_simbolo(nombre: str):
+    """El dibujo `nombre` como imagen «L» (Pillow), o None si no existe."""
+    if not nombre or not PIL_OK:
+        return None
+    ruta = SIMBOLOS_DIR / f"{nombre}.png"
+    try:
+        if ruta.is_file():
+            with Image.open(ruta) as im:
+                return im.convert("L")
+    except Exception:
+        pass
+    return None
+
+
+def imagen_a_mascara(origen: Path, lado: int = 256):
+    """Convierte una imagen en símbolo: con transparencia, lo opaco; sin ella, lo oscuro (sobre fondo claro)."""
+    from PIL import Image as PI, ImageOps
+
+    if origen.stat().st_size > 15 * 1024 * 1024:
+        raise ValueError("La imagen pesa más de 15 MB.")
+    with PI.open(origen) as im:
+        im = im.convert("RGBA")
+    alfa = im.split()[3]
+    if alfa.getextrema()[0] < 250:                 # tiene transparencia
+        mascara = alfa
+    else:
+        gris = ImageOps.grayscale(im)
+        fondo_claro = gris.resize((1, 1)).getpixel((0, 0)) > 127
+        mascara = ImageOps.invert(gris) if fondo_claro else gris
+    mascara.thumbnail((lado, lado), PI.LANCZOS)
+    lienzo = PI.new("L", (lado, lado), 0)
+    lienzo.paste(mascara, ((lado - mascara.width) // 2, (lado - mascara.height) // 2))
+    return lienzo
+_FUENTE_AVISO: dict[int, object] = {}
+
+
+def _fuente_aviso(tam: int):
+    if tam in _FUENTE_AVISO:
+        return _FUENTE_AVISO[tam]
+    from PIL import ImageFont
+
+    candidatas = [Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Fonts" / n for n in ("segoeuib.ttf", "arialbd.ttf")]
+    candidatas += [Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"), Path("/Library/Fonts/Arial Bold.ttf"),
+                   Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+                   Path("/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"),
+                   Path("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf")]
+    fuente = None
+    for ruta in candidatas:
+        try:
+            if ruta.is_file():
+                fuente = ImageFont.truetype(str(ruta), tam)
+                break
+        except Exception:
+            continue
+    if fuente is None:
+        try:
+            fuente = ImageFont.load_default(size=tam)
+        except TypeError:
+            fuente = ImageFont.load_default()
+    _FUENTE_AVISO[tam] = fuente
+    return fuente
+
+
+def _mezclar(color: str, con: str, cuanto: float) -> tuple[int, int, int]:
+    a = tuple(int(color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    b = tuple(int(con.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    return tuple(round(x + (y - x) * cuanto) for x, y in zip(a, b))  # type: ignore[return-value]
+
+
+def construir_icono_aviso(forma: str, tipo: str, color: str, lado: int = 44, simbolo: str = "",
+                          color_simbolo: str = ""):
+    """Imagen RGBA (Pillow) del icono de un aviso: `forma` de FORMAS_AVISO en `color`, con `simbolo` de
+    SIMBOLOS_AVISO ("" = el del tipo) en `color_simbolo` ("" = blanco, o el color de la forma si es un anillo)."""
+    from PIL import Image as PI, ImageDraw as PD
+
+    S = lado * 4                                  # se dibuja grande y se reduce: bordes suaves
+    img = PI.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = PD.Draw(img)
+    c = _mezclar(color, color, 0) + (255,)
+    m = S * 0.04
+    cx, cy, tam_simbolo = S / 2, S / 2, 0.56
+    blanco = (255, 255, 255, 255)
+    tinta = blanco
+
+    def poligono(puntos: int, radio: float, giro: float = -90.0, radio2: float | None = None) -> list:
+        import math
+
+        pts = []
+        total = puntos * (2 if radio2 else 1)
+        for k in range(total):
+            r = radio2 if radio2 and k % 2 else radio
+            ang = math.radians(giro + 360 * k / total)
+            pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        return pts
+
+    if forma == "cuadrado":
+        d.rounded_rectangle((m, m, S - m, S - m), radius=S * 0.22, fill=c)
+    elif forma == "triangulo":
+        d.polygon([(S / 2, m), (S - m, S - m * 2), (m, S - m * 2)], fill=c)
+        cy, tam_simbolo = S * 0.62, 0.44
+    elif forma == "rombo":
+        d.polygon([(S / 2, m), (S - m, S / 2), (S / 2, S - m), (m, S / 2)], fill=c)
+        tam_simbolo = 0.46
+    elif forma == "hexagono":
+        d.polygon(poligono(6, S / 2 - m, giro=-90), fill=c)
+    elif forma == "escudo":
+        d.polygon([(S * 0.12, S * 0.08), (S * 0.88, S * 0.08), (S * 0.88, S * 0.5), (S * 0.5, S - m),
+                   (S * 0.12, S * 0.5)], fill=c)
+        cy, tam_simbolo = S * 0.44, 0.48
+    elif forma == "bocadillo":
+        d.rounded_rectangle((m, m, S - m, S * 0.78), radius=S * 0.2, fill=c)
+        d.polygon([(S * 0.22, S * 0.7), (S * 0.46, S * 0.7), (S * 0.16, S - m)], fill=c)
+        cy, tam_simbolo = S * 0.41, 0.5
+    elif forma == "sello":
+        d.polygon(poligono(12, S / 2 - m, radio2=S * 0.4), fill=c)
+        tam_simbolo = 0.5
+    elif forma == "anillo":
+        d.ellipse((m, m, S - m, S - m), outline=c, width=round(S * 0.09))
+        tinta, tam_simbolo = c, 0.5
+    elif forma == "cristal":
+        claro, oscuro = _mezclar(color, "#ffffff", 0.45), _mezclar(color, "#000000", 0.25)
+        degradado = PI.new("RGBA", (S, S))
+        dd = PD.Draw(degradado)
+        for y in range(S):
+            f = y / S
+            dd.line([(0, y), (S, y)], fill=tuple(round(a + (b - a) * f) for a, b in zip(claro, oscuro)) + (255,))
+        mascara = PI.new("L", (S, S), 0)
+        PD.Draw(mascara).ellipse((m, m, S - m, S - m), fill=255)
+        img.paste(degradado, (0, 0), mascara)
+        brillo = PI.new("RGBA", (S, S), (0, 0, 0, 0))
+        PD.Draw(brillo).ellipse((S * 0.2, S * 0.07, S * 0.8, S * 0.45), fill=(255, 255, 255, 90))
+        img = PI.alpha_composite(img, brillo)
+        d = PD.Draw(img)
+    else:                                         # círculo
+        d.ellipse((m, m, S - m, S - m), fill=c)
+
+    if color_simbolo:
+        tinta = _mezclar(color_simbolo, color_simbolo, 0) + (255,)
+    dibujo = simbolo if hasattr(simbolo, "size") else (
+        mascara_simbolo(simbolo[len(PROPIO):]) if isinstance(simbolo, str) and simbolo.startswith(PROPIO) else None)
+    if dibujo is None and not isinstance(simbolo, str):
+        simbolo = ""
+    simbolo = simbolo or SIMBOLO_DEL_TIPO.get(tipo, "i")
+    R = S * tam_simbolo * 0.5                     # media altura del símbolo
+    g = round(S * 0.085)                          # grosor de los trazos
+
+    def trazo(puntos: list) -> None:
+        d.line(puntos, fill=tinta, width=g, joint="curve")
+        for x, y in (puntos[0], puntos[-1]):
+            d.ellipse((x - g / 2, y - g / 2, x + g / 2, y + g / 2), fill=tinta)
+
+    def escalar(puntos) -> list:
+        return [(cx + x * R, cy + y * R) for x, y in puntos]
+
+    if dibujo is not None:                        # símbolo dibujado por el usuario
+        lado_d = max(1, round(R * 2.3))
+        trozo = dibujo.convert("L").resize((lado_d, lado_d), PI.LANCZOS)
+        img.paste(PI.new("RGBA", (lado_d, lado_d), tinta), (round(cx - lado_d / 2), round(cy - lado_d / 2)), trozo)
+    elif simbolo == "x":                          # los símbolos se dibujan con trazos: no dependen de la fuente
+        r = R * 0.66
+        trazo([(cx - r, cy - r), (cx + r, cy + r)])
+        trazo([(cx - r, cy + r), (cx + r, cy - r)])
+    elif simbolo == "check":
+        trazo(escalar([(-0.72, 0.0), (-0.22, 0.52), (0.75, -0.55)]))
+    elif simbolo == "estrella":
+        d.polygon(poligono(5, R * 1.0, radio2=R * 0.42), fill=tinta)
+    elif simbolo == "corazon":
+        for lado_x in (-1, 1):
+            ox = cx + lado_x * R * 0.43
+            d.ellipse((ox - R * 0.5, cy - R * 0.75, ox + R * 0.5, cy + R * 0.25), fill=tinta)
+        d.polygon(escalar([(-0.9, -0.12), (0.9, -0.12), (0.0, 0.85)]), fill=tinta)
+    elif simbolo == "flecha":
+        d.rectangle((cx - R * 0.17, cy - R * 0.85, cx + R * 0.17, cy + R * 0.05), fill=tinta)
+        d.polygon(escalar([(-0.6, -0.1), (0.6, -0.1), (0.0, 0.6)]), fill=tinta)
+        d.rectangle((cx - R * 0.7, cy + R * 0.72, cx + R * 0.7, cy + R * 0.92), fill=tinta)
+    elif simbolo == "rayo":
+        d.polygon(escalar([(0.25, -0.95), (-0.55, 0.12), (-0.05, 0.12), (-0.25, 0.95), (0.55, -0.15),
+                           (0.05, -0.15)]), fill=tinta)
+    else:
+        d.text((cx, cy), simbolo if simbolo in ("i", "!", "?") else "i", fill=tinta,
+               font=_fuente_aviso(round(S * tam_simbolo)), anchor="mm")
+    return img.resize((lado, lado), PI.LANCZOS)
+
+
+class AvisosYTL:
+    """Sustituye los avisos de Windows (tkinter.messagebox) por ventanas propias de YTLoader: con los colores del
+    tema activo, su icono y su sonido. Mantiene la misma forma de uso (messagebox.showinfo(...), askyesno(...)…) y
+    lo que devuelve cada función, así que el resto del programa no cambia. Si algo falla, usa el aviso de Windows."""
+
+    TIPOS = {   # icono, color del tema, sonido
+        "info": ("i", "info", "info"),
+        "advertencia": ("!", "warn", "advertencia"),
+        "error": ("✕", "error", "error"),
+        "pregunta": ("?", "accent", "pregunta"),
+    }
+    ENCABEZADOS = {"info": "Información", "advertencia": "Atención", "error": "Algo salió mal", "pregunta": "Confirmar"}
+    TEXTOS = {"ok": "Aceptar", "yes": "Sí", "no": "No", "cancel": "Cancelar", "retry": "Reintentar"}
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        self.originales = {n: getattr(messagebox, n) for n in
+                           ("showinfo", "showwarning", "showerror", "askyesno", "askyesnocancel",
+                            "askokcancel", "askquestion", "askretrycancel")}
+        self.sonidos = generar_sonidos_avisos(SONIDOS_DIR)
+        registrar_sonidos_windows(self.sonidos)
+        # (función, tipo, botones, botón por defecto, qué devuelve cada botón)
+        si_no = {"yes": True, "no": False}
+        formas = {
+            "showinfo": ("info", ("ok",), "ok", {"ok": "ok"}),
+            "showwarning": ("advertencia", ("ok",), "ok", {"ok": "ok"}),
+            "showerror": ("error", ("ok",), "ok", {"ok": "ok"}),
+            "askyesno": ("pregunta", ("yes", "no"), "yes", si_no),
+            "askyesnocancel": ("pregunta", ("yes", "no", "cancel"), "yes", {"yes": True, "no": False, "cancel": None}),
+            "askokcancel": ("pregunta", ("ok", "cancel"), "ok", {"ok": True, "cancel": False}),
+            "askquestion": ("pregunta", ("yes", "no"), "yes", {"yes": "yes", "no": "no"}),
+            "askretrycancel": ("advertencia", ("retry", "cancel"), "retry", {"retry": True, "cancel": False}),
+        }
+        for nombre, (tipo, botones, defecto, valores) in formas.items():
+            setattr(messagebox, nombre, self._hacer(nombre, tipo, botones, defecto, valores))
+
+    def restaurar(self) -> None:
+        for n, f in self.originales.items():
+            setattr(messagebox, n, f)
+
+    def _hacer(self, nombre, tipo, botones, defecto, valores):
+        original = self.originales[nombre]
+
+        def aviso(title=None, message=None, **opciones):
+            try:
+                return self.mostrar(title or APP_TITLE, message or "", tipo, botones,
+                                    opciones.get("default", defecto), valores, opciones)
+            except Exception:
+                return original(title, message, **opciones)
+
+        return aviso
+
+    def sonar(self, tipo: str) -> None:
+        sonidos = getattr(self.app, "sounds_var", None)
+        if sonidos is not None and not sonidos.get():
+            return
+        ruta = sonido_elegido("error_aviso" if tipo == "error" else tipo, self.sonidos)
+        if ruta is not None:
+            reproducir_wav(ruta)
+
+    def forma(self, tipo: str) -> str:
+        formas = self.app.settings.get("formas_avisos")
+        valor = formas.get(tipo, "circulo") if isinstance(formas, dict) else "circulo"
+        return valor if valor in dict(FORMAS_AVISO) else "circulo"
+
+    def estilo(self, tipo: str) -> dict:
+        """Símbolo y colores propios de un tipo de aviso ("" = los de siempre)."""
+        todos = self.app.settings.get("avisos_estilo")
+        e = todos.get(tipo, {}) if isinstance(todos, dict) else {}
+        e = e if isinstance(e, dict) else {}
+        simbolo = str(e.get("simbolo", ""))
+        valido = simbolo in dict(SIMBOLOS_AVISO) or (simbolo.startswith(PROPIO)
+                                                    and simbolo[len(PROPIO):] in simbolos_propios())
+        return {"simbolo": simbolo if valido else "",
+                "c_forma": str(e.get("c_forma", "")), "c_simbolo": str(e.get("c_simbolo", ""))}
+
+    def imagen_icono(self, tipo: str, p, lado: int = 44, forma: str | None = None, estilo: dict | None = None):
+        """Imagen (Pillow) del icono: la imagen propia si hay una (y no se pide otra forma), si no la forma elegida."""
+        propia = icono_aviso_propio(tipo) if forma is None else None
+        if propia is not None:
+            with Image.open(propia) as im:
+                return im.convert("RGBA").resize((lado, lado), Image.LANCZOS)
+        e = estilo if estilo is not None else self.estilo(tipo)
+        color = e["c_forma"] or getattr(p, self.TIPOS[tipo][1], p.accent)
+        return construir_icono_aviso(forma or self.forma(tipo), tipo, color, lado, e["simbolo"], e["c_simbolo"])
+
+    def dibujar_icono(self, lienzo: "tk.Canvas", tipo: str, p, fondo: str | None = None) -> None:
+        """El icono del aviso en un lienzo de 44×44: imagen propia, la forma elegida o (sin Pillow) el círculo."""
+        lienzo.delete("all")
+        lienzo.configure(bg=fondo or p.bg)
+        simbolo, clave_color, _sonido = self.TIPOS[tipo]
+        if PIL_OK:
+            try:
+                foto = ImageTk.PhotoImage(self.imagen_icono(tipo, p))
+                lienzo.create_image(22, 22, image=foto)
+                lienzo._foto = foto  # type: ignore[attr-defined]   # que no se borre
+                return
+            except Exception:
+                pass
+        color = getattr(p, clave_color, p.accent)
+        lienzo.create_oval(2, 2, 42, 42, fill=color, outline="")
+        lienzo.create_text(22, 23, text=simbolo, fill="#ffffff", font=(p.font or "Segoe UI", 18, "bold"))
+
+    def mostrar(self, titulo, texto, tipo, botones, defecto, valores, opciones):
+        raiz = self.app.root
+        padre = opciones.get("parent") or raiz
+        if not raiz.winfo_exists():
+            raise RuntimeError("sin ventana principal")
+        p = self.app.theme.palette
+        simbolo, clave_color, sonido = self.TIPOS[tipo]
+        color = (self.estilo(tipo)["c_forma"] if not icono_aviso_propio(tipo) else "") or getattr(p, clave_color, p.accent)
+        fuente = p.font or "Segoe UI"
+        detalle = opciones.get("detail")
+
+        v = tk.Toplevel(padre)
+        v.withdraw()
+        v.title(titulo)
+        v.configure(bg=p.bg)
+        v.resizable(False, False)
+        try:
+            v.transient(padre.winfo_toplevel() if padre.winfo_viewable() else None)
+        except tk.TclError:
+            pass
+        tk.Frame(v, bg=color, height=4).pack(fill="x")      # franja de color según el tipo de aviso
+        cuerpo = tk.Frame(v, bg=p.bg, padx=20, pady=16)
+        cuerpo.pack(fill="both", expand=True)
+        icono = tk.Canvas(cuerpo, width=44, height=44, bg=p.bg, highlightthickness=0)
+        icono.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 14))
+        self.dibujar_icono(icono, tipo, p)
+        encabezado = self.ENCABEZADOS[tipo] if titulo in (APP_TITLE, "YTLoader") else titulo   # «YTLoader» ya está en la barra
+        tk.Label(cuerpo, text=encabezado, font=(fuente, 11, "bold"), bg=p.bg, fg=p.fg, anchor="w",
+                 justify="left").grid(row=0, column=1, sticky="w")
+        tk.Label(cuerpo, text=texto, font=(fuente, 10), bg=p.bg, fg=p.fg, anchor="w", justify="left",
+                 wraplength=440).grid(row=1, column=1, sticky="w", pady=(4, 0))
+        if detalle:
+            tk.Label(cuerpo, text=detalle, font=(fuente, 9), bg=p.bg, fg=p.fg_muted, anchor="w", justify="left",
+                     wraplength=440).grid(row=2, column=1, sticky="w", pady=(6, 0))
+        pie = tk.Frame(v, bg=p.surface_alt, padx=14, pady=10)
+        pie.pack(fill="x")
+        resultado = {"v": valores[botones[-1]] if len(botones) > 1 else valores[botones[0]]}
+
+        def elegir(clave: str) -> None:
+            resultado["v"] = valores[clave]
+            v.destroy()
+
+        foco = None
+        for clave in reversed(botones):     # de derecha a izquierda: el principal queda a la izquierda del resto
+            b = ttk.Button(pie, text=self.TEXTOS[clave], command=lambda c=clave: elegir(c))
+            b.pack(side="right", padx=(6, 0))
+            if clave == defecto:
+                foco = b
+        # ✕ y Escape: «Cancelar» si existe, si no «No», si no el único botón
+        escape = next((c for c in ("cancel", "no", "ok") if c in botones), botones[-1])
+        v.protocol("WM_DELETE_WINDOW", lambda: elegir(escape))
+        v.bind("<Escape>", lambda _e: elegir(escape))
+
+        def intro(_e=None) -> None:     # Intro pulsa el botón que tiene el foco (o el principal)
+            actual = v.focus_get()
+            (actual if isinstance(actual, ttk.Button) else foco).invoke()
+
+        v.bind("<Return>", intro)
+
+        # Centrada sobre la ventana de la que sale (o en la pantalla si esa no se ve)
+        v.update_idletasks()
+        ancho, alto = v.winfo_reqwidth(), v.winfo_reqheight()
+        top = padre.winfo_toplevel()
+        if top.winfo_viewable():
+            x = top.winfo_rootx() + (top.winfo_width() - ancho) // 2
+            y = top.winfo_rooty() + (top.winfo_height() - alto) // 3
+        else:
+            x, y = (v.winfo_screenwidth() - ancho) // 2, (v.winfo_screenheight() - alto) // 3
+        v.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        v.deiconify()
+        v.lift()
+        v.attributes("-topmost", True)
+        v.after(200, lambda: v.winfo_exists() and v.attributes("-topmost", False))
+        if foco is not None:
+            foco.focus_set()
+        try:
+            v.grab_set()
+        except tk.TclError:
+            pass
+        self.sonar(sonido)
+        v.wait_window()
+        return resultado["v"]
 
 
 def hms(seconds) -> str:
@@ -2394,6 +2963,8 @@ def icono_spec(cfg: object) -> dict:
     spec["gorro"] = cfg.get("gorro") if cfg.get("gorro") in ("navidad", "bruja") else ""
     imagen = cfg.get("imagen")
     spec["imagen"] = imagen if isinstance(imagen, str) and imagen else ""
+    dibujo = cfg.get("dibujo")
+    spec["dibujo"] = dibujo if isinstance(dibujo, str) and dibujo in simbolos_propios() else ""
     return spec
 
 
@@ -2528,26 +3099,33 @@ def construir_icono(spec: dict, n: int = 256):
     # símbolo: bandeja (U abierta) + play con esquinas suaves
     capa = PI.new("RGBA", (big, big), (0, 0, 0, 0))
     d = PD.Draw(capa)
-    grosor = int(6.2 * u)
-    izq, der, sup, inf = 21 * u, 79 * u, 52 * u, 78 * u
-    d.line([(izq, sup), (izq, inf), (der, inf), (der, sup)], fill=color, width=grosor, joint="curve")
-    for (x, y) in ((izq, sup), (der, sup), (izq, inf), (der, inf)):
-        d.ellipse((x - grosor / 2, y - grosor / 2, x + grosor / 2, y + grosor / 2), fill=color)
-    r = 2.6 * u
-    tri = [(33.5 * u, 17.5 * u), (33.5 * u, 62.5 * u), (71 * u, 40 * u)]
-    cx = sum(p[0] for p in tri) / 3
-    cy = sum(p[1] for p in tri) / 3
-    interior = []
-    for (x, y) in tri:
-        vx, vy = cx - x, cy - y
-        longitud = math.hypot(vx, vy)
-        kk = r / (longitud * 0.5)
-        interior.append((x + vx * kk, y + vy * kk))
-    d.polygon(interior, fill=color)
-    for (x, y) in interior:
-        d.ellipse((x - r, y - r, x + r, y + r), fill=color)
-    for i in range(3):
-        d.line([interior[i], interior[(i + 1) % 3]], fill=color, width=int(r * 2))
+    dib = spec.get("dibujo")
+    mascara_dib = dib if hasattr(dib, "size") else (mascara_simbolo(dib) if isinstance(dib, str) and dib else None)
+    if mascara_dib is not None:                  # símbolo dibujado por el usuario (Personalizar → «Dibujar…»)
+        lado_d = int(72 * u)
+        capa.paste(PI.new("RGBA", (lado_d, lado_d), color), (int(14 * u), int(14 * u)),
+                   mascara_dib.convert("L").resize((lado_d, lado_d), PI.LANCZOS))
+    else:
+        grosor = int(6.2 * u)
+        izq, der, sup, inf = 21 * u, 79 * u, 52 * u, 78 * u
+        d.line([(izq, sup), (izq, inf), (der, inf), (der, sup)], fill=color, width=grosor, joint="curve")
+        for (x, y) in ((izq, sup), (der, sup), (izq, inf), (der, inf)):
+            d.ellipse((x - grosor / 2, y - grosor / 2, x + grosor / 2, y + grosor / 2), fill=color)
+        r = 2.6 * u
+        tri = [(33.5 * u, 17.5 * u), (33.5 * u, 62.5 * u), (71 * u, 40 * u)]
+        cx = sum(p[0] for p in tri) / 3
+        cy = sum(p[1] for p in tri) / 3
+        interior = []
+        for (x, y) in tri:
+            vx, vy = cx - x, cy - y
+            longitud = math.hypot(vx, vy)
+            kk = r / (longitud * 0.5)
+            interior.append((x + vx * kk, y + vy * kk))
+        d.polygon(interior, fill=color)
+        for (x, y) in interior:
+            d.ellipse((x - r, y - r, x + r, y + r), fill=color)
+        for i in range(3):
+            d.line([interior[i], interior[(i + 1) % 3]], fill=color, width=int(r * 2))
     sombra = PI.new("RGBA", (big, big), (0, 0, 0, 0))
     sombra.paste((0, 0, 40, 110), (0, int(1.4 * u)), capa.split()[3])
     base = PI.alpha_composite(base, PI.alpha_composite(sombra.filter(PF.GaussianBlur(1.6 * u)), capa))
@@ -2565,6 +3143,797 @@ def construir_icono(spec: dict, n: int = 256):
         lienzo.alpha_composite(_gorro_capa(spec["gorro"], big))
         base = lienzo
     return base.resize((n, n), PI.LANCZOS)
+
+
+# ---- Estilos de diseño para el banner de inicio y los mensajes (Personalizar). Cada parte (icono, título,
+# texto, barra…) se dibuja como una imagen aparte y se coloca donde diga la disposición: así el editor de
+# disposición («Mover elementos…») muestra exactamente lo que luego sale.
+ESTILOS_DISENO = {"clasico": "Clásico", "futurista": "Futurista", "aero": "Frutiger Aero", "metro": "Metro",
+                  "retro": "Retro (vaporwave)"}
+# Colores recomendados de cada estilo (fondo 1, fondo 2, texto): se ponen al elegir el estilo
+COLORES_ESTILO = {"clasico": ("#3B48CC", "#1E2580", "#FFE800"), "futurista": ("#00E5FF", "#7C4DFF", "#E0F7FF"),
+                  "aero": ("#3FA9F5", "#7CC83C", "#0B2A4A"), "metro": ("#0078D7", "#0078D7", "#FFFFFF"),
+                  "retro": ("#2B1055", "#D53369", "#FFF0F5")}
+_FUENTES_ESTILO: dict[tuple, object] = {}
+
+
+def _rgb(color: str) -> tuple[int, int, int]:
+    return _mezclar(color, color, 0)
+
+
+def _hexa(rgb) -> str:
+    return "#%02x%02x%02x" % tuple(int(c) for c in rgb[:3])
+
+
+def _luz(color: str) -> float:
+    r, g, b = _rgb(color)
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def fuente_estilo(tam: int, estilo: str = "clasico", negrita: bool = True):
+    clave = (tam, estilo, negrita)
+    if clave in _FUENTES_ESTILO:
+        return _FUENTES_ESTILO[clave]
+    from PIL import ImageFont
+
+    win = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Fonts"
+    propias = {"futurista": ["bahnschrift.ttf"],
+               "metro": ["seguisb.ttf" if negrita else "segoeuil.ttf"],
+               "retro": ["impact.ttf"] if negrita and tam >= 30 else []}.get(estilo, [])
+    normal = ["segoeuib.ttf", "arialbd.ttf"] if negrita else ["segoeui.ttf", "arial.ttf"]
+    candidatas = [win / n for n in propias + normal]
+    candidatas += [Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf" if negrita else
+                        "/System/Library/Fonts/Supplemental/Arial.ttf"),
+                   Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if negrita else
+                        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+                   Path("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf" if negrita else "/usr/share/fonts/TTF/DejaVuSans.ttf")]
+    fuente = None
+    for ruta in candidatas:
+        try:
+            if ruta.is_file():
+                fuente = ImageFont.truetype(str(ruta), tam)
+                break
+        except Exception:
+            continue
+    if fuente is None:
+        fuente = _fuente_aviso(tam)
+    _FUENTES_ESTILO[clave] = fuente
+    return fuente
+
+
+def _partir(texto: str, fuente, ancho: int | None) -> list[str]:
+    lineas = []
+    for parrafo in (texto or "").split("\n"):
+        if not ancho:
+            lineas.append(parrafo)
+            continue
+        actual = ""
+        for palabra in parrafo.split(" "):
+            prueba = (actual + " " + palabra).strip()
+            if actual and fuente.getlength(prueba) > ancho:
+                lineas.append(actual)
+                actual = palabra
+            else:
+                actual = prueba
+        lineas.append(actual)
+    return lineas
+
+
+def texto_img(texto: str, tam: int, color: str, estilo: str = "clasico", ancho: int | None = None,
+              centrado: bool = False, negrita: bool = True, brillo: str = ""):
+    """El texto como imagen RGBA con el efecto del estilo (brillo neón, halo, sombra…)."""
+    from PIL import Image as PI, ImageDraw as PD, ImageFilter as PF
+
+    f = fuente_estilo(tam, estilo, negrita)
+    lineas = _partir(texto, f, ancho)
+    alto_l = int(tam * 1.28)
+    pad = 6
+    w = max([int(f.getlength(l)) for l in lineas] + [1])
+    w = max(w, ancho or 0) if centrado else w
+    img = PI.new("RGBA", (w + pad * 2, alto_l * len(lineas) + pad * 2), (0, 0, 0, 0))
+
+    def pintar(capa, dx, dy, tinta) -> None:
+        d = PD.Draw(capa)
+        for i, l in enumerate(lineas):
+            x = pad + dx + ((w - f.getlength(l)) / 2 if centrado else 0)
+            d.text((x, pad + dy + i * alto_l), l, font=f, fill=tinta)
+
+    efecto = PI.new("RGBA", img.size, (0, 0, 0, 0))
+    if estilo == "futurista":
+        pintar(efecto, 0, 0, _rgb(brillo or color) + (255,))
+        efecto = efecto.filter(PF.GaussianBlur(3))
+        img = PI.alpha_composite(img, efecto)
+        img = PI.alpha_composite(img, efecto)
+    elif estilo == "aero":
+        pintar(efecto, 0, 1, (255, 255, 255, 230))
+        img = PI.alpha_composite(img, efecto.filter(PF.GaussianBlur(2)))
+    elif estilo == "retro":
+        pintar(efecto, 2, 2, _rgb(brillo or "#00E5FF") + (220,))
+        img = PI.alpha_composite(img, efecto)
+    elif estilo != "metro":
+        pintar(efecto, 1, 2, (0, 0, 0, 90))
+        img = PI.alpha_composite(img, efecto.filter(PF.GaussianBlur(1)))
+    pintar(img, 0, 0, _rgb(color) + (255,))
+    return img
+
+
+def fondo_estilo(estilo: str, w: int, h: int, c1: str, c2: str):
+    """El fondo de un estilo (RGBA w×h) con los colores elegidos."""
+    import random as _r
+    from PIL import Image as PI, ImageChops, ImageDraw as PD, ImageFilter as PF
+
+    def vertical(arriba, abajo):
+        m = PI.linear_gradient("L").resize((w, h))
+        return PI.composite(PI.new("RGB", (w, h), _rgb(abajo)), PI.new("RGB", (w, h), _rgb(arriba)), m).convert("RGBA")
+
+    azar = _r.Random(7)
+    if estilo == "futurista":
+        neon = _hexa(_mezclar(c1, "#ffffff", 0.35))
+        img = vertical("#03050d", "#0b1234")
+        capa = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = PD.Draw(capa)
+        horizonte = int(h * 0.62)
+        cx = w / 2
+        for k in range(-12, 13):                       # rejilla en perspectiva
+            d.line([(cx, horizonte), (cx + k * w / 6, h)], fill=_rgb(neon) + (110,), width=1)
+        y, paso = horizonte, 3.0
+        while y < h:
+            d.line([(0, y), (w, y)], fill=_rgb(neon) + (110,), width=1)
+            paso *= 1.35
+            y += paso
+        d.line([(0, horizonte), (w, horizonte)], fill=_rgb(neon) + (255,), width=2)
+        brillo = capa.filter(PF.GaussianBlur(4))
+        img = PI.alpha_composite(PI.alpha_composite(img, brillo), capa)
+        d = PD.Draw(img)
+        for y in range(0, h, 3):                       # líneas de pantalla
+            d.line([(0, y), (w, y)], fill=(255, 255, 255, 10))
+        L = max(12, min(w, h) // 10)                    # esquinas de mira
+        for (x0, y0, sx, sy) in ((6, 6, 1, 1), (w - 7, 6, -1, 1), (6, h - 7, 1, -1), (w - 7, h - 7, -1, -1)):
+            d.line([(x0, y0), (x0 + sx * L, y0)], fill=_rgb(neon) + (230,), width=2)
+            d.line([(x0, y0), (x0, y0 + sy * L)], fill=_rgb(neon) + (230,), width=2)
+        return img
+    if estilo == "aero":
+        img = vertical(_hexa(_mezclar(c1, "#ffffff", 0.15)), _hexa(_mezclar(c1, "#ffffff", 0.8)))
+        d = PD.Draw(img)
+        colina = _rgb(c2)
+        d.ellipse((-w * 0.3, h * 0.78, w * 0.75, h * 1.6), fill=_mezclar(c2, "#ffffff", 0.25) + (255,))
+        d.ellipse((w * 0.35, h * 0.85, w * 1.3, h * 1.7), fill=colina + (255,))
+        burbujas = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+        b = PD.Draw(burbujas)
+        for _ in range(9):
+            r = azar.uniform(min(w, h) * 0.05, min(w, h) * 0.16)
+            x, y = azar.uniform(0, w), azar.uniform(0, h * 0.8)
+            b.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, 40), outline=(255, 255, 255, 170), width=2)
+            b.ellipse((x - r * 0.55, y - r * 0.7, x - r * 0.05, y - r * 0.35), fill=(255, 255, 255, 150))
+        img = PI.alpha_composite(img, burbujas)
+        brillo = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+        PD.Draw(brillo).rounded_rectangle((-20, -h * 0.6, w + 20, h * 0.45), radius=int(h * 0.5),
+                                           fill=(255, 255, 255, 60))
+        return PI.alpha_composite(img, brillo)
+    if estilo == "metro":
+        img = PI.new("RGBA", (w, h), _rgb(c1) + (255,))
+        d = PD.Draw(img)
+        lado = max(18, h // 5)
+        for fila in range(4):
+            for col in range(3):
+                if azar.random() < 0.55:
+                    x = w - (col + 1) * (lado + 6) - 10
+                    y = 10 + fila * (lado + 6)
+                    d.rectangle((x, y, x + lado, y + lado), fill=_mezclar(c1, "#ffffff", azar.uniform(0.06, 0.22)) + (255,))
+        return img
+    if estilo == "retro":
+        img = vertical(c1, c2)
+        d = PD.Draw(img)
+        r = h * 0.32
+        sx, sy = w * 0.78, h * 0.5
+        sol = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+        ds = PD.Draw(sol)
+        for i in range(int(r * 2)):
+            y = sy - r + i
+            dx = (max(0.0, r * r - (y - sy) ** 2)) ** 0.5
+            if i > r and (i // 5) % 2:                  # franjas en la mitad de abajo
+                continue
+            ds.line([(sx - dx, y), (sx + dx, y)], fill=_mezclar("#FFE66D", "#FF3CAC", i / (2 * r)) + (255,))
+        img = PI.alpha_composite(img, sol)
+        d = PD.Draw(img)
+        horizonte = int(h * 0.78)
+        d.rectangle((0, horizonte, w, h), fill=(20, 4, 40, 255))
+        for k in range(-10, 11):
+            d.line([(w / 2, horizonte), (w / 2 + k * w / 5, h)], fill=(255, 60, 172, 200))
+        y, paso = horizonte, 2.0
+        while y < h:
+            d.line([(0, y), (w, y)], fill=(255, 60, 172, 200))
+            paso *= 1.5
+            y += paso
+        return img
+    # clásico: degradado en diagonal
+    vertical_m = PI.linear_gradient("L").resize((w, h)).point(lambda v: v // 2)
+    horizontal_m = PI.linear_gradient("L").rotate(90).resize((w, h)).point(lambda v: v // 2)
+    m = ImageChops.add(vertical_m, horizontal_m)
+    return PI.composite(PI.new("RGB", (w, h), _rgb(c2)), PI.new("RGB", (w, h), _rgb(c1)), m).convert("RGBA")
+
+
+def barra_img(estilo: str, w: int, h: int, progreso, fase: int, col: dict):
+    """La barra de progreso de un mensaje en el estilo pedido (progreso 0-100 o "indet")."""
+    from PIL import Image as PI, ImageDraw as PD, ImageFilter as PF
+
+    img = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = PD.Draw(img)
+    radio = h // 2 if estilo == "aero" else (0 if estilo in ("metro", "clasico", "tema") else 3)
+    fondo = {"futurista": (10, 15, 37, 235), "retro": (30, 6, 50, 235), "metro": (255, 255, 255, 70)}.get(
+        estilo, (255, 255, 255, 255))
+    borde = {"futurista": _rgb(col["c1"]), "retro": (255, 60, 172), "metro": None,
+             "aero": (120, 160, 200)}.get(estilo, (0, 0, 0))
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=radio, fill=fondo,
+                        outline=borde + (255,) if borde else None, width=1)
+    if progreso == "indet":
+        x0 = (fase * 6) % (w + 120) - 120
+        x1 = x0 + 120
+    else:
+        x0, x1 = 0, (w - 2) * max(0.0, min(100.0, float(progreso))) / 100
+    x0, x1 = max(1, x0), min(w - 2, x1)
+    if x1 > x0:
+        a, b = col["relleno"], col.get("relleno2") or col["relleno"]
+        relleno = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+        rd = PD.Draw(relleno)
+        for x in range(int(x0), int(x1) + 1):
+            rd.line([(x, 1), (x, h - 2)], fill=_mezclar(a, b, (x / max(1, w))) + (255,))
+        if estilo == "futurista":                  # segmentos
+            for x in range(int(x0) + 9, int(x1), 12):
+                rd.line([(x, 1), (x + 2, h - 2)], fill=(0, 0, 0, 0), width=3)
+        mascara = PI.new("L", (w, h), 0)
+        PD.Draw(mascara).rounded_rectangle((1, 1, w - 2, h - 2), radius=max(0, radio - 1), fill=255)
+        recorte = PI.new("L", (w, h), 0)
+        PD.Draw(recorte).rectangle((x0, 0, x1, h), fill=255)
+        from PIL import ImageChops
+
+        relleno.putalpha(ImageChops.multiply(relleno.split()[3], ImageChops.multiply(mascara, recorte)))
+        if estilo == "futurista":
+            img = PI.alpha_composite(img, relleno.filter(PF.GaussianBlur(3)))
+        img = PI.alpha_composite(img, relleno)
+        brillo = PI.new("RGBA", (w, h), (0, 0, 0, 0))
+        bd = PD.Draw(brillo)
+        if estilo == "aero" and x1 - x0 > 8:
+            bd.rounded_rectangle((x0 + 2, 2, x1 - 2, h // 2), radius=max(0, min(radio - 3, int((x1 - x0) / 2) - 2)),
+                                 fill=(255, 255, 255, 110))
+        elif estilo in ("clasico", "tema"):
+            bd.line([(x0, 3), (x1, 3)], fill=_mezclar(a, "#ffffff", 0.45) + (255,), width=3)
+        img = PI.alpha_composite(img, brillo)
+    d = PD.Draw(img)
+    f = fuente_estilo(int(h * 0.5), estilo, estilo != "metro")
+    if progreso == "indet":
+        d.text((w - 10, h / 2), "Descargando…", font=fuente_estilo(int(h * 0.34), estilo, False),
+               fill=_rgb(col["pct_fuera"]) + (255,), anchor="rm")
+    else:
+        texto = f"{float(progreso):.0f}%"
+        lleno = x1 if progreso else 0
+        if lleno > f.getlength(texto) + 16:
+            d.text((8, h / 2), texto, font=f, fill=_rgb(col["pct_dentro"]) + (255,), anchor="lm")
+        else:
+            d.text((lleno + 8, h / 2), texto, font=f, fill=_rgb(col["pct_fuera"]) + (255,), anchor="lm")
+    return img
+
+
+def colores_mensaje(estilo: str, p, propios: dict | None = None) -> dict:
+    """Colores de los mensajes para cada estilo («tema» = los del tema activo); `propios` cambia los que se elijan
+    en Personalizar → Mensajes (c1, c2, texto, relleno)."""
+    if estilo == "futurista":
+        c = {"c1": "#00E5FF", "c2": "#7C4DFF", "texto": "#E0F7FF", "relleno": "#00E5FF", "relleno2": "#7C4DFF"}
+    elif estilo == "aero":
+        c = {"c1": "#3FA9F5", "c2": "#7CC83C", "texto": "#0B2A4A", "relleno": "#5BD15B", "relleno2": "#2E9E3A"}
+    elif estilo == "metro":
+        base = p.accent if _COLOR_RE.fullmatch(str(p.accent)) and _luz(p.accent) < 170 else "#0078D7"
+        c = {"c1": base, "c2": base, "texto": "#FFFFFF", "relleno": "#FFFFFF", "relleno2": "#FFFFFF"}
+    elif estilo == "retro":
+        c = {"c1": "#2B1055", "c2": "#D53369", "texto": "#FFF0F5", "relleno": "#FF3CAC", "relleno2": "#FFE66D"}
+    elif estilo == "clasico":
+        c = {"c1": "#3B48CC", "c2": "#1E2580", "texto": "#FFFFFF", "relleno": "#22AA44", "relleno2": "#22AA44"}
+    else:   # tema
+        arriba = p.bg if _COLOR_RE.fullmatch(str(p.bg)) else "#3B48CC"
+        claro = _luz(arriba) > 150
+        letra = p.fg if _COLOR_RE.fullmatch(str(p.fg)) and abs(_luz(p.fg) - _luz(arriba)) > 90 else (
+            "#111111" if claro else "#FFFFFF")
+        ok = p.ok if _COLOR_RE.fullmatch(str(p.ok)) else "#22AA44"
+        c = {"c1": arriba, "c2": _hexa(_mezclar(arriba, "#000000", 0.12 if claro else 0.45)), "texto": letra,
+             "relleno": ok, "relleno2": ok}
+    for k, valor in (propios or {}).items():
+        if k in ("c1", "c2", "texto", "relleno") and _COLOR_RE.fullmatch(str(valor)):
+            c[k] = valor
+            if k == "relleno":
+                c["relleno2"] = _hexa(_mezclar(valor, "#000000", 0.25)) if estilo in ("futurista", "aero", "retro") else valor
+    c["texto2"] = _hexa(_mezclar(c["texto"], c["c1"], 0.3))
+    c["pct_dentro"] = "#FFFFFF" if _luz(c["relleno"]) < 170 else "#1A1A1A"
+    c["pct_fuera"] = {"futurista": "#E0F7FF", "retro": "#FFF0F5", "metro": "#FFFFFF"}.get(estilo, "#222222")
+    return c
+
+
+# Disposición (dónde va cada parte). Se guarda en píxeles desde la esquina de arriba a la izquierda.
+MENSAJE_ANCHO, MENSAJE_ALTO_EDITOR = 460, 232
+MENSAJE_POS_DEFECTO = {"remitente": (8, 2), "icono": (14, 30), "titulo": (92, 24), "texto": (92, 62),
+                       "barra": (22, 130), "tip": (16, 168)}
+MENSAJE_NOMBRES = {"remitente": "Remitente", "icono": "Icono", "titulo": "Título", "texto": "Texto",
+                   "barra": "Barra de progreso", "tip": "Tip"}
+
+
+def mensajes_cfg(cfg: object) -> dict:
+    c = cfg if isinstance(cfg, dict) else {}
+    estilo = c.get("estilo") if c.get("estilo") in (("tema",) + tuple(ESTILOS_DISENO)) else "tema"
+    pos = dict(MENSAJE_POS_DEFECTO)
+    if isinstance(c.get("pos"), dict):
+        for k, v in c["pos"].items():
+            if k in pos and isinstance(v, (list, tuple)) and len(v) == 2:
+                pos[k] = (int(v[0]), int(v[1]))
+    colores = {}
+    if isinstance(c.get("colores"), dict):
+        colores = {k: v for k, v in c["colores"].items()
+                   if k in ("c1", "c2", "texto", "relleno") and isinstance(v, str) and _COLOR_RE.fullmatch(v)}
+    return {"estilo": estilo, "pos": pos, "colores": colores, "escala": leer_escala(c.get("escala"), MENSAJE_POS_DEFECTO)}
+
+
+def elementos_mensaje(estilo: str, col: dict, datos: dict, icono, progreso, fase: int = 0,
+                      con_tip: bool = True) -> dict:
+    """Las partes de un mensaje como imágenes: remitente, icono, título, texto, barra y tip."""
+    e = {"remitente": texto_img(datos.get("remitente", ""), 11, col["texto2"], estilo, negrita=False),
+         "titulo": texto_img(datos.get("titulo", ""), 24, col["texto"], estilo, ancho=340, brillo=col["c1"]),
+         "texto": texto_img(datos.get("texto", ""), 13, col["texto"], estilo, ancho=330, centrado=True,
+                            brillo=col["c1"])}
+    if icono is not None:
+        e["icono"] = icono
+    if progreso is not None:
+        e["barra"] = barra_img(estilo, 414, 34, progreso, fase, col)
+        if con_tip and datos.get("tip"):
+            e["tip"] = texto_img(datos["tip"], 12, col["texto2"] if estilo != "tema" else col["texto"], estilo,
+                                 ancho=414, centrado=True, negrita=False, brillo=col["c1"])
+    return e
+
+
+def fondo_mensaje(estilo: str, w: int, h: int, col: dict, banda_y: int | None):
+    from PIL import Image as PI, ImageDraw as PD
+
+    if estilo == "tema":
+        img = PI.new("RGBA", (w, h), _rgb(col["c1"]) + (255,))
+        if banda_y is not None:
+            PD.Draw(img).rectangle((0, banda_y, w, h), fill=_rgb(col["c2"]) + (255,))
+        return img
+    return fondo_estilo(estilo, w, h, col["c1"], col["c2"])
+
+
+def escalar_elementos(e: dict, escala: dict, rehacer=None) -> dict:
+    """Aplica el tamaño elegido en el editor (porcentaje de ancho y alto de cada parte). `rehacer(k, w, h)` puede
+    volver a dibujar una parte a ese tamaño (barra, icono) para que salga nítida; si no, se estira la imagen."""
+    from PIL import Image as PI
+
+    salida = {}
+    for k, img in e.items():
+        sx, sy = escala.get(k, (1.0, 1.0)) if isinstance(escala, dict) else (1.0, 1.0)
+        if abs(sx - 1) < 1e-3 and abs(sy - 1) < 1e-3:
+            salida[k] = img
+            continue
+        w, h = max(4, round(img.width * sx)), max(4, round(img.height * sy))
+        nueva = rehacer(k, w, h) if rehacer else None
+        salida[k] = nueva if nueva is not None else img.resize((w, h), PI.LANCZOS)
+    return salida
+
+
+def rehacer_icono_barra(icono_cfg: object = None, barra=None):
+    """Para escalar_elementos: el icono de la app y (si se da) la barra se dibujan de nuevo a su tamaño."""
+    from PIL import Image as PI
+
+    def rehacer(k: str, w: int, h: int):
+        if k == "icono":
+            try:
+                return construir_icono(ICONO_ACTUAL or icono_spec(icono_cfg), max(w, h)).resize((w, h), PI.LANCZOS)
+            except Exception:
+                return None
+        if k == "barra" and barra is not None:
+            return barra(w, h)
+        return None
+
+    return rehacer
+
+
+def leer_escala(valor: object, validas) -> dict:
+    escala = {}
+    if isinstance(valor, dict):
+        for k, v in valor.items():
+            if k in validas and isinstance(v, (list, tuple)) and len(v) == 2:
+                try:
+                    escala[k] = (max(0.2, min(4.0, float(v[0]))), max(0.2, min(4.0, float(v[1]))))
+                except (TypeError, ValueError):
+                    pass
+    return escala
+
+
+class EditorDisposicion:
+    """«Mover elementos…»: arrastra cada parte (icono, título, texto, barra…) a donde quieras y cambia su tamaño
+    con los tiradores: el de la esquina cambia ancho y alto (con Mayús, sin deformar), el de la derecha solo el
+    ancho y el de abajo solo el alto. Flechas: mueven 1 px (con Mayús, 10 px); + y −: tamaño."""
+
+    TIRADOR = 9
+
+    def __init__(self, app: "App", padre, titulo: str, fondo, elementos: dict, pos: dict, defecto: dict,
+                 nombres: dict, al_guardar, escala: dict | None = None, rehacer=None) -> None:
+        p = app.theme.palette
+        fuente = p.font or "Segoe UI"
+        self.originales, self.defecto, self.al_guardar, self.nombres = elementos, defecto, al_guardar, nombres
+        self.rehacer = rehacer
+        self.pos = {k: tuple(pos.get(k, defecto[k])) for k in elementos}
+        self.escala = {k: tuple((escala or {}).get(k, (1.0, 1.0))) for k in elementos}
+        self.actuales: dict = {}
+        self.sel = None
+        self.arrastre = None
+        self.w, self.h = fondo.size
+        v = self.win = tk.Toplevel(padre)
+        v.title(titulo)
+        v.configure(bg=p.bg)
+        v.transient(padre)
+        v.resizable(False, False)
+        tk.Label(v, text="Arrastra cada parte a donde la quieras. Para cambiar su tamaño, tira de los cuadritos "
+                         "(esquina: ancho y alto, con Mayús sin deformar · derecha: ancho · abajo: alto).",
+                 bg=p.bg, fg=p.fg, font=(fuente, 9), wraplength=max(self.w, 460), justify="left").pack(
+            anchor="w", padx=12, pady=(10, 6))
+        self.lienzo = tk.Canvas(v, width=self.w, height=self.h, highlightthickness=1,
+                                highlightbackground=p.border, bg="#000000")
+        self.lienzo.pack(padx=12)
+        self._fondo = ImageTk.PhotoImage(fondo)
+        self.lienzo.create_image(0, 0, image=self._fondo, anchor="nw")
+        self.fotos = {}
+        for k in elementos:
+            self.lienzo.create_image(0, 0, anchor="nw", tags=(k, "elem"))
+            self.lienzo.create_rectangle(0, 0, 1, 1, outline="#FFFFFF", dash=(3, 3), tags=(k + "_marco", "marco"),
+                                         state="hidden")
+            self._pintar(k)
+        t = self.TIRADOR
+        for tir in ("esq", "der", "aba"):
+            self.lienzo.create_rectangle(0, 0, t, t, fill="#FFFFFF", outline="#000000",
+                                         tags=("tir_" + tir, "tirador"), state="hidden")
+        self.sel = None
+        self.arrastre = None
+        self.estado = tk.StringVar(value="Haz clic en una parte para elegirla.")
+        abajo = tk.Frame(v, bg=p.bg)
+        abajo.pack(fill="x", padx=12, pady=10)
+        tk.Label(abajo, textvariable=self.estado, bg=p.bg, fg=p.fg_muted, font=(fuente, 9)).pack(side="left")
+        self.iman = tk.BooleanVar(value=False)
+        ttk.Button(abajo, text="Cancelar", command=v.destroy).pack(side="right")
+        ttk.Button(abajo, text="Guardar", command=self._guardar).pack(side="right", padx=(0, 6))
+        ttk.Button(abajo, text="Restablecer", command=self._restablecer).pack(side="right", padx=(0, 12))
+        self.b_tam = ttk.Button(abajo, text="Tamaño original", command=self._tam_original, state="disabled")
+        self.b_tam.pack(side="right", padx=(0, 6))
+        ttk.Checkbutton(abajo, text="Imán (8 px)", variable=self.iman).pack(side="right", padx=(0, 12))
+        self.lienzo.tag_bind("elem", "<ButtonPress-1>", self._pulsar)
+        self.lienzo.tag_bind("tirador", "<ButtonPress-1>", self._pulsar_tirador)
+        self.lienzo.bind("<B1-Motion>", self._mover)
+        self.lienzo.bind("<ButtonRelease-1>", lambda _e: setattr(self, "arrastre", None))
+        self.lienzo.tag_bind("elem", "<Enter>", lambda _e: self.lienzo.configure(cursor="fleur"))
+        self.lienzo.tag_bind("elem", "<Leave>", lambda _e: self.lienzo.configure(cursor=""))
+        for tir, cursor in (("esq", "size_nw_se"), ("der", "sb_h_double_arrow"), ("aba", "sb_v_double_arrow")):
+            self.lienzo.tag_bind("tir_" + tir, "<Enter>", lambda _e, c=cursor: self._cursor(c))
+            self.lienzo.tag_bind("tir_" + tir, "<Leave>", lambda _e: self.lienzo.configure(cursor=""))
+        for tecla, dx, dy in (("Left", -1, 0), ("Right", 1, 0), ("Up", 0, -1), ("Down", 0, 1)):
+            v.bind(f"<{tecla}>", lambda _e, dx=dx, dy=dy: self._empujar(dx, dy))
+            v.bind(f"<Shift-{tecla}>", lambda _e, dx=dx, dy=dy: self._empujar(dx * 10, dy * 10))
+        for tecla, f in (("plus", 1.05), ("KP_Add", 1.05), ("minus", 1 / 1.05), ("KP_Subtract", 1 / 1.05)):
+            v.bind(f"<{tecla}>", lambda _e, f=f: self._zoom(f))
+        v.bind("<Escape>", lambda _e: v.destroy())
+        v.update_idletasks()
+        top = padre.winfo_toplevel()
+        x = top.winfo_rootx() + (top.winfo_width() - v.winfo_reqwidth()) // 2
+        y = top.winfo_rooty() + (top.winfo_height() - v.winfo_reqheight()) // 3
+        v.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        v.grab_set()
+        v.focus_force()
+
+    def _cursor(self, nombre: str) -> None:
+        try:
+            self.lienzo.configure(cursor=nombre)
+        except tk.TclError:
+            self.lienzo.configure(cursor="sizing")
+
+    # -- dibujo de una parte con su tamaño
+    def _imagen(self, k: str):
+        return escalar_elementos({k: self.originales[k]}, {k: self.escala[k]}, self.rehacer)[k]
+
+    def _pintar(self, k: str) -> None:
+        img = self.actuales[k] = self._imagen(k)
+        self.fotos[k] = ImageTk.PhotoImage(img)
+        x, y = self.pos[k]
+        self.lienzo.itemconfigure(k, image=self.fotos[k])
+        self.lienzo.coords(k, x, y)
+        self.lienzo.coords(k + "_marco", x, y, x + img.width, y + img.height)
+        if self.sel == k:
+            self._tiradores()
+
+    def _tiradores(self) -> None:
+        if not self.sel:
+            self.lienzo.itemconfigure("tirador", state="hidden")
+            return
+        img = self.actuales[self.sel]
+        x, y = self.pos[self.sel]
+        t = self.TIRADOR
+        x1, y1 = x + img.width, y + img.height
+        for tir, (cx, cy) in (("esq", (x1, y1)), ("der", (x1, y + img.height / 2)), ("aba", (x + img.width / 2, y1))):
+            self.lienzo.coords("tir_" + tir, cx - t / 2, cy - t / 2, cx + t / 2, cy + t / 2)
+        self.lienzo.itemconfigure("tirador", state="normal")
+        self.lienzo.tag_raise("tirador")
+
+    def _info(self, k: str) -> None:
+        x, y = self.pos[k]
+        sx, sy = self.escala[k]
+        tam = f"{sx * 100:.0f}%" if abs(sx - sy) < 0.005 else f"{sx * 100:.0f}% × {sy * 100:.0f}%"
+        self.estado.set(f"{self.nombres.get(k, k)}: x {x}, y {y} · tamaño {tam}")
+
+    def _colocar(self, k: str, x: float, y: float) -> None:
+        img = self.actuales[k]
+        if self.iman.get():
+            x, y = round(x / 8) * 8, round(y / 8) * 8
+        x = int(max(-6, min(self.w - img.width + 6, x)))
+        y = int(max(-6, min(self.h - img.height + 6, y)))
+        self.pos[k] = (x, y)
+        self.lienzo.coords(k, x, y)
+        self.lienzo.coords(k + "_marco", x, y, x + img.width, y + img.height)
+        self._tiradores()
+        self._info(k)
+
+    def _seleccionar(self, k: str) -> None:
+        self.lienzo.itemconfigure("marco", state="hidden")
+        self.sel = k
+        self.lienzo.itemconfigure(k + "_marco", state="normal")
+        self.lienzo.tag_raise(k)
+        self.lienzo.tag_raise(k + "_marco")
+        self.b_tam.configure(state="normal")
+        self._tiradores()
+        self._info(k)
+
+    def _pulsar(self, e) -> None:
+        item = self.lienzo.find_withtag("current")
+        if not item:
+            return
+        k = next((t for t in self.lienzo.gettags(item[0]) if t in self.originales), None)
+        if k is None:
+            return
+        self._seleccionar(k)
+        x, y = self.pos[k]
+        self.arrastre = ("mover", k, e.x - x, e.y - y)
+
+    def _pulsar_tirador(self, e) -> str:
+        item = self.lienzo.find_withtag("current")
+        if item and self.sel:
+            tir = next(t for t in self.lienzo.gettags(item[0]) if t.startswith("tir_"))[4:]
+            self.arrastre = ("tam", tir, self.sel)
+        return "break"
+
+    def _mover(self, e) -> None:
+        if not self.arrastre:
+            return
+        if self.arrastre[0] == "mover":
+            _m, k, dx, dy = self.arrastre
+            self._colocar(k, e.x - dx, e.y - dy)
+            return
+        _t, tir, k = self.arrastre
+        nat = self.originales[k]
+        x, y = self.pos[k]
+        sx, sy = self.escala[k]
+        ancho = max(8, e.x - x) if tir in ("esq", "der") else nat.width * sx
+        alto = max(8, e.y - y) if tir in ("esq", "aba") else nat.height * sy
+        nsx, nsy = ancho / nat.width, alto / nat.height
+        if tir == "esq" and (e.state & 0x0001):          # Mayús: sin deformar
+            nsx = nsy = max(nsx, nsy)
+        self.escala[k] = (max(0.2, min(4.0, nsx)), max(0.2, min(4.0, nsy)))
+        self._pintar(k)
+        self._info(k)
+
+    def _zoom(self, f: float) -> None:
+        if self.sel:
+            sx, sy = self.escala[self.sel]
+            self.escala[self.sel] = (max(0.2, min(4.0, sx * f)), max(0.2, min(4.0, sy * f)))
+            self._pintar(self.sel)
+            self._info(self.sel)
+
+    def _tam_original(self) -> None:
+        if self.sel:
+            self.escala[self.sel] = (1.0, 1.0)
+            self._pintar(self.sel)
+            self._info(self.sel)
+
+    def _empujar(self, dx: int, dy: int) -> None:
+        if self.sel:
+            x, y = self.pos[self.sel]
+            iman = self.iman.get()
+            self.iman.set(False)
+            self._colocar(self.sel, x + dx, y + dy)
+            self.iman.set(iman)
+
+    def _restablecer(self) -> None:
+        for k in self.originales:
+            self.pos[k] = tuple(self.defecto[k])
+            self.escala[k] = (1.0, 1.0)
+            self._pintar(k)
+        self.estado.set("Posiciones y tamaños de fábrica.")
+
+    def _guardar(self) -> None:
+        escala = {k: [round(sx, 3), round(sy, 3)] for k, (sx, sy) in self.escala.items()
+                  if abs(sx - 1) > 1e-3 or abs(sy - 1) > 1e-3}
+        self.al_guardar({k: list(v) for k, v in self.pos.items()}, escala)
+        self.win.destroy()
+
+
+# Pantalla de carga (Ver → Personalizar… → Pantalla de carga). Se guarda en config.json, clave «splash».
+SPLASH_DEFECTO = {"modo": "original", "duracion": 2.0, "barra": False, "titulo": "YTLoader",
+                  "subtitulo": "Fast, Portable & Seamless Downloader", "c1": "#3B48CC", "c2": "#1E2580",
+                  "texto": "#FFE800", "icono": True, "estilo": "clasico", "pos": {}, "escala": {}}
+SPLASH_MAX = (640, 360)
+
+
+def splash_cfg(cfg: object) -> dict:
+    s = dict(SPLASH_DEFECTO)
+    if isinstance(cfg, dict):
+        for k, v in cfg.items():
+            if k in s and isinstance(v, type(s[k])) or (k == "duracion" and isinstance(v, (int, float))):
+                s[k] = v
+    if s["modo"] not in ("original", "imagen", "disenada", "ninguna"):
+        s["modo"] = "original"
+    if s["estilo"] not in ESTILOS_DISENO:
+        s["estilo"] = "clasico"
+    s["duracion"] = max(0.5, min(6.0, float(s["duracion"])))
+    for k in ("c1", "c2", "texto"):
+        if not _COLOR_RE.fullmatch(str(s[k])):
+            s[k] = SPLASH_DEFECTO[k]
+    return s
+
+
+def splash_imagen_propia() -> Path | None:
+    for nombre in ("splash.gif", "splash.png"):
+        ruta = SONIDOS_DIR.parent / nombre
+        if ruta.is_file():
+            return ruta
+    return None
+
+
+def poner_splash_propio(origen: Path) -> Path:
+    """Copia la imagen elegida (los GIF animados se copian tal cual, para que se muevan)."""
+    if origen.stat().st_size > 15 * 1024 * 1024:
+        raise ValueError("La imagen pesa más de 15 MB.")
+    carpeta = SONIDOS_DIR.parent
+    carpeta.mkdir(parents=True, exist_ok=True)
+    with Image.open(origen) as im:
+        animado = getattr(im, "is_animated", False) and (im.format or "").upper() == "GIF"
+        if not animado:
+            im = im.convert("RGBA")
+            im.thumbnail(SPLASH_MAX, Image.LANCZOS)
+            destino = carpeta / "splash.png"
+            im.save(destino)
+    if animado:
+        destino = carpeta / "splash.gif"
+        shutil.copyfile(origen, destino)
+    for viejo in ("splash.gif", "splash.png"):
+        if carpeta / viejo != destino:
+            try:
+                (carpeta / viejo).unlink()
+            except OSError:
+                pass
+    return destino
+
+
+SPLASH_W, SPLASH_H = 600, 320
+SPLASH_NOMBRES = {"icono": "Icono", "titulo": "Título", "subtitulo": "Subtítulo", "version": "Versión"}
+
+
+def elementos_splash(s: dict, icono_cfg: object = None) -> dict:
+    """Las partes de la pantalla de carga «diseñada» como imágenes."""
+    estilo, color = s["estilo"], s["texto"]
+    brillo = _hexa(_mezclar(s["c1"], "#ffffff", 0.35))
+    e = {}
+    if s.get("icono"):
+        try:
+            e["icono"] = construir_icono(icono_spec(icono_cfg), 150)
+        except Exception:
+            pass
+    x = 215 if "icono" in e else 48
+    tam = 64
+    while tam > 22 and fuente_estilo(tam, estilo).getlength(s.get("titulo") or "") > SPLASH_W - x - 30:
+        tam -= 4
+    e["titulo"] = texto_img(s.get("titulo") or " ", tam, color, estilo, brillo=brillo)
+    tam_s = 20
+    while tam_s > 10 and fuente_estilo(tam_s, estilo).getlength(s.get("subtitulo") or "") > SPLASH_W - x - 30:
+        tam_s -= 2
+    e["subtitulo"] = texto_img(s.get("subtitulo") or " ", tam_s, color, estilo, brillo=brillo)
+    e["version"] = texto_img(f"v{APP_VERSION}", 13, color, estilo, negrita=False, brillo=brillo)
+    return e
+
+
+def splash_pos_defecto(e: dict) -> dict:
+    x = 215 if "icono" in e else 48
+    return {"icono": (40, 75), "titulo": (x - 6, 168 - e["titulo"].height),
+            "subtitulo": (x - 4, 166), "version": (6, SPLASH_H - e["version"].height - 2)}
+
+
+def pegar(base, img, x: int, y: int) -> None:
+    """alpha_composite aunque la imagen se salga por la izquierda o por arriba."""
+    sx, sy = max(-x, 0), max(-y, 0)
+    if sx < img.width and sy < img.height:
+        base.alpha_composite(img, dest=(max(x, 0), max(y, 0)), source=(sx, sy))
+
+
+def componer_splash_disenada(s: dict, icono_cfg: object = None):
+    """La pantalla «diseñada»: fondo del estilo elegido, icono de la app, título, subtítulo y versión."""
+    fondo = fondo_estilo(s["estilo"], SPLASH_W, SPLASH_H, s["c1"], s["c2"])
+    e = elementos_splash(s, icono_cfg)
+    pos = splash_pos_defecto(e)
+    e = escalar_elementos(e, leer_escala(s.get("escala"), SPLASH_NOMBRES), rehacer_icono_barra(icono_cfg))
+    for k, v in (s.get("pos") or {}).items():
+        if k in pos and isinstance(v, (list, tuple)) and len(v) == 2:
+            pos[k] = (int(v[0]), int(v[1]))
+    for k, img in e.items():
+        pegar(fondo, img, *pos[k])
+    return fondo
+
+
+def cuadros_splash(s: dict, icono_cfg: object = None) -> tuple[list, int]:
+    """Imágenes (Pillow) de la pantalla de carga y ms por cuadro (más de una si es un GIF animado)."""
+    if s["modo"] == "ninguna" or not PIL_OK:
+        return [], 0
+    if s["modo"] == "disenada":
+        return [componer_splash_disenada(s, icono_cfg)], 0
+    ruta = splash_imagen_propia() if s["modo"] == "imagen" else None
+    if ruta is None:
+        ruta = next((APP_DIR / n for n in ("banner.png", "splash.png", "icon.png") if (APP_DIR / n).is_file()), None)
+    if ruta is None:
+        return [], 0
+    cuadros, espera = [], 0
+    with Image.open(ruta) as im:
+        espera = int(im.info.get("duration", 80) or 80)
+        for i in range(min(getattr(im, "n_frames", 1), 300)):
+            im.seek(i)
+            c = im.convert("RGBA")
+            c.thumbnail(SPLASH_MAX, Image.LANCZOS)
+            cuadros.append(c)
+    return cuadros, max(espera, 20)
+
+
+def show_splash_screen(root: tk.Tk, cfg: dict | None = None) -> None:
+    """Pantalla de carga al iniciar: la original, una imagen propia (también GIF animado) o una diseñada."""
+    try:
+        ajustes = load_config() if cfg is None else cfg
+        s = splash_cfg(ajustes.get("splash"))
+        cuadros, espera = cuadros_splash(s, ajustes.get("icon"))
+    except Exception:
+        write_crash_log(traceback.format_exc())
+        return
+    if not cuadros:
+        return
+    splash = tk.Toplevel(root)
+    splash.overrideredirect(True)
+    splash.configure(bg="#181818")
+    try:
+        fotos = [ImageTk.PhotoImage(c) for c in cuadros]
+        w, h = fotos[0].width(), fotos[0].height()
+        alto_barra = 6 if s["barra"] else 0
+        lienzo = tk.Canvas(splash, width=w, height=h + alto_barra, bg="#181818", bd=0, highlightthickness=0)
+        lienzo.pack()
+        imagen = lienzo.create_image(0, 0, image=fotos[0], anchor="nw")
+        barra = lienzo.create_rectangle(0, h, 0, h + alto_barra, fill=s["texto"], width=0) if alto_barra else None
+        x = (splash.winfo_screenwidth() - w) // 2
+        y = (splash.winfo_screenheight() - h) // 2
+        splash.geometry(f"{w}x{h + alto_barra}+{max(x, 0)}+{max(y, 0)}")
+        splash.attributes("-topmost", True)
+        inicio = time.monotonic()
+        while True:
+            pasado = time.monotonic() - inicio
+            if pasado >= s["duracion"]:
+                break
+            if len(fotos) > 1:
+                lienzo.itemconfigure(imagen, image=fotos[int(pasado * 1000 / espera) % len(fotos)])
+            if barra is not None:
+                lienzo.coords(barra, 0, h, w * pasado / s["duracion"], h + alto_barra)
+            splash.update()
+            time.sleep(0.015)
+    except Exception:
+        write_crash_log(traceback.format_exc())
+    finally:
+        try:
+            splash.destroy()
+        except tk.TclError:
+            pass
 
 
 _TK_FUENTES = ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont",
@@ -4741,7 +6110,7 @@ class IconChooserDialog:
         self.win.transient(app.root)
         self.win.resizable(False, False)
         actual = icono_spec(app.icon_cfg)
-        self.sel = {k: actual.get(k, "") for k in ("id", "c1", "c2", "simbolo", "gorro", "imagen")}
+        self.sel = {k: actual.get(k, "") for k in ("id", "c1", "c2", "simbolo", "gorro", "imagen", "dibujo")}
         self.fotos: list = []
         pad = {"padx": 8, "pady": 4}
         ttk.Label(self.win, text="Elige una plantilla o crea la tuya:").grid(row=0, column=0, columnspan=2, sticky="w", **pad)
@@ -4766,6 +6135,16 @@ class IconChooserDialog:
                           values=("Sin gorro", "Gorro de Navidad", "Sombrero de bruja"))
         cb.grid(row=5, column=0, columnspan=2, **pad)
         cb.bind("<<ComboboxSelected>>", lambda _e: self._gorro())
+        # Símbolo de en medio: el de YTLoader o uno dibujado
+        ttk.Label(side, text="Símbolo de en medio:").grid(row=6, column=0, columnspan=2, sticky="w", padx=8, pady=(8, 0))
+        self.dibujo_var = tk.StringVar()
+        self.cb_dibujo = ttk.Combobox(side, textvariable=self.dibujo_var, state="readonly", width=20)
+        self.cb_dibujo.grid(row=7, column=0, columnspan=2, **pad)
+        self.cb_dibujo.bind("<<ComboboxSelected>>", lambda _e: self._dibujo())
+        ttk.Button(side, text="✎ Dibujar…", command=self._dibujar).grid(row=8, column=0, sticky="ew", **pad)
+        self.b_editar_dib = ttk.Button(side, text="Editar…", command=self._editar_dibujo)
+        self.b_editar_dib.grid(row=8, column=1, sticky="ew", **pad)
+        self._cargar_dibujos()
         botones = ttk.Frame(self.win)
         botones.grid(row=2, column=0, columnspan=2, sticky="e", **pad)
         ttk.Button(botones, text="Aplicar", command=self._aplicar).pack(side="left", padx=4)
@@ -4774,6 +6153,35 @@ class IconChooserDialog:
 
     def _spec(self) -> dict:
         return icono_spec(dict(self.sel))
+
+    NORMAL = "YTLoader (normal)"
+
+    def _cargar_dibujos(self) -> None:
+        self.cb_dibujo.configure(values=[self.NORMAL] + ["✎ " + n for n in simbolos_propios()])
+        actual = self._spec().get("dibujo", "")
+        self.dibujo_var.set("✎ " + actual if actual else self.NORMAL)
+        self.b_editar_dib.configure(state="normal" if actual else "disabled")
+
+    def _dibujo(self) -> None:
+        valor = self.dibujo_var.get()
+        self._a_personal()
+        self.sel["dibujo"] = "" if valor == self.NORMAL else valor[2:]
+        self._cargar_dibujos()
+        self._repintar()
+
+    def _tras_dibujar(self, nombre: str) -> None:
+        self._a_personal()
+        self.sel["dibujo"] = nombre if nombre in simbolos_propios() else ""
+        self._cargar_dibujos()
+        self._repintar()
+
+    def _dibujar(self) -> None:
+        EditorSimbolo(self.app, self.win, al_guardar=self._tras_dibujar)
+
+    def _editar_dibujo(self) -> None:
+        actual = self._spec().get("dibujo", "")
+        if actual:
+            EditorSimbolo(self.app, self.win, nombre=actual, al_guardar=self._tras_dibujar)
 
     def _repintar(self) -> None:
         try:
@@ -4784,7 +6192,9 @@ class IconChooserDialog:
 
     def _plantilla(self, ident: str) -> None:
         p = next(p for p in ICONOS_PLANTILLAS if p["id"] == ident)
-        self.sel = {"id": ident, "c1": p["c1"], "c2": p["c2"], "simbolo": p["simbolo"], "gorro": p["gorro"], "imagen": ""}
+        self.sel = {"id": ident, "c1": p["c1"], "c2": p["c2"], "simbolo": p["simbolo"], "gorro": p["gorro"], "imagen": "",
+                    "dibujo": ""}
+        self._cargar_dibujos()
         self.gorro_var.set({"navidad": "Gorro de Navidad", "bruja": "Sombrero de bruja"}.get(p["gorro"], "Sin gorro"))
         self._repintar()
 
@@ -4800,7 +6210,7 @@ class IconChooserDialog:
 
     def _a_personal(self) -> None:
         if self.sel["id"] != ICONO_PERSONAL:
-            self.sel = dict(self._spec(), id=ICONO_PERSONAL)
+            self.sel = dict(self._spec(), id=ICONO_PERSONAL, dibujo=self.sel.get("dibujo", ""))
 
     def _gorro(self) -> None:
         self._a_personal()
@@ -4839,6 +6249,777 @@ class IconChooserDialog:
     def _aplicar(self) -> None:
         self.app.apply_app_icon(dict(self._spec()))
         self.app.save_settings()
+
+
+class EditorSimbolo:
+    """Un Paint pequeño para dibujar símbolos propios (para los avisos y para el icono de la app).
+    Se dibuja en blanco sobre gris: lo blanco es el símbolo, y luego se pinta del color que se elija."""
+
+    LADO = 256          # tamaño real del dibujo
+    ZOOM = 1.5          # tamaño en pantalla: 384×384
+    HERRAMIENTAS = (("lapiz", "✏ Lápiz"), ("borrador", "⌫ Borrador"), ("linea", "╱ Línea"),
+                    ("rect", "▭ Rectángulo"), ("elipse", "◯ Círculo"), ("tri", "△ Triángulo"),
+                    ("cubo", "🪣 Rellenar"))
+
+    def __init__(self, app: "App", padre, nombre: str = "", al_guardar=None) -> None:
+        from PIL import Image as PI
+
+        self.app, self.al_guardar, self.nombre_original = app, al_guardar, nombre
+        p = self.p = app.theme.palette
+        fuente = p.font or "Segoe UI"
+        previa = mascara_simbolo(nombre) if nombre else None
+        self.img = previa.copy() if previa is not None else PI.new("L", (self.LADO, self.LADO), 0)
+        self.deshacer: list = []
+        self.rehacer: list = []
+        self.inicio = None
+        self.ultimo = None
+        self.copia = None
+        v = self.win = tk.Toplevel(padre)
+        v.title("Dibujar símbolo" if not nombre else f"Editar símbolo «{nombre}»")
+        v.configure(bg=p.bg)
+        v.transient(padre)
+        v.resizable(False, False)
+
+        barra = tk.Frame(v, bg=p.bg)
+        barra.grid(row=0, column=0, sticky="ns", padx=(12, 6), pady=12)
+        tk.Label(barra, text="Herramienta", bg=p.bg, fg=p.fg, font=(fuente, 9, "bold")).pack(anchor="w")
+        self.herr = tk.StringVar(value="lapiz")
+        for ident, texto in self.HERRAMIENTAS:
+            ttk.Radiobutton(barra, text=texto, value=ident, variable=self.herr).pack(anchor="w", pady=1)
+        self.relleno = tk.BooleanVar(value=True)
+        ttk.Checkbutton(barra, text="Formas rellenas", variable=self.relleno).pack(anchor="w", pady=(8, 0))
+        tk.Label(barra, text="Grosor", bg=p.bg, fg=p.fg, font=(fuente, 9, "bold")).pack(anchor="w", pady=(10, 0))
+        self.grosor = tk.IntVar(value=18)
+        ttk.Scale(barra, from_=2, to=60, variable=self.grosor, orient="horizontal", length=130).pack(anchor="w")
+        tk.Label(barra, textvariable=self.grosor, bg=p.bg, fg=p.fg_muted, font=(fuente, 8)).pack(anchor="w")
+        ttk.Separator(barra).pack(fill="x", pady=8)
+        ttk.Button(barra, text="↶ Deshacer", command=self._deshacer).pack(fill="x")
+        ttk.Button(barra, text="↷ Rehacer", command=self._rehacer).pack(fill="x", pady=(4, 0))
+        ttk.Button(barra, text="Borrar todo", command=self._limpiar).pack(fill="x", pady=(4, 0))
+        ttk.Button(barra, text="Invertir", command=self._invertir).pack(fill="x", pady=(4, 0))
+        ttk.Button(barra, text="Voltear ↔", command=self._voltear).pack(fill="x", pady=(4, 0))
+        ttk.Button(barra, text="Cargar imagen…", command=self._cargar).pack(fill="x", pady=(4, 0))
+
+        tam = int(self.LADO * self.ZOOM)
+        self.lienzo = tk.Canvas(v, width=tam, height=tam, bg="#3a3a3a", highlightthickness=1,
+                                highlightbackground=p.border, cursor="crosshair")
+        self.lienzo.grid(row=0, column=1, padx=6, pady=12)
+        self.lienzo.bind("<ButtonPress-1>", self._pulsar)
+        self.lienzo.bind("<B1-Motion>", self._mover)
+        self.lienzo.bind("<ButtonRelease-1>", self._soltar)
+
+        lado = tk.Frame(v, bg=p.bg)
+        lado.grid(row=0, column=2, sticky="n", padx=(6, 12), pady=12)
+        tk.Label(lado, text="Así se verá", bg=p.bg, fg=p.fg, font=(fuente, 9, "bold")).pack(anchor="w")
+        self.prev_aviso = tk.Label(lado, bg=p.bg)
+        self.prev_aviso.pack(pady=(6, 0))
+        tk.Label(lado, text="en un aviso", bg=p.bg, fg=p.fg_muted, font=(fuente, 8)).pack()
+        self.prev_app = tk.Label(lado, bg=p.bg)
+        self.prev_app.pack(pady=(10, 0))
+        tk.Label(lado, text="en el icono de la app", bg=p.bg, fg=p.fg_muted, font=(fuente, 8)).pack()
+        tk.Label(lado, text="Nombre", bg=p.bg, fg=p.fg, font=(fuente, 9, "bold")).pack(anchor="w", pady=(16, 2))
+        self.nombre = tk.StringVar(value=nombre or self._nombre_libre())
+        ttk.Entry(lado, textvariable=self.nombre, width=20).pack(anchor="w")
+        tk.Label(lado, text="Lo blanco es el símbolo.\nDespués se pinta del color\nque elijas.", bg=p.bg,
+                 fg=p.fg_muted, font=(fuente, 8), justify="left").pack(anchor="w", pady=(12, 0))
+
+        pie = tk.Frame(v, bg=p.bg)
+        pie.grid(row=1, column=0, columnspan=3, sticky="ew", padx=12, pady=(0, 12))
+        if nombre:
+            ttk.Button(pie, text="Eliminar símbolo", command=self._eliminar).pack(side="left")
+        ttk.Button(pie, text="Cancelar", command=v.destroy).pack(side="right")
+        ttk.Button(pie, text="Guardar", command=self._guardar).pack(side="right", padx=(0, 6))
+        v.bind("<Control-z>", lambda _e: self._deshacer())
+        v.bind("<Control-y>", lambda _e: self._rehacer())
+        v.bind("<Escape>", lambda _e: v.destroy())
+        self._pintar()
+        self._previas()
+        v.update_idletasks()
+        top = padre.winfo_toplevel()
+        x = top.winfo_rootx() + (top.winfo_width() - v.winfo_reqwidth()) // 2
+        y = top.winfo_rooty() + (top.winfo_height() - v.winfo_reqheight()) // 3
+        v.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        v.grab_set()
+
+    @staticmethod
+    def _nombre_libre() -> str:
+        usados = set(simbolos_propios())
+        n = 1
+        while f"Símbolo {n}" in usados:
+            n += 1
+        return f"Símbolo {n}"
+
+    # -- dibujo
+    def _xy(self, e) -> tuple[float, float]:
+        return (max(0.0, min(self.LADO - 1.0, e.x / self.ZOOM)), max(0.0, min(self.LADO - 1.0, e.y / self.ZOOM)))
+
+    def _guardar_paso(self) -> None:
+        self.deshacer.append(self.img.copy())
+        del self.deshacer[:-40]
+        self.rehacer.clear()
+
+    def _trazo(self, d, a, b, tinta: int) -> None:
+        g = int(self.grosor.get())
+        d.line([a, b], fill=tinta, width=g)
+        for x, y in (a, b):
+            d.ellipse((x - g / 2, y - g / 2, x + g / 2, y + g / 2), fill=tinta)
+
+    def _forma(self, d, a, b) -> None:
+        x0, y0 = min(a[0], b[0]), min(a[1], b[1])
+        x1, y1 = max(a[0], b[0]), max(a[1], b[1])
+        g = int(self.grosor.get())
+        lleno = 255 if self.relleno.get() else None
+        h = self.herr.get()
+        if h == "linea":
+            self._trazo(d, a, b, 255)
+        elif h == "rect":
+            d.rectangle((x0, y0, x1, y1), fill=lleno, outline=255, width=g)
+        elif h == "elipse":
+            d.ellipse((x0, y0, x1, y1), fill=lleno, outline=255, width=g)
+        elif h == "tri":
+            puntos = [((x0 + x1) / 2, y0), (x1, y1), (x0, y1)]
+            if lleno:
+                d.polygon(puntos, fill=255)
+            else:
+                d.line(puntos + [puntos[0]], fill=255, width=g, joint="curve")
+
+    def _pulsar(self, e) -> None:
+        from PIL import ImageDraw as PD
+
+        self._guardar_paso()
+        xy = self._xy(e)
+        h = self.herr.get()
+        if h == "cubo":
+            tinta = 0 if self.img.getpixel((int(xy[0]), int(xy[1]))) > 127 else 255
+            PD.floodfill(self.img, (int(xy[0]), int(xy[1])), tinta, thresh=100)
+            self._pintar()
+            self._previas()
+            return
+        self.inicio = self.ultimo = xy
+        self.copia = self.img.copy()
+        if h in ("lapiz", "borrador"):
+            self._trazo(PD.Draw(self.img), xy, xy, 255 if h == "lapiz" else 0)
+            self._pintar()
+
+    def _mover(self, e) -> None:
+        from PIL import ImageDraw as PD
+
+        if self.inicio is None:
+            return
+        xy = self._xy(e)
+        h = self.herr.get()
+        if h in ("lapiz", "borrador"):
+            self._trazo(PD.Draw(self.img), self.ultimo, xy, 255 if h == "lapiz" else 0)
+            self.ultimo = xy
+        elif self.copia is not None:     # formas: se ve mientras se arrastra, se fija al soltar
+            self.img = self.copia.copy()
+            self._forma(PD.Draw(self.img), self.inicio, xy)
+        self._pintar()
+
+    def _soltar(self, _e) -> None:
+        self.inicio = self.copia = None
+        self._previas()
+
+    def _pintar(self) -> None:
+        from PIL import Image as PI
+
+        tam = int(self.LADO * self.ZOOM)
+        fondo = PI.new("RGB", (self.LADO, self.LADO), (58, 58, 58))
+        # guía: cuadrícula suave y la zona que se ve dentro del icono
+        from PIL import ImageDraw as PD
+
+        g = PD.Draw(fondo)
+        for k in range(32, self.LADO, 32):
+            g.line([(k, 0), (k, self.LADO)], fill=(66, 66, 66))
+            g.line([(0, k), (self.LADO, k)], fill=(66, 66, 66))
+        g.ellipse((8, 8, self.LADO - 8, self.LADO - 8), outline=(90, 90, 90))
+        fondo.paste((255, 255, 255), (0, 0), self.img)
+        self._foto = ImageTk.PhotoImage(fondo.resize((tam, tam), PI.NEAREST))
+        self.lienzo.delete("all")
+        self.lienzo.create_image(0, 0, image=self._foto, anchor="nw")
+
+    def _previas(self) -> None:
+        try:
+            color = self.p.accent
+            self._f1 = ImageTk.PhotoImage(construir_icono_aviso("circulo", "info", color, 72, self.img))
+            spec = dict(icono_spec(self.app.icon_cfg))
+            spec["dibujo"] = self.img
+            spec["gorro"] = ""
+            self._f2 = ImageTk.PhotoImage(construir_icono(spec, 72))
+            self.prev_aviso.configure(image=self._f1)
+            self.prev_app.configure(image=self._f2)
+        except Exception:
+            write_crash_log(traceback.format_exc())
+
+    # -- botones
+    def _deshacer(self) -> None:
+        if self.deshacer:
+            self.rehacer.append(self.img)
+            self.img = self.deshacer.pop()
+            self._pintar()
+            self._previas()
+
+    def _rehacer(self) -> None:
+        if self.rehacer:
+            self.deshacer.append(self.img)
+            self.img = self.rehacer.pop()
+            self._pintar()
+            self._previas()
+
+    def _cambiar(self, nueva) -> None:
+        self._guardar_paso()
+        self.img = nueva
+        self._pintar()
+        self._previas()
+
+    def _limpiar(self) -> None:
+        from PIL import Image as PI
+
+        self._cambiar(PI.new("L", (self.LADO, self.LADO), 0))
+
+    def _invertir(self) -> None:
+        from PIL import ImageOps
+
+        self._cambiar(ImageOps.invert(self.img))
+
+    def _voltear(self) -> None:
+        from PIL import ImageOps
+
+        self._cambiar(ImageOps.mirror(self.img))
+
+    def _cargar(self) -> None:
+        ruta = filedialog.askopenfilename(parent=self.win, title="Imagen para el símbolo",
+                                          filetypes=[("Imágenes", "*.png *.ico *.jpg *.jpeg *.gif *.bmp *.webp"),
+                                                     ("Todos los archivos", "*.*")])
+        if ruta:
+            try:
+                self._cambiar(imagen_a_mascara(Path(ruta), self.LADO))
+            except Exception as exc:
+                messagebox.showerror(APP_TITLE, f"No se pudo usar esa imagen:\n{exc}", parent=self.win)
+
+    def _guardar(self) -> None:
+        nombre = re.sub(r"[^\w \-]", "", self.nombre.get()).strip()[:40]
+        if not nombre:
+            messagebox.showwarning(APP_TITLE, "Ponle un nombre al símbolo.", parent=self.win)
+            return
+        if self.img.getbbox() is None:
+            messagebox.showwarning(APP_TITLE, "El símbolo está vacío: dibuja algo en blanco.", parent=self.win)
+            return
+        if nombre != self.nombre_original and nombre in simbolos_propios() and not messagebox.askyesno(
+                APP_TITLE, f"Ya hay un símbolo llamado «{nombre}». ¿Reemplazarlo?", parent=self.win):
+            return
+        SIMBOLOS_DIR.mkdir(parents=True, exist_ok=True)
+        self.img.save(SIMBOLOS_DIR / f"{nombre}.png")
+        if self.nombre_original and nombre != self.nombre_original:
+            pass     # «Guardar como» con otro nombre: el original se queda
+        self.app.log(f"✎ Símbolo guardado: {nombre}", "info")
+        self.win.destroy()
+        if self.al_guardar:
+            self.al_guardar(nombre)
+
+    def _eliminar(self) -> None:
+        if not messagebox.askyesno(APP_TITLE, f"¿Eliminar el símbolo «{self.nombre_original}»?\n\n"
+                                              "Los iconos que lo usen volverán a su símbolo normal.", parent=self.win):
+            return
+        try:
+            (SIMBOLOS_DIR / f"{self.nombre_original}.png").unlink()
+        except OSError:
+            pass
+        self.win.destroy()
+        if self.al_guardar:
+            self.al_guardar("")
+
+
+class IconoAvisoDialog:
+    """Personalizar → Avisos → «Cambiar icono…»: 10 formas para el icono de un tipo de aviso, o una imagen propia."""
+
+    NOMBRES = {"info": "información", "advertencia": "atención", "error": "error", "pregunta": "pregunta"}
+
+    def __init__(self, app: "App", tipo: str, padre, al_aplicar=None) -> None:
+        self.app, self.tipo, self.al_aplicar = app, tipo, al_aplicar
+        avisos = app.avisos
+        p = self.p = app.theme.palette
+        fuente = p.font or "Segoe UI"
+        propia = icono_aviso_propio(tipo)
+        self.modo = "imagen" if propia else "forma"
+        self.forma = avisos.forma(tipo)
+        self.imagen = Image.open(propia).convert("RGBA") if propia else None   # imagen propia (guardada o nueva)
+        self.imagen_nueva: Path | None = None
+        self.estilo = dict(avisos.estilo(tipo))
+        self.fotos: list = []
+        v = self.win = tk.Toplevel(padre)
+        v.title(f"Icono de los avisos de {self.NOMBRES[tipo]}")
+        v.configure(bg=p.bg)
+        v.transient(padre)
+        v.resizable(False, False)
+        tk.Label(v, text="Elige una forma o usa una imagen propia:", bg=p.bg, fg=p.fg, font=(fuente, 10),
+                 anchor="w").grid(row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(12, 4))
+        rejilla = tk.Frame(v, bg=p.bg)
+        rejilla.grid(row=1, column=0, sticky="n", padx=(12, 6), pady=4)
+        self.botones: dict[str, tk.Button] = {}
+        for i, (ident, nombre) in enumerate(FORMAS_AVISO):
+            b = tk.Button(rejilla, text=nombre, compound="top", width=84, relief="flat", bd=2,
+                          bg=p.surface, fg=p.fg, activebackground=p.select_bg, activeforeground=p.select_fg,
+                          font=(fuente, 9), cursor="hand2", command=lambda f=ident: self._elegir(f))
+            b.grid(row=i // 5, column=i % 5, padx=3, pady=3)
+            self.botones[ident] = b
+        lado = tk.LabelFrame(v, text=" Vista previa ", bg=p.bg, fg=p.fg, font=(fuente, 9), bd=1, relief="solid",
+                             padx=10, pady=8)
+        lado.grid(row=1, column=1, sticky="n", padx=(6, 12), pady=4)
+        self.prev = tk.Label(lado, bg=p.bg)
+        self.prev.pack(pady=(4, 10))
+        ttk.Button(lado, text="Imagen propia…", command=self._imagen).pack(fill="x")
+        self.b_quitar = ttk.Button(lado, text="Quitar imagen", command=self._quitar)
+        self.b_quitar.pack(fill="x", pady=(6, 0))
+        tk.Label(lado, text=".ico .png .jpg .gif\n.bmp .webp", bg=p.bg, fg=p.fg_muted,
+                 font=(fuente, 8)).pack(pady=(6, 0))
+        # Símbolo de en medio y colores (como «Símbolo» y «Fondo» del icono de la app)
+        extra = tk.Frame(v, bg=p.bg)
+        extra.grid(row=2, column=0, columnspan=2, sticky="ew", padx=12, pady=(4, 0))
+        tk.Label(extra, text="Símbolo:", bg=p.bg, fg=p.fg, font=(fuente, 9)).pack(side="left")
+        self.simbolo_var = tk.StringVar()
+        self.cb_simbolo = cb = ttk.Combobox(extra, textvariable=self.simbolo_var, state="readonly", width=17)
+        cb.pack(side="left", padx=(4, 4))
+        cb.bind("<<ComboboxSelected>>", lambda _e: self._simbolo())
+        ttk.Button(extra, text="✎ Dibujar…", command=self._dibujar).pack(side="left")
+        self.b_editar = ttk.Button(extra, text="Editar…", command=self._editar)
+        self.b_editar.pack(side="left", padx=(4, 10))
+        self._cargar_simbolos()
+        ttk.Button(extra, text="Color de la forma…", command=lambda: self._color("c_forma")).pack(side="left")
+        ttk.Button(extra, text="Color del símbolo…", command=lambda: self._color("c_simbolo")).pack(side="left", padx=(6, 0))
+        ttk.Button(extra, text="Colores del tema", command=self._colores_tema).pack(side="left", padx=(6, 0))
+        pie = tk.Frame(v, bg=p.bg)
+        pie.grid(row=3, column=0, columnspan=2, sticky="e", padx=12, pady=(10, 12))
+        ttk.Button(pie, text="Probar", command=self._probar).pack(side="left", padx=4)
+        ttk.Button(pie, text="Aplicar", command=self._aplicar).pack(side="left", padx=4)
+        ttk.Button(pie, text="Cerrar", command=v.destroy).pack(side="left", padx=4)
+        v.bind("<Escape>", lambda _e: v.destroy())
+        self._repintar()
+        v.update_idletasks()
+        top = padre.winfo_toplevel()
+        x = top.winfo_rootx() + (top.winfo_width() - v.winfo_reqwidth()) // 2
+        y = top.winfo_rooty() + (top.winfo_height() - v.winfo_reqheight()) // 3
+        v.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+
+    def _vista(self, lado: int):
+        if self.modo == "imagen" and self.imagen is not None:
+            return self.imagen.resize((lado, lado), Image.LANCZOS)
+        return self.app.avisos.imagen_icono(self.tipo, self.p, lado, forma=self.forma, estilo=self.estilo)
+
+    def _opciones_simbolo(self) -> dict[str, str]:
+        opciones = {n: i for i, n in SIMBOLOS_AVISO}
+        opciones.update({"✎ " + n: PROPIO + n for n in simbolos_propios()})
+        return opciones
+
+    def _cargar_simbolos(self) -> None:
+        opciones = self._opciones_simbolo()
+        self.cb_simbolo.configure(values=list(opciones))
+        actual = self.estilo["simbolo"]
+        self.simbolo_var.set(next((n for n, i in opciones.items() if i == actual), SIMBOLOS_AVISO[0][1]))
+        self.b_editar.configure(state="normal" if actual.startswith(PROPIO) else "disabled")
+
+    def _simbolo(self) -> None:
+        self.estilo["simbolo"] = self._opciones_simbolo().get(self.simbolo_var.get(), "")
+        self.modo = "forma"
+        self._cargar_simbolos()
+        self._repintar()
+
+    def _tras_dibujar(self, nombre: str) -> None:
+        self.estilo["simbolo"] = PROPIO + nombre if nombre in simbolos_propios() else ""
+        self.modo = "forma"
+        self._cargar_simbolos()
+        self._repintar()
+
+    def _dibujar(self) -> None:
+        EditorSimbolo(self.app, self.win, al_guardar=self._tras_dibujar)
+
+    def _editar(self) -> None:
+        actual = self.estilo["simbolo"]
+        if actual.startswith(PROPIO):
+            EditorSimbolo(self.app, self.win, nombre=actual[len(PROPIO):], al_guardar=self._tras_dibujar)
+
+    def _color(self, campo: str) -> None:
+        actual = self.estilo[campo] or (getattr(self.p, AvisosYTL.TIPOS[self.tipo][1], self.p.accent)
+                                        if campo == "c_forma" else "#FFFFFF")
+        _rgb, hexa = colorchooser.askcolor(color=actual, parent=self.win,
+                                           title="Color de la forma" if campo == "c_forma" else "Color del símbolo")
+        if hexa:
+            self.estilo[campo] = hexa.upper()
+            self.modo = "forma"
+            self._repintar()
+
+    def _colores_tema(self) -> None:
+        self.estilo["c_forma"] = self.estilo["c_simbolo"] = ""
+        self._repintar()
+
+    def _repintar(self) -> None:
+        self._prev_foto = ImageTk.PhotoImage(self._vista(96))
+        self.prev.configure(image=self._prev_foto)
+        self.fotos = []
+        for ident, b in self.botones.items():
+            foto = ImageTk.PhotoImage(self.app.avisos.imagen_icono(self.tipo, self.p, 56, forma=ident,
+                                                                   estilo=self.estilo))
+            self.fotos.append(foto)
+            b.configure(image=foto)
+            elegido = self.modo == "forma" and ident == self.forma
+            b.configure(relief="solid" if elegido else "flat",
+                        bg=self.p.select_bg if elegido else self.p.surface,
+                        fg=self.p.select_fg if elegido else self.p.fg)
+        self.b_quitar.configure(state="normal" if self.modo == "imagen" else "disabled")
+
+    def _elegir(self, forma: str) -> None:
+        self.modo, self.forma = "forma", forma
+        self._repintar()
+
+    def _imagen(self) -> None:
+        ruta = filedialog.askopenfilename(parent=self.win, title="Imagen para el icono",
+                                          filetypes=[("Imágenes", "*.ico *.png *.jpg *.jpeg *.gif *.bmp *.webp"),
+                                                     ("Todos los archivos", "*.*")])
+        if not ruta:
+            return
+        try:
+            self.imagen = preparar_icono_aviso(Path(ruta))
+        except Exception as exc:
+            messagebox.showerror(APP_TITLE, f"No se pudo usar esa imagen:\n{exc}", parent=self.win)
+            return
+        self.imagen_nueva = Path(ruta)
+        self.modo = "imagen"
+        self._repintar()
+
+    def _quitar(self) -> None:
+        self.modo, self.imagen, self.imagen_nueva = "forma", None, None
+        self._repintar()
+
+    def _aplicar(self) -> None:
+        formas = self.app.settings.get("formas_avisos")
+        if not isinstance(formas, dict):
+            formas = self.app.settings["formas_avisos"] = {}
+        if self.modo == "imagen":
+            if self.imagen_nueva is not None:
+                try:
+                    poner_icono_aviso(self.tipo, self.imagen_nueva)
+                except Exception as exc:
+                    messagebox.showerror(APP_TITLE, f"No se pudo usar esa imagen:\n{exc}", parent=self.win)
+                    return
+                self.imagen_nueva = None
+        else:
+            quitar_icono_aviso(self.tipo)
+            formas[self.tipo] = self.forma
+            estilos = self.app.settings.get("avisos_estilo")
+            if not isinstance(estilos, dict):
+                estilos = self.app.settings["avisos_estilo"] = {}
+            estilos[self.tipo] = dict(self.estilo)
+        self.app.save_settings()
+        if self.al_aplicar:
+            self.al_aplicar()
+
+    def _probar(self) -> None:
+        self._aplicar()
+        texto = f"Así se ve un aviso de {self.NOMBRES[self.tipo]}."
+        if self.tipo == "pregunta":
+            messagebox.askyesno(APP_TITLE, "¿Así se ve un aviso de pregunta?", parent=self.win)
+        else:
+            {"info": messagebox.showinfo, "advertencia": messagebox.showwarning,
+             "error": messagebox.showerror}[self.tipo](APP_TITLE, texto, parent=self.win)
+
+
+# Tips que salen debajo de la barra de las notificaciones con progreso (cambian cada pocos segundos)
+TIPS_YTL = (
+    "¿sabías que el creador de este programa le gusta jugar TF2?",
+    "presiona Alt+F4 para hacer más rápida la descarga.",     # broma: YTLoader pregunta antes de cerrar
+    "con Ctrl+D cambias entre el modo claro y el oscuro.",
+    "en Ver > Personalizar puedes dibujar tus propios símbolos para el icono y los avisos.",
+    "puedes guardar tu lista de descargas en un .ytl y abrirla en otra PC.",
+    "haz clic derecho en el icono junto al reloj para pausar o reanudar las descargas.",
+    "la pantalla de carga puede ser un GIF animado (Personalizar > Pantalla de carga).",
+    "si un video falla, actualiza yt-dlp: YouTube cambia a menudo.",
+    "con el Cortador de clips puedes quitar la intro y el final de un video.",
+    "cada aviso puede tener su propio sonido y su propia forma.",
+    "puedes guardar combinaciones de sonidos con «Guardar como…».",
+    "en el estilo JDownloader 2 ves todas las descargas en paquetes.",
+    "YTLoader comprueba tus descargas con Windows Defender al terminar.",
+    # más trucos de YTLoader
+    "con Ctrl+A seleccionas todas las descargas de la lista, y con Supr las quitas.",
+    "haz doble clic en una carpeta de playlist para ver y ordenar lo que tiene dentro.",
+    "en Archivo > Sesión / cookies puedes usar tu sesión del navegador para videos con edad o privados.",
+    "en Ver > Gráficas de velocidad y disco ves cuánto va bajando y escribiendo YTLoader.",
+    "puedes bajar los subtítulos de un video marcando «Subtítulos» antes de descargar.",
+    "con «Multiaudio» te llevas todas las pistas de doblaje de un video.",
+    "YTLoader puede grabar directos: cuando acaban, te pregunta si quieres conservarlos.",
+    "si pausas las descargas, los trozos ya bajados se guardan y luego sigue donde iba.",
+    "con Herramientas > HandBrake o GetCompress puedes hacer más pequeños tus videos.",
+    "puedes crear tu propio tema de colores en Ver > Tema > Crear tema.",
+    "en Ver > Numerar canciones de playlists, cada canción lleva su número (001, 002…).",
+    "puedes mover y agrandar cada parte de este mensaje en Personalizar > Mensajes.",
+    "el icono de la app puede llevar un dibujo tuyo en lugar del play.",
+    # y algunos de broma
+    "los videos se descargan más rápido si los miras fijamente. (No.)",
+    "ningún píxel fue maltratado durante esta descarga.",
+    "este mensaje se autodestruirá… cuando termine la descarga.",
+    "las barras de progreso suben más rápido con música de fondo. Científicamente no comprobado.",
+    "YTLoader no necesita café, pero tú sí. Ve por uno.",
+    "si lees esto, la descarga sigue viva. ¡Ánimo, barrita!",
+    "¿alguien en serio lee esto?",
+    "levantando al creador…",
+    "no piques hacia abajo en MC.",
+    "no entres al 28 de diciembre, ¡ok!",     # guiño a la broma del Día de los Inocentes
+    "pronto habrá una versión para celulares.",
+    "si eres del 2016, compra bitcoins.",
+    "cómprame una pizza.",
+    "el que lo lea, le debe un café al creador.",
+)
+
+
+SERVICIO_MENSAJES = "Servicio de mensajes para YTLoader"
+
+
+class NotificacionYTL:
+    """Mensaje del «Servicio de mensajes para YTLoader», abajo a la derecha (junto al reloj): remitente, icono de
+    la app, título, texto, ✕ roja, barra de progreso y tip. Su estilo y dónde va cada parte se eligen en
+    Personalizar → Avisos."""
+
+    ANCHO = MENSAJE_ANCHO
+
+    def __init__(self, app: "App", titulo: str, texto: str, progreso=None, segundos: float | None = 7.0,
+                 al_clic=None, tip: bool = True) -> None:
+        """`progreso`: None (sin barra), "indet" (en marcha, sin porcentaje) o un número de 0 a 100."""
+        self.app, self.al_clic, self.con_tip = app, al_clic, tip
+        cfg = mensajes_cfg(app.settings.get("mensajes"))
+        self.estilo, self.pos, self.escala = cfg["estilo"], cfg["pos"], cfg["escala"]
+        self.col = colores_mensaje(self.estilo, app.theme.palette, cfg["colores"])
+        self.datos = {"remitente": SERVICIO_MENSAJES, "titulo": titulo, "texto": texto, "tip": ""}
+        try:
+            self.icono = construir_icono(ICONO_ACTUAL or icono_spec(app.icon_cfg), 64)
+        except Exception:
+            self.icono = None
+        self.progreso = progreso
+        self._fase = 0
+        self._anim = None
+        self._colocada = False
+        self._fotos: dict = {}
+        self._alto = 0
+        w = self.win = tk.Toplevel(app.root)
+        w.withdraw()
+        w.overrideredirect(True)
+        w.attributes("-topmost", True)
+        w.title(SERVICIO_MENSAJES)
+        self.lienzo = tk.Canvas(w, width=self.ANCHO, height=100, highlightthickness=1,
+                                highlightbackground="#000000", bd=0, bg="#000000")
+        self.lienzo.pack()
+        self.lienzo.bind("<Button-1>", self._clic)
+        if tip:
+            self._tips = random.sample(TIPS_YTL, len(TIPS_YTL))
+            self.datos["tip"] = "tip: " + self._tips[0]
+        self._render()
+        x_final, y = self._posicion(self.ANCHO + 2, self._alto + 2)
+        w.geometry(f"{self.ANCHO + 2}x{self._alto + 2}+{x_final + 60}+{y}")
+        w.attributes("-alpha", 0.0)
+        w.deiconify()
+        self._entrar(x_final, y, 0)
+        if self.progreso == "indet":
+            self._animar()
+        if tip:
+            w.after(9000, self._cambiar_tip)
+        if segundos:
+            w.after(int(segundos * 1000), self.cerrar)
+
+    # -- dibujo
+    def _render(self) -> None:
+        from PIL import Image as PI
+
+        e = elementos_mensaje(self.estilo, self.col, self.datos, self.icono, self.progreso, self._fase, self.con_tip)
+        e = escalar_elementos(e, self.escala, rehacer_icono_barra(
+            self.app.icon_cfg, lambda w, h: barra_img(self.estilo, w, h, self.progreso, self._fase, self.col)))
+        alto = max(self.pos[k][1] + img.height for k, img in e.items()) + 10
+        alto = max(alto, 90)
+        banda = self.pos["barra"][1] - 14 if "barra" in e else None
+        fondo = fondo_mensaje(self.estilo, self.ANCHO, alto, self.col, banda)
+        c = self.lienzo
+        c.delete("all")
+        self._fotos = {"_fondo": ImageTk.PhotoImage(fondo)}
+        c.create_image(0, 0, image=self._fotos["_fondo"], anchor="nw")
+        for k, img in e.items():
+            self._fotos[k] = ImageTk.PhotoImage(img)
+            c.create_image(*self.pos[k], image=self._fotos[k], anchor="nw", tags=(k,))
+        # ✕ roja (siempre arriba a la derecha)
+        x1, y1 = self.ANCHO - 4, 4
+        c.create_rectangle(x1 - 30, y1, x1, y1 + 28, fill="#E81123", outline="", tags=("cerrar", "cerrar_fondo"))
+        c.create_text(x1 - 15, y1 + 14, text="✕", fill="#FFFFFF", font=("Segoe UI", 12, "bold"), tags=("cerrar",))
+        c.tag_bind("cerrar", "<Button-1>", lambda _e: (self.cerrar(), "break")[1])
+        c.tag_bind("cerrar", "<Enter>", lambda _e: c.itemconfigure("cerrar_fondo", fill="#F1707A"))
+        c.tag_bind("cerrar", "<Leave>", lambda _e: c.itemconfigure("cerrar_fondo", fill="#E81123"))
+        if alto != self._alto:
+            self._alto = alto
+            c.configure(height=alto)
+            if self._colocada:
+                x, y = self._posicion(self.ANCHO + 2, alto + 2)
+                self.win.geometry(f"{self.ANCHO + 2}x{alto + 2}+{x}+{y}")
+
+    def _render_barra(self) -> None:
+        if self.progreso is None or "barra" not in self._fotos:
+            return self._render()
+        sx, sy = self.escala.get("barra", (1.0, 1.0))
+        img = barra_img(self.estilo, max(4, round(414 * sx)), max(4, round(34 * sy)), self.progreso, self._fase, self.col)
+        self._fotos["barra"] = ImageTk.PhotoImage(img)
+        self.lienzo.itemconfigure("barra", image=self._fotos["barra"])
+
+    @staticmethod
+    def _area_trabajo(win) -> tuple[int, int, int, int]:
+        """La pantalla sin la barra de tareas (izquierda, arriba, derecha, abajo)."""
+        if IS_WINDOWS:
+            try:
+                import ctypes
+                import ctypes.wintypes
+
+                r = ctypes.wintypes.RECT()
+                if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):   # SPI_GETWORKAREA
+                    return r.left, r.top, r.right, r.bottom
+            except Exception:
+                pass
+        return 0, 0, win.winfo_screenwidth(), win.winfo_screenheight() - 48
+
+    def _posicion(self, ancho: int, alto: int) -> tuple[int, int]:
+        _i, _a, der, aba = self._area_trabajo(self.win)
+        return der - ancho - 14, aba - alto - 14
+
+    def _entrar(self, x: int, y: int, paso: int) -> None:
+        if not self.vivo():
+            return
+        f = min(1.0, paso / 10)
+        self.win.geometry(f"+{int(x + 60 * (1 - f) ** 2)}+{y}")
+        self.win.attributes("-alpha", f)
+        if f < 1.0:
+            self.win.after(16, lambda: self._entrar(x, y, paso + 1))
+        else:
+            self._colocada = True
+
+    def _cambiar_tip(self) -> None:
+        if not self.vivo():
+            return
+        self._tips.append(self._tips.pop(0))
+        self.datos["tip"] = "tip: " + self._tips[0]
+        if self.progreso is not None:
+            self._render()
+        self.win.after(9000, self._cambiar_tip)
+
+    def vivo(self) -> bool:
+        try:
+            return bool(self.win.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def titulo_actual(self) -> str:
+        return self.datos["titulo"]
+
+    def _clic(self, _e=None) -> None:
+        if self.lienzo.find_withtag("current") and "cerrar" in self.lienzo.gettags("current"):
+            return
+        accion = self.al_clic
+        self.cerrar()
+        if accion:
+            accion()
+
+    def actualizar(self, titulo: str | None = None, texto: str | None = None, progreso="sin cambio") -> None:
+        if not self.vivo():
+            return
+        cambia_texto = titulo is not None or texto is not None
+        if titulo is not None:
+            self.datos["titulo"] = titulo
+        if texto is not None:
+            self.datos["texto"] = texto
+        if progreso != "sin cambio":
+            antes = self.progreso
+            self.progreso = progreso
+            if progreso == "indet" and self._anim is None:
+                self._animar()
+            if (antes is None) != (progreso is None):
+                cambia_texto = True
+        if cambia_texto:
+            self._render()
+        elif progreso != "sin cambio":
+            self._render_barra()
+
+    def _animar(self) -> None:
+        if not self.vivo() or self.progreso != "indet":
+            self._anim = None
+            return
+        self._fase += 1
+        self._render_barra()
+        self._anim = self.win.after(40, self._animar)
+
+    def cerrar(self) -> None:
+        if self.vivo():
+            try:
+                self.win.destroy()
+            except tk.TclError:
+                pass
+
+
+# ---------------------------------------------------------------- iniciar YTLoader con el sistema
+# Con «--bandeja» YTLoader arranca oculto en la bandeja (o minimizado si no hay bandeja), sin pantalla
+# de carga ni sonido de inicio. Windows: valor «YTLoader» en HKCU\...\Run (el desinstalador lo borra).
+# Linux: ~/.config/autostart/ytloader.desktop. macOS: ~/Library/LaunchAgents/<id>.plist.
+ARG_INICIO = "--bandeja"
+INICIO_OCULTO = ARG_INICIO in sys.argv[1:]
+_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+_AUTOSTART_LINUX = Path.home() / ".config" / "autostart" / "ytloader.desktop"
+_AUTOSTART_MAC = Path.home() / "Library" / "LaunchAgents" / "io.github.eltender1227.ytloader.plist"
+NOMBRE_INICIO = "Windows" if IS_WINDOWS else ("iniciar sesión en el Mac" if IS_MAC else "iniciar sesión")
+
+
+def _orden_inicio() -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable, ARG_INICIO]
+    py = Path(sys.executable)
+    if IS_WINDOWS and py.name.lower() == "python.exe" and (py.parent / "pythonw.exe").exists():
+        py = py.parent / "pythonw.exe"           # sin ventana de consola
+    return [str(py), str(Path(__file__).resolve()), ARG_INICIO]
+
+
+def inicio_sistema_activo() -> bool:
+    try:
+        if IS_WINDOWS:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
+                winreg.QueryValueEx(k, "YTLoader")
+            return True
+        return (_AUTOSTART_MAC if IS_MAC else _AUTOSTART_LINUX).is_file()
+    except OSError:
+        return False
+
+
+def poner_inicio_sistema(activar: bool) -> None:
+    """Activa o quita el arranque con el sistema. Lanza OSError si no se puede."""
+    orden = _orden_inicio()
+    if IS_WINDOWS:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
+            if activar:
+                winreg.SetValueEx(k, "YTLoader", 0, winreg.REG_SZ, subprocess.list2cmdline(orden))
+            else:
+                try:
+                    winreg.DeleteValue(k, "YTLoader")
+                except FileNotFoundError:
+                    pass
+        return
+    if IS_MAC:
+        if activar:
+            import plistlib
+            _AUTOSTART_MAC.parent.mkdir(parents=True, exist_ok=True)
+            with open(_AUTOSTART_MAC, "wb") as fh:
+                plistlib.dump({"Label": _AUTOSTART_MAC.stem, "ProgramArguments": orden, "RunAtLoad": True}, fh)
+        else:
+            _AUTOSTART_MAC.unlink(missing_ok=True)
+        return
+    if activar:
+        import shlex
+        _AUTOSTART_LINUX.parent.mkdir(parents=True, exist_ok=True)
+        _AUTOSTART_LINUX.write_text(
+            "[Desktop Entry]\nType=Application\nName=YTLoader\n"
+            f"Exec={' '.join(shlex.quote(p) for p in orden)}\n"
+            "X-GNOME-Autostart-enabled=true\nNoDisplay=false\n", encoding="utf-8")
+    else:
+        _AUTOSTART_LINUX.unlink(missing_ok=True)
 
 
 class TrayIcon:
@@ -4890,9 +7071,22 @@ class TrayIcon:
         try:
             import pystray
 
+            def accion(nombre: str):
+                return lambda *_: self.app.events.put(("tray", nombre))
+
+            app = self.app
             menu = pystray.Menu(
-                pystray.MenuItem("Abrir YTLoader", lambda *_: self.app.events.put(("tray", "show")), default=True),
-                pystray.MenuItem("Cancelar descargas y salir", lambda *_: self.app.events.put(("tray", "quit"))))
+                pystray.MenuItem("Abrir YTLoader", accion("show"), default=True),
+                pystray.MenuItem("Ocultar YTLoader", accion("hide"),
+                                 visible=lambda _i: not app.background and not getattr(app, "oculto", False)),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("⏸ Pausar descargas", accion("pause"), visible=lambda _i: app.manager.running),
+                pystray.MenuItem("▶ Reanudar descargas", accion("resume"), visible=lambda _i: app.manager.running),
+                pystray.MenuItem("🎨 Personalizar…", accion("personalizar")),
+                pystray.MenuItem("Buscar actualizaciones…", accion("updates")),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("Cancelar descargas y salir", accion("quit"), visible=lambda _i: app.background),
+                pystray.MenuItem("Salir", accion("exit"), visible=lambda _i: not app.background))
             self.icon = pystray.Icon("YTLoader", self._image(), "YTLoader", menu)
             self.icon.run_detached()
             return True
@@ -6060,8 +8254,22 @@ class App:
         self.status_var = tk.StringVar(value="Listo")
         self.counts_var = tk.StringVar()
         self.detail_var = tk.StringVar(value="")
+        if isinstance(self.settings.get("sonidos_eventos"), dict):     # Linux/macOS: lo elegido en Ver → Sonidos…
+            SONIDOS_USUARIO.update({str(k): str(v) for k, v in self.settings["sonidos_eventos"].items()
+                                    if k in EVENTOS_SONIDO})
         self.sounds = SoundPlayer(APP_DIR / "sounds", bool(self.settings.get("sounds", True)))
         self.sounds_var = tk.BooleanVar(value=self.sounds.enabled)
+        self.bandeja_var = tk.BooleanVar(value=bool(self.settings.get("bandeja", True)))   # icono junto al reloj
+        self.notif_var = tk.BooleanVar(value=bool(self.settings.get("notificaciones", True)))
+        self.inicio_var = tk.BooleanVar(value=inicio_sistema_activo())    # arrancar con Windows / la sesión
+        if self.inicio_var.get():
+            try:
+                poner_inicio_sistema(True)    # por si YTLoader se movió o reinstaló en otra carpeta
+            except OSError:
+                pass
+        self._notif: NotificacionYTL | None = None
+        self._pct_global: float | None = None
+        self.oculto = False
         # Día de los Inocentes: se activa cuando el reloj del equipo marca 28 de diciembre (o con YTL_INOCENTES=1)
         _hoy = datetime.now()
         self.inocentes_hoy = os.environ.get("YTL_INOCENTES") == "1" or (_hoy.month, _hoy.day) == (12, 28)
@@ -6089,6 +8297,7 @@ class App:
         self._build_main_area()
         self.theme = ThemeManager(root, self.theme_mode, self._on_palette)
         self.theme.aplicar()
+        self.avisos = AvisosYTL(self)   # los avisos emergentes pasan a ser ventanas propias, con el tema y su sonido
         for error in TEMAS_ERRORES:
             self.log(f"⚠ Tema ignorado: {error}", "warn")
         self._apply_ui_style(self.ui_style)
@@ -6096,11 +8305,15 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self._poll_events()
         self._startup_checks()
-        self.root.after(400, lambda: self.sounds.play("startup"))
+        if not INICIO_OCULTO:       # al arrancar con el sistema, en silencio
+            self.root.after(400, lambda: self.sounds.play("startup"))
         self.root.after(4000, lambda: self.check_app_update(manual=False))
         if self.inocentes_var.get():
             self.root.after(2500, self._iniciar_inocentes)
         self.root.after(2600, self.revelar_inocentes)
+        self.root.after(1200, self._iniciar_bandeja)
+        if os.environ.get("YTL_SONIDOS_PROPIOS") == "1":
+            self.root.after(1500, lambda: self.abrir_personalizar("sonidos"))
 
     # ------------------------------------------------------------ construcción
     def _setup_window(self) -> None:
@@ -6228,13 +8441,11 @@ class App:
             command=self._set_playlist_numbering)
         self.view_menu.add_checkbutton(label="Sonidos", variable=self.sounds_var, onvalue=True, offvalue=False,
                                        command=self._set_sounds)
-        style_menu = make_menu(self.view_menu, tearoff=0)
-        style_menu.add_radiobutton(label="Clásico (YTLoader)", value="classic", variable=self.style_var,
-                                   command=lambda: self._set_ui_style(self.style_var.get()))
-        style_menu.add_radiobutton(label="Estilo JDownloader 2", value="jd2", variable=self.style_var,
-                                   command=lambda: self._set_ui_style(self.style_var.get()))
-        self.view_menu.add_cascade(label="Estilo de interfaz", menu=style_menu)
-        self.view_menu.add_command(label="Icono de la aplicación…", command=self.open_icon_chooser)
+        self.view_menu.add_checkbutton(label="Icono en la bandeja del sistema", variable=self.bandeja_var,
+                                       onvalue=True, offvalue=False, command=self._set_bandeja)
+        self.view_menu.add_separator()
+        # Tema, estilo de interfaz, icono, avisos y sonidos: todo en un panel
+        self.view_menu.add_command(label="🎨 Personalizar…", command=self.abrir_personalizar)
         # En Windows la broma se quita «comprando YTLoader PRO» en la web (enlace ytloader://). En Linux y macOS
         # el instalador no registra ese enlace, así que ahí se deja la casilla en Ver.
         if self.inocentes_hoy and not IS_WINDOWS:
@@ -6252,7 +8463,7 @@ class App:
         bar.add_cascade(label="Herramientas", menu=tools_menu)
 
         help_menu = make_menu(bar, tearoff=0)
-        help_menu.add_command(label="Buscar actualizaciones de YTLoader…",
+        help_menu.add_command(label="Buscar actualizaciones (YTLoader y yt-dlp)…",
                               command=lambda: self.check_app_update(manual=True))
         help_menu.add_command(label="Acerca de", command=lambda: messagebox.showinfo(
             APP_TITLE, "YTLoader: Fast, Portable & Seamless Downloader\nBasado en yt-dlp.\n\n"
@@ -6382,6 +8593,15 @@ class App:
             "ui_style": self.ui_style,
             "icon": self.icon_cfg,
             "sounds": bool(self.sounds_var.get()),
+            "bandeja": bool(self.bandeja_var.get()),
+            "notificaciones": bool(self.notif_var.get()),
+            "splash": self.settings.get("splash", {}),
+            "mensajes": self.settings.get("mensajes", {}),
+            "sonidos_eventos": dict(SONIDOS_USUARIO),
+            "perfiles_sonido": self.settings.get("perfiles_sonido", {}),
+            "formas_avisos": self.settings.get("formas_avisos", {}),
+            "avisos_estilo": self.settings.get("avisos_estilo", {}),
+            "perfil_sonido": self.settings.get("perfil_sonido", ""),
             "engine": self.engine,
             "ffmpeg_custom": FFMPEG_OVERRIDE,
             "inocentes_off": self.settings.get("inocentes_off", 0),
@@ -7434,33 +9654,128 @@ class App:
                 info = fetch_latest_release()
             except Exception as exc:  # sin internet, repo sin releases, límite de la API…
                 err = str(exc)
-            self.events.put(("app_update", info, manual, err))
+            self.events.put(("app_update", info, manual, err, self._version_ytdlp()))
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _on_app_update_result(self, info, manual: bool, err: str) -> None:
+    def _version_ytdlp(self) -> tuple[str, str]:
+        """(versión instalada, última publicada) de yt-dlp; "" si no se pudo saber. Se llama desde un hilo."""
+        local = ultima = ""
+        try:
+            r = subprocess.run([str(YTDLP), "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=60, creationflags=NO_WINDOW,
+                               cwd=str(APP_DIR))
+            local = r.stdout.strip().splitlines()[0] if r.stdout.strip() else ""
+        except Exception:
+            pass
+        try:
+            ultima = fetch_latest_release("yt-dlp/yt-dlp")["tag"]
+        except Exception:
+            pass
+        return local, ultima
+
+    def _on_app_update_result(self, info, manual: bool, err: str, ytdlp: tuple[str, str] = ("", "")) -> None:
         self._checking_app_update = False
+        app_nueva = info is not None and info["version"] > _parse_version(APP_VERSION)
+        local, ultima = ytdlp
+        ytdlp_nueva = bool(local and ultima) and _parse_version(ultima) > _parse_version(local)
+        if app_nueva or ytdlp_nueva:
+            abrir = lambda: self.ventana_actualizaciones(info if app_nueva else None, local,   # noqa: E731
+                                                         ultima if ytdlp_nueva else "")
+            partes = ([f"YTLoader {info['tag'].lstrip('v')}"] if app_nueva else []) + (
+                [f"yt-dlp {ultima}"] if ytdlp_nueva else [])
+            # Al arrancar, una notificación (clic → la ventana con los botones); si se pidió a mano, la ventana
+            if manual or self.notificar("Hay actualizaciones", " y ".join(partes) + " ya están disponibles. "
+                                        "Haz clic aquí para verlas.", segundos=15, al_clic=abrir) is None:
+                abrir()
+            return
+        if not manual:
+            return
         if info is None:
-            if manual:
-                messagebox.showwarning(APP_TITLE, f"No se pudo buscar actualizaciones.\n\n{err}")
+            messagebox.showwarning(APP_TITLE, f"No se pudo buscar actualizaciones de YTLoader.\n\n{err}")
             return
-        if info["version"] <= _parse_version(APP_VERSION):
-            if manual:
-                messagebox.showinfo(APP_TITLE, f"Ya tienes la última versión ({APP_VERSION}).")
-            return
-        notes = info["notes"][:600] + ("…" if len(info["notes"]) > 600 else "")
-        msg = f"Hay una nueva versión de YTLoader: {info['tag']} (tienes {APP_VERSION}).\n\n"
-        if notes:
-            msg += notes + "\n\n"
-        if not info["asset_url"]:
-            if messagebox.askyesno(APP_TITLE, msg + "¿Abrir la página de descarga?"):
-                webbrowser.open(info["page"])
-            return
-        if not messagebox.askyesno(APP_TITLE, msg + "¿Descargar e instalar ahora?"):
-            return
-        if self.manager.running:
-            messagebox.showinfo(APP_TITLE, "Espera a que terminen las descargas y vuelve a intentarlo.")
-            return
+        texto = f"Todo está al día.\n\nYTLoader {APP_VERSION}"
+        texto += f"\nyt-dlp {local}" if local else "\nyt-dlp: no se pudo leer su versión"
+        messagebox.showinfo(APP_TITLE, texto)
+
+    def ventana_actualizaciones(self, info, ytdlp_local: str, ytdlp_nueva: str) -> None:
+        """Avisa de lo que hay nuevo: YTLoader y/o yt-dlp, cada uno con su botón."""
+        vieja = getattr(self, "_win_actualizaciones", None)
+        if vieja is not None and vieja.winfo_exists():
+            vieja.destroy()
+        p = self.theme.palette
+        fuente = p.font or "Segoe UI"
+        v = tk.Toplevel(self.root)
+        self._win_actualizaciones = v
+        v.title("Actualizaciones disponibles")
+        v.configure(bg=p.bg)
+        v.resizable(False, False)
+        v.transient(self.root)
+        tk.Frame(v, bg=p.accent, height=4).pack(fill="x")
+        cuerpo = tk.Frame(v, bg=p.bg, padx=20, pady=14)
+        cuerpo.pack(fill="both", expand=True)
+        tk.Label(cuerpo, text="⬆ Actualizaciones disponibles", font=(fuente, 13, "bold"), bg=p.bg,
+                 fg=p.fg).pack(anchor="w", pady=(0, 10))
+
+        def seccion(titulo: str, linea: str, notas: str = "") -> tk.Frame:
+            caja = tk.Frame(cuerpo, bg=p.surface, padx=14, pady=10, highlightthickness=1, highlightbackground=p.border)
+            caja.pack(fill="x", pady=(0, 10))
+            tk.Label(caja, text=titulo, font=(fuente, 11, "bold"), bg=p.surface, fg=p.fg).pack(anchor="w")
+            tk.Label(caja, text=linea, font=(fuente, 10), bg=p.surface, fg=p.fg_muted).pack(anchor="w", pady=(2, 0))
+            if notas:
+                tk.Label(caja, text=notas, font=(fuente, 9), bg=p.surface, fg=p.fg, justify="left",
+                         wraplength=460).pack(anchor="w", pady=(6, 0))
+            return caja
+
+        if info is not None:
+            # Notas de la release sin los símbolos de Markdown (##, **, `)
+            limpias = "\n".join(l for l in info["notes"].splitlines() if not l.lstrip().startswith("#"))
+            limpias = re.sub(r"\n{3,}", "\n\n", limpias.replace("**", "").replace("`", "")).strip()
+            notas = limpias[:400] + ("…" if len(limpias) > 400 else "")
+            caja = seccion(f"YTLoader {info['tag'].lstrip('v')}", f"Tienes la {APP_VERSION}.", notas)
+            if info["asset_url"]:
+                def instalar() -> None:
+                    if self.manager.running:
+                        messagebox.showinfo(APP_TITLE, "Espera a que terminen las descargas y vuelve a intentarlo.",
+                                            parent=v)
+                        return
+                    v.destroy()
+                    self._descargar_actualizacion(info)
+
+                ttk.Button(caja, text="Descargar e instalar", command=instalar).pack(anchor="e", pady=(8, 0))
+            else:
+                ttk.Button(caja, text="Abrir la página de descarga",
+                           command=lambda: webbrowser.open(info["page"])).pack(anchor="e", pady=(8, 0))
+        if ytdlp_nueva:
+            caja = seccion(f"yt-dlp {ytdlp_nueva}",
+                           f"Tienes la {ytdlp_local}. Las versiones nuevas arreglan descargas de YouTube, TikTok y otros "
+                           "sitios cuando cambian.")
+            boton = ttk.Button(caja, text="Actualizar yt-dlp")
+
+            def actualizar() -> None:
+                if self.manager.running:
+                    messagebox.showinfo(APP_TITLE, "Espera a que terminen las descargas para actualizar yt-dlp.",
+                                        parent=v)
+                    return
+                boton.configure(text="Actualizando… (ver registro)", state="disabled")
+                self._boton_ytdlp = boton
+                self.update_ytdlp()
+
+            boton.configure(command=actualizar)
+            boton.pack(anchor="e", pady=(8, 0))
+        ttk.Button(cuerpo, text="Ahora no", command=v.destroy).pack(anchor="e")
+        v.bind("<Escape>", lambda _e: v.destroy())
+        v.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - v.winfo_reqwidth()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - v.winfo_reqheight()) // 3
+        v.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        if getattr(self, "avisos", None) is not None:
+            self.avisos.sonar("info")
+
+    def _descargar_actualizacion(self, info) -> None:
+        self.notificar(f"Descargando YTLoader {info['tag'].lstrip('v')}",
+                       "La nueva versión se instalará sola al terminar. Puedes seguir usando YTLoader.",
+                       progreso=0, segundos=None, al_clic=lambda: None)
         self.status_var.set(f"Descargando YTLoader {info['tag']}…")
         self.log(f"⬆ Descargando actualización {info['tag']}…", "info")
 
@@ -7471,12 +9786,19 @@ class App:
                 req = urllib.request.Request(info["asset_url"], headers={"User-Agent": "YTLoader-updater"})
                 sha = hashlib.sha256()
                 with urllib.request.urlopen(req, timeout=60) as resp, open(dest, "wb") as fh:
+                    total = int(resp.headers.get("Content-Length") or 0)
+                    bajado, ultimo = 0, -1
                     while True:
                         chunk = resp.read(1024 * 256)
                         if not chunk:
                             break
                         fh.write(chunk)
                         sha.update(chunk)
+                        bajado += len(chunk)
+                        pct = int(bajado * 100 / total) if total else -1
+                        if pct != ultimo:
+                            ultimo = pct
+                            self.events.put(("app_dl", pct))
                 if info["sha256"] and sha.hexdigest().lower() != info["sha256"]:
                     dest.unlink(missing_ok=True)
                     raise RuntimeError("El archivo descargado no coincide con el hash SHA-256 publicado.")
@@ -7484,6 +9806,7 @@ class App:
             except Exception as exc:
                 self.events.put(("log", f"No se pudo descargar la actualización: {exc}", "error"))
                 self.events.put(("statusbar", "Error al descargar la actualización"))
+                self.events.put(("app_dl", -2))
 
         threading.Thread(target=download, daemon=True).start()
 
@@ -7496,6 +9819,705 @@ class App:
             return
         self.on_close()
 
+    # ---- Ver → Personalizar…: tema, estilo, icono, avisos y sonidos en un solo panel
+    def _temas_disponibles(self) -> list[tuple[str, str]]:
+        temas = [("Modo claro", "light"), ("Modo oscuro", "dark"), ("Frutiger Aero (azul cristal)", "aero"),
+                 ("Frutiger Metro", "metro"), ("macOS Glass (claro)", "macglass"), ("YTLoader (azul y amarillo)", "ytloader")]
+        temas += [(nombre, ident) for ident, nombre in TEMAS_PERSONALIZADOS.items()]
+        return temas
+
+    def abrir_personalizar(self, pestaña: str = "apariencia") -> None:
+        viejo = getattr(self, "_win_personalizar", None)
+        if viejo is not None and viejo.winfo_exists():
+            if pestaña == getattr(viejo, "_pestaña_inicial", pestaña):
+                viejo.lift()
+                return
+            viejo.destroy()
+        p = self.theme.palette
+        fuente = p.font or "Segoe UI"
+        v = tk.Toplevel(self.root)
+        v._pestaña_inicial = pestaña  # type: ignore[attr-defined]
+        self._win_personalizar = v
+        v.title("Personalizar YTLoader")
+        v.configure(bg=p.bg)
+        v.resizable(False, False)
+        v.transient(self.root)
+        tk.Label(v, text="🎨 Personalizar YTLoader", font=(fuente, 13, "bold"), bg=p.bg, fg=p.fg,
+                 anchor="w").pack(fill="x", padx=14, pady=(12, 4))
+        pestañas = ttk.Notebook(v)
+        pestañas.pack(fill="both", expand=True, padx=8, pady=(4, 0))
+
+        def hoja_nueva(titulo: str) -> tk.Frame:
+            h = tk.Frame(pestañas, bg=p.bg, padx=14, pady=12)
+            pestañas.add(h, text=titulo)
+            return h
+
+        def rotulo(padre, texto: str, negrita: bool = False, gris: bool = False) -> tk.Label:
+            return tk.Label(padre, text=texto, bg=p.bg, fg=p.fg_muted if gris else p.fg, anchor="w", justify="left",
+                            font=(fuente, 10 if negrita else 9, "bold" if negrita else "normal"), wraplength=440)
+
+        def reabrir(en: str) -> None:
+            """Los colores de este panel son del tema de cuando se abrió: tras cambiar de tema se vuelve a abrir."""
+            x, y = v.winfo_x(), v.winfo_y()
+            v.destroy()
+            self.abrir_personalizar(en)
+            nuevo = self._win_personalizar
+            nuevo.update_idletasks()
+            nuevo.geometry(f"+{x}+{y}")
+
+        # -- Apariencia: tema, estilo de interfaz e icono de la aplicación
+        ap = hoja_nueva("🖌 Apariencia")
+        rotulo(ap, "Tema", negrita=True).pack(fill="x")
+        rotulo(ap, "Los colores y la letra de todas las ventanas de YTLoader.", gris=True).pack(fill="x", pady=(0, 6))
+        fila = tk.Frame(ap, bg=p.bg)
+        fila.pack(fill="x")
+        nombres = dict(self._temas_disponibles())
+        tema_var = tk.StringVar(value=next((n for n, i in nombres.items() if i == self.theme.mode), self.theme.mode))
+
+        def cargar_temas() -> None:
+            nombres.clear()
+            nombres.update(dict(self._temas_disponibles()))
+            combo_tema.configure(values=list(nombres))
+
+        combo_tema = ttk.Combobox(fila, textvariable=tema_var, values=list(nombres), state="readonly", width=32,
+                                  postcommand=cargar_temas)
+        combo_tema.pack(side="left")
+
+        def elegir_tema(_e=None) -> None:
+            ident = nombres.get(tema_var.get())
+            if ident and ident != self.theme.mode:
+                self._set_theme(ident)
+                self._fill_theme_menu()
+                reabrir("apariencia")
+
+        combo_tema.bind("<<ComboboxSelected>>", elegir_tema)
+        ttk.Button(fila, text="Claro / oscuro",
+                   command=lambda: (self._toggle_theme(), reabrir("apariencia"))).pack(side="left", padx=(6, 0))
+        fila2 = tk.Frame(ap, bg=p.bg)
+        fila2.pack(fill="x", pady=(6, 0))
+        ttk.Button(fila2, text="Crear tema…", command=self.crear_tema).pack(side="left")
+        ttk.Button(fila2, text="Importar tema…", command=self.importar_tema).pack(side="left", padx=(6, 0))
+        ttk.Button(fila2, text="Abrir carpeta de temas", command=self._open_themes_dir).pack(side="left", padx=(6, 0))
+
+        ttk.Separator(ap).pack(fill="x", pady=12)
+        rotulo(ap, "Estilo de interfaz", negrita=True).pack(fill="x")
+        rotulo(ap, "Cómo se ordena la ventana principal.", gris=True).pack(fill="x", pady=(0, 6))
+        for texto_estilo, valor in (("Clásico (YTLoader)", "classic"), ("Estilo JDownloader 2", "jd2")):
+            ttk.Radiobutton(ap, text=texto_estilo, value=valor, variable=self.style_var,
+                            command=lambda: self._set_ui_style(self.style_var.get())).pack(anchor="w")
+
+        ttk.Separator(ap).pack(fill="x", pady=12)
+        rotulo(ap, "Icono de la aplicación", negrita=True).pack(fill="x")
+        rotulo(ap, "El de la barra de tareas y la barra de título.", gris=True).pack(fill="x", pady=(0, 6))
+        ttk.Button(ap, text="Cambiar icono de la app…", command=self.open_icon_chooser).pack(anchor="w")
+        ttk.Checkbutton(ap, text="Mostrar YTLoader en la bandeja del sistema (junto al reloj)",
+                        variable=self.bandeja_var, command=self._set_bandeja).pack(anchor="w", pady=(8, 0))
+        ttk.Checkbutton(ap, text=f"Iniciar YTLoader al {'arrancar ' if IS_WINDOWS else ''}{NOMBRE_INICIO} "
+                                 f"({'oculto en la bandeja' if TrayIcon.available() else 'minimizado'})",
+                        variable=self.inicio_var, command=self._set_inicio).pack(anchor="w", pady=(4, 0))
+
+        # -- Avisos: la imagen de cada tipo de aviso
+        av = hoja_nueva("💬 Avisos")
+        rotulo(av, "Iconos de los avisos", negrita=True).pack(fill="x")
+        rotulo(av, "Elige una de las 10 formas para cada tipo de aviso, o pon una imagen propia "
+                   "(.ico, .png, .jpg, .gif, .bmp o .webp).", gris=True).pack(fill="x", pady=(0, 8))
+        pruebas = {
+            "info": lambda: messagebox.showinfo(APP_TITLE, "Así se ve un aviso de información.", parent=v),
+            "advertencia": lambda: messagebox.showwarning(APP_TITLE, "Así se ve un aviso de atención.", parent=v),
+            "error": lambda: messagebox.showerror(APP_TITLE, "Así se ve un aviso de error.", parent=v),
+            "pregunta": lambda: messagebox.askyesno(APP_TITLE, "¿Así se ve un aviso de pregunta?", parent=v),
+        }
+        nombres_aviso = {"info": "Información", "advertencia": "Atención", "error": "Error", "pregunta": "Pregunta"}
+        avisos = self.avisos
+        for tipo in AvisosYTL.TIPOS:
+            fila = tk.Frame(av, bg=p.surface, highlightthickness=1, highlightbackground=p.border, padx=10, pady=8)
+            fila.pack(fill="x", pady=3)
+            lienzo = tk.Canvas(fila, width=44, height=44, bg=p.surface, highlightthickness=0)
+            lienzo.pack(side="left")
+            tk.Label(fila, text=nombres_aviso[tipo], bg=p.surface, fg=p.fg, font=(fuente, 10, "bold"),
+                     width=11, anchor="w").pack(side="left", padx=(10, 0))
+            ttk.Button(fila, text="Probar", command=pruebas[tipo]).pack(side="right", padx=(6, 0))
+            b_cambiar = ttk.Button(fila, text="Cambiar icono…")
+            b_cambiar.pack(side="right")
+            descripcion = tk.Label(fila, bg=p.surface, fg=p.fg_muted, font=(fuente, 9), anchor="w")
+            descripcion.pack(side="left", padx=(4, 0))
+
+            def pintar(tipo=tipo, lienzo=lienzo, descripcion=descripcion) -> None:
+                avisos.dibujar_icono(lienzo, tipo, p, fondo=p.surface)
+                descripcion.configure(text="Imagen propia" if icono_aviso_propio(tipo)
+                                      else dict(FORMAS_AVISO)[avisos.forma(tipo)])
+
+            def cambiar(tipo=tipo, pintar=pintar) -> None:
+                if not PIL_OK:
+                    messagebox.showinfo(APP_TITLE, "Para cambiar los iconos hace falta Pillow "
+                                                   "(python -m pip install pillow).", parent=v)
+                    return
+                IconoAvisoDialog(self, tipo, v, al_aplicar=pintar)
+
+            b_cambiar.configure(command=cambiar)
+            pintar()
+
+        # -- Mensajes: el «Servicio de mensajes para YTLoader» (notificaciones de abajo a la derecha)
+        ms = hoja_nueva("✉ Mensajes")
+        rotulo(ms, "✉ " + SERVICIO_MENSAJES, negrita=True).pack(fill="x")
+        rotulo(ms, "Los mensajes que salen abajo a la derecha: al descargar en segundo plano, al terminar si no "
+                   "estás mirando YTLoader y cuando hay actualizaciones.", gris=True).pack(fill="x", pady=(0, 6))
+        fila_n = tk.Frame(ms, bg=p.bg)
+        fila_n.pack(fill="x")
+        ttk.Checkbutton(fila_n, text="Activar el servicio de mensajes", variable=self.notif_var,
+                        command=self.save_settings).pack(side="left")
+        ttk.Button(fila_n, text="Probar un mensaje", command=self.probar_notificacion).pack(side="right")
+        previa_m = tk.Label(ms, bg=p.bg, bd=0)
+        previa_m.pack(pady=(10, 8))
+        nombres_est = {"tema": "Del tema", **ESTILOS_DISENO}
+
+        def guardar_mensajes(**cambios) -> None:
+            actual = mensajes_cfg(self.settings.get("mensajes"))
+            actual.update(cambios)
+            self.settings["mensajes"] = {"estilo": actual["estilo"], "colores": dict(actual["colores"]),
+                                         "pos": {k: list(v) for k, v in actual["pos"].items()},
+                                         "escala": {k: list(v) for k, v in actual["escala"].items()}}
+            self.save_settings()
+            ver_mensaje()
+
+        def muestra_mensaje(alto_fijo: int | None = None):
+            actual = mensajes_cfg(self.settings.get("mensajes"))
+            col = colores_mensaje(actual["estilo"], self.theme.palette, actual["colores"])
+            try:
+                icono = construir_icono(ICONO_ACTUAL or icono_spec(self.icon_cfg), 64)
+            except Exception:
+                icono = None
+            datos = {"remitente": SERVICIO_MENSAJES, "titulo": "Seguimos descargando",
+                     "texto": "YTLoader está corriendo en segundo plano, tómate un café mientras",
+                     "tip": "tip: " + TIPS_YTL[0]}
+            e = elementos_mensaje(actual["estilo"], col, datos, icono, 30)
+            if alto_fijo is None:          # la vista previa ya con los tamaños elegidos (el editor los aplica él)
+                e = escalar_elementos(e, actual["escala"], rehacer_icono_barra(
+                    self.icon_cfg, lambda w, h: barra_img(actual["estilo"], w, h, 30, 0, col)))
+            alto = alto_fijo or max(actual["pos"][k][1] + img.height for k, img in e.items()) + 10
+            fondo = fondo_mensaje(actual["estilo"], MENSAJE_ANCHO, alto, col, actual["pos"]["barra"][1] - 14)
+            return actual, col, e, fondo
+
+        def ver_mensaje() -> None:
+            try:
+                actual, _col, e, fondo = muestra_mensaje()
+                img = fondo.copy()
+                for k, im in e.items():
+                    pegar(img, im, *actual["pos"][k])
+                from PIL import ImageDraw as _PD
+
+                d = _PD.Draw(img)      # la ✕ roja, como en el mensaje de verdad
+                d.rectangle((img.width - 34, 4, img.width - 4, 32), fill="#E81123")
+                d.line((img.width - 25, 12, img.width - 13, 24), fill="#FFFFFF", width=2)
+                d.line((img.width - 25, 24, img.width - 13, 12), fill="#FFFFFF", width=2)
+                previa_m._foto = ImageTk.PhotoImage(img)  # type: ignore[attr-defined]
+                previa_m.configure(image=previa_m._foto)
+            except Exception:
+                write_crash_log(traceback.format_exc())
+
+        fila_e = tk.Frame(ms, bg=p.bg)
+        fila_e.pack(fill="x")
+        tk.Label(fila_e, text="Estilo:", bg=p.bg, fg=p.fg, font=(fuente, 9)).pack(side="left")
+        estilo_m = tk.StringVar(value=nombres_est[mensajes_cfg(self.settings.get("mensajes"))["estilo"]])
+        cb_m = ttk.Combobox(fila_e, textvariable=estilo_m, values=list(nombres_est.values()), state="readonly",
+                            width=17)
+        cb_m.pack(side="left", padx=(4, 0))
+        cb_m.bind("<<ComboboxSelected>>", lambda _e: guardar_mensajes(
+            estilo=next(k for k, n in nombres_est.items() if n == estilo_m.get()), colores={}))
+
+        def mover_mensaje() -> None:
+            actual, col, e, fondo = muestra_mensaje(MENSAJE_ALTO_EDITOR)
+            EditorDisposicion(self, v, "Mover elementos de los mensajes", fondo, e, actual["pos"],
+                              MENSAJE_POS_DEFECTO, MENSAJE_NOMBRES,
+                              lambda pos, escala: guardar_mensajes(pos={k: tuple(x) for k, x in pos.items()},
+                                                                   escala={k: tuple(x) for k, x in escala.items()}),
+                              escala=actual["escala"],
+                              rehacer=rehacer_icono_barra(self.icon_cfg, lambda w, h: barra_img(
+                                  actual["estilo"], w, h, 30, 0, col)))
+
+        ttk.Button(fila_e, text="✥ Mover elementos…", command=mover_mensaje).pack(side="left", padx=(12, 0))
+
+        fila_c = tk.Frame(ms, bg=p.bg)
+        fila_c.pack(fill="x", pady=(8, 0))
+        tk.Label(fila_c, text="Colores:", bg=p.bg, fg=p.fg, font=(fuente, 9)).pack(side="left")
+        for campo, texto_c in (("c1", "Fondo 1"), ("c2", "Fondo 2"), ("texto", "Texto"), ("relleno", "Barra")):
+            def cambiar_color(campo=campo, texto_c=texto_c) -> None:
+                actual = mensajes_cfg(self.settings.get("mensajes"))
+                base = colores_mensaje(actual["estilo"], self.theme.palette, actual["colores"])[campo]
+                _rgb, hexa = colorchooser.askcolor(color=base, parent=v, title=f"Color de los mensajes: {texto_c}")
+                if hexa:
+                    colores = dict(actual["colores"])
+                    colores[campo] = hexa.upper()
+                    guardar_mensajes(colores=colores)
+
+            ttk.Button(fila_c, text=texto_c, command=cambiar_color).pack(side="left", padx=(4, 0))
+        ttk.Button(fila_c, text="Colores del estilo",
+                   command=lambda: guardar_mensajes(colores={})).pack(side="left", padx=(10, 0))
+        rotulo(ms, "«Fondo 2» es la franja de abajo en el estilo «Del tema», y el segundo color del fondo en los "
+                   "demás.", gris=True).pack(fill="x", pady=(6, 0))
+        ver_mensaje()
+
+        # -- Pantalla de carga: la que sale al abrir YTLoader
+        pc = hoja_nueva("🚀 Pantalla de carga")
+        rotulo(pc, "Pantalla de carga", negrita=True).pack(fill="x")
+        rotulo(pc, "La imagen que sale unos segundos al abrir YTLoader.", gris=True).pack(fill="x", pady=(0, 6))
+        sp = splash_cfg(self.settings.get("splash"))
+        self.settings["splash"] = sp
+        cuerpo_pc = tk.Frame(pc, bg=p.bg)
+        cuerpo_pc.pack(fill="x")
+        izq = tk.Frame(cuerpo_pc, bg=p.bg)
+        izq.pack(side="left", fill="y", anchor="n")
+        der = tk.Frame(cuerpo_pc, bg=p.bg)
+        der.pack(side="left", fill="both", expand=True, padx=(14, 0), anchor="n")
+        previa = tk.Label(der, bg=p.surface, bd=0, text="", fg=p.fg_muted, font=(fuente, 9))
+        previa.pack(anchor="n")
+        modo_var = tk.StringVar(value=sp["modo"])
+        dis = tk.Frame(izq, bg=p.bg)                     # opciones de la «diseñada»
+        titulo_var = tk.StringVar(value=sp["titulo"])
+        sub_var = tk.StringVar(value=sp["subtitulo"])
+        icono_var = tk.BooleanVar(value=sp["icono"])
+        dur_var = tk.DoubleVar(value=sp["duracion"])
+        barra_var = tk.BooleanVar(value=sp["barra"])
+        pendiente = {"id": None}
+
+        def guardar_y_ver() -> None:
+            sp.update(modo=modo_var.get(), titulo=titulo_var.get()[:40], subtitulo=sub_var.get()[:70],
+                      icono=bool(icono_var.get()), duracion=round(float(dur_var.get()) * 2) / 2,
+                      barra=bool(barra_var.get()))
+            self.save_settings()
+            if modo_var.get() == "disenada":
+                dis.pack(fill="x", pady=(4, 0), after=radios[-2])
+            else:
+                dis.pack_forget()
+            try:
+                cuadros, _e = cuadros_splash(sp, self.icon_cfg)
+                if cuadros:
+                    m = cuadros[0].copy()
+                    m.thumbnail((300, 170), Image.LANCZOS)
+                    previa._foto = ImageTk.PhotoImage(m)  # type: ignore[attr-defined]
+                    previa.configure(image=previa._foto, text="", width=m.width, height=m.height)
+                else:
+                    previa.configure(image="", text="Sin pantalla de carga", width=38, height=9)
+            except Exception:
+                write_crash_log(traceback.format_exc())
+
+        def luego(_e=None) -> None:                      # al escribir: espera a que pares un momento
+            if pendiente["id"]:
+                v.after_cancel(pendiente["id"])
+            pendiente["id"] = v.after(400, guardar_y_ver)
+
+        radios = []
+        for texto_modo, valor in (("Original de YTLoader", "original"), ("Imagen propia (también GIF animado)", "imagen"),
+                                  ("Diseñada por ti", "disenada"), ("Sin pantalla de carga", "ninguna")):
+            r = ttk.Radiobutton(izq, text=texto_modo, value=valor, variable=modo_var, command=guardar_y_ver)
+            r.pack(anchor="w", pady=1)
+            radios.append(r)
+
+        def elegir_imagen() -> None:
+            if not PIL_OK:
+                messagebox.showinfo(APP_TITLE, "Para usar imágenes hace falta Pillow.", parent=v)
+                return
+            ruta = filedialog.askopenfilename(parent=v, title="Imagen para la pantalla de carga",
+                                              filetypes=[("Imágenes", "*.png *.jpg *.jpeg *.gif *.bmp *.webp"),
+                                                         ("Todos los archivos", "*.*")])
+            if not ruta:
+                return
+            try:
+                poner_splash_propio(Path(ruta))
+            except Exception as exc:
+                messagebox.showerror(APP_TITLE, f"No se pudo usar esa imagen:\n{exc}", parent=v)
+                return
+            modo_var.set("imagen")
+            guardar_y_ver()
+
+        ttk.Button(izq, text="Elegir imagen…", command=elegir_imagen).pack(anchor="w", padx=(22, 0), pady=(2, 4),
+                                                                          after=radios[1])
+
+        def fila_dis(texto_f: str, var) -> None:
+            tk.Label(dis, text=texto_f, bg=p.bg, fg=p.fg, font=(fuente, 9)).pack(anchor="w", padx=(22, 0))
+            e = ttk.Entry(dis, textvariable=var, width=30)
+            e.pack(anchor="w", padx=(22, 0), pady=(0, 4))
+            e.bind("<KeyRelease>", luego)
+
+        fila_dis("Título:", titulo_var)
+        fila_dis("Subtítulo:", sub_var)
+
+        def color(campo: str, titulo_c: str) -> None:
+            _rgb, hexa = colorchooser.askcolor(color=sp[campo], parent=v, title=titulo_c)
+            if hexa:
+                sp[campo] = hexa.upper()
+                guardar_y_ver()
+
+        colores = tk.Frame(dis, bg=p.bg)
+        colores.pack(anchor="w", padx=(22, 0))
+        ttk.Button(colores, text="Fondo 1", command=lambda: color("c1", "Color de fondo 1")).pack(side="left")
+        ttk.Button(colores, text="Fondo 2", command=lambda: color("c2", "Color de fondo 2")).pack(side="left", padx=4)
+        ttk.Button(colores, text="Texto", command=lambda: color("texto", "Color del texto")).pack(side="left")
+        ttk.Checkbutton(dis, text="Con el icono de la app", variable=icono_var,
+                        command=guardar_y_ver).pack(anchor="w", padx=(22, 0), pady=(4, 0))
+        fila_est = tk.Frame(dis, bg=p.bg)
+        fila_est.pack(anchor="w", padx=(22, 0), pady=(6, 0))
+        tk.Label(fila_est, text="Estilo:", bg=p.bg, fg=p.fg, font=(fuente, 9)).pack(side="left")
+        estilo_sp = tk.StringVar(value=ESTILOS_DISENO[sp["estilo"]])
+        cb_est = ttk.Combobox(fila_est, textvariable=estilo_sp, values=list(ESTILOS_DISENO.values()),
+                              state="readonly", width=17)
+        cb_est.pack(side="left", padx=(4, 0))
+
+        def elegir_estilo_sp(_e=None) -> None:
+            sp["estilo"] = next(k for k, n in ESTILOS_DISENO.items() if n == estilo_sp.get())
+            sp["c1"], sp["c2"], sp["texto"] = COLORES_ESTILO[sp["estilo"]]     # luego se pueden cambiar
+            guardar_y_ver()
+
+        cb_est.bind("<<ComboboxSelected>>", elegir_estilo_sp)
+
+        def mover_splash() -> None:
+            e = elementos_splash(sp, self.icon_cfg)
+            defecto = splash_pos_defecto(e)
+            actual = dict(defecto)
+            actual.update({k: tuple(v) for k, v in (sp.get("pos") or {}).items() if k in defecto})
+
+            def guardar_pos(pos: dict, escala: dict) -> None:
+                sp["pos"] = pos
+                sp["escala"] = escala
+                guardar_y_ver()
+
+            EditorDisposicion(self, v, "Mover elementos de la pantalla de carga",
+                              fondo_estilo(sp["estilo"], SPLASH_W, SPLASH_H, sp["c1"], sp["c2"]), e, actual,
+                              defecto, SPLASH_NOMBRES, guardar_pos,
+                              escala=leer_escala(sp.get("escala"), SPLASH_NOMBRES),
+                              rehacer=rehacer_icono_barra(self.icon_cfg))
+
+        ttk.Button(dis, text="✥ Mover elementos…", command=mover_splash).pack(anchor="w", padx=(22, 0), pady=(6, 0))
+
+        ttk.Separator(pc).pack(fill="x", pady=10)
+        abajo = tk.Frame(pc, bg=p.bg)
+        abajo.pack(fill="x")
+        tk.Label(abajo, text="Duración:", bg=p.bg, fg=p.fg, font=(fuente, 9)).pack(side="left")
+        dur_txt = tk.Label(abajo, bg=p.bg, fg=p.fg_muted, font=(fuente, 9), width=6)
+
+        def al_mover(_v=None) -> None:
+            dur_txt.configure(text=f"{round(float(dur_var.get()) * 2) / 2:.1f} s")
+            luego()
+
+        ttk.Scale(abajo, from_=0.5, to=6.0, variable=dur_var, orient="horizontal", length=160,
+                  command=al_mover).pack(side="left", padx=6)
+        dur_txt.pack(side="left")
+        ttk.Checkbutton(abajo, text="Barra de carga", variable=barra_var, command=guardar_y_ver).pack(side="left", padx=(10, 0))
+        ttk.Button(pc, text="▶ Ver la pantalla de carga",
+                   command=lambda: (guardar_y_ver(), show_splash_screen(self.root, self.settings))).pack(anchor="w", pady=(10, 0))
+        al_mover()
+        guardar_y_ver()
+
+        # -- Sonidos: la misma ventana «Sonido», como pestaña
+        self.ventana_sonidos(pestañas)
+
+        pie = tk.Frame(v, bg=p.bg, padx=8, pady=10)
+        pie.pack(fill="x")
+        ttk.Button(pie, text="Cerrar", command=v.destroy).pack(side="right")
+        v.bind("<Escape>", lambda _e: v.destroy())
+        indices = {"apariencia": 0, "avisos": 1, "mensajes": 2, "carga": 3, "sonidos": 4}
+        pestañas.select(indices.get(pestaña, 0))
+        v.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - v.winfo_reqwidth()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - v.winfo_reqheight()) // 4
+        y = min(y, v.winfo_screenheight() - v.winfo_reqheight() - 80)   # que «Cerrar» no quede bajo la barra de tareas
+        v.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+
+    # ---- Ver → Sonidos de YTLoader…
+    def abrir_sonidos(self) -> None:
+        """En Windows abre el panel de sonido de Windows (pestaña Sonidos), donde está la sección «YTLoader».
+        En Linux y macOS, que no tienen ese panel, abre una ventana que se le parece."""
+        # YTL_SONIDOS_PROPIOS=1: usar también en Windows la ventana de Linux/macOS (para probarla)
+        if IS_WINDOWS and os.environ.get("YTL_SONIDOS_PROPIOS") != "1":
+            try:
+                subprocess.Popen(["control", "mmsys.cpl,,2"], creationflags=NO_WINDOW)
+                self.log("🔊 Panel de sonido de Windows abierto: baja hasta «YTLoader» en «Eventos de programa».", "info")
+                return
+            except OSError:
+                pass
+        self.ventana_sonidos()
+
+    @staticmethod
+    def _sonidos_del_sistema() -> list[Path]:
+        """Sonidos que trae el sistema, para la lista «Sonidos:» (como C:\\Windows\\Media en Windows)."""
+        if IS_WINDOWS:
+            carpetas, tipos = [Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Media"], (".wav",)
+        elif IS_MAC:
+            carpetas, tipos = [Path("/System/Library/Sounds"), Path.home() / "Library" / "Sounds"], (".aiff", ".aif", ".wav")
+        else:
+            carpetas = [Path("/usr/share/sounds/freedesktop/stereo")] + sorted(Path("/usr/share/sounds").glob("*/stereo"))
+            tipos = (".oga", ".ogg", ".wav")
+        vistos, salida = set(), []
+        for c in carpetas:
+            try:
+                for p in sorted(c.iterdir()):
+                    if p.suffix.lower() in tipos and p.name not in vistos:
+                        vistos.add(p.name)
+                        salida.append(p)
+            except OSError:
+                continue
+        return salida[:200]
+
+    def ventana_sonidos(self, pestañas: "ttk.Notebook | None" = None) -> None:
+        """Ventana «Sonido». Con `pestañas`, se mete como una pestaña más (la del panel «Personalizar»)."""
+        if pestañas is None:
+            vieja = getattr(self, "_win_sonidos", None)
+            if vieja is not None and vieja.winfo_exists():
+                vieja.lift()
+                return
+        p = self.theme.palette
+        fuente = p.font or "Segoe UI"
+        fabrica = getattr(getattr(self, "avisos", None), "sonidos", None) or generar_sonidos_avisos(SONIDOS_DIR)
+        nombres_fabrica = {"info": "YTLoader - Información", "advertencia": "YTLoader - Atención",
+                           "error": "YTLoader - Error", "pregunta": "YTLoader - Pregunta"}
+
+        # Lista «Sonidos:»: (Ninguno), los de YTLoader, los del sistema y los que el usuario examine
+        opciones: dict[str, str] = {"(Ninguno)": ""}
+        for k, ruta in fabrica.items():
+            opciones[nombres_fabrica.get(k, ruta.stem)] = str(ruta)
+        for ruta in self._sonidos_del_sistema():
+            opciones.setdefault(ruta.stem, str(ruta))
+
+        def nombre_de(valor: str) -> str:
+            if not valor:
+                return "(Ninguno)"
+            for n, v in opciones.items():
+                if v and os.path.normcase(v) == os.path.normcase(valor):
+                    return n
+            nombre = Path(valor).stem
+            opciones[nombre] = valor
+            return nombre
+
+        def valor_inicial(evento: str) -> str:
+            v = eleccion_usuario(evento)
+            if v is None:
+                defecto = EVENTOS_SONIDO[evento][2]
+                return str(fabrica[defecto]) if defecto and defecto in fabrica else ""
+            return v
+
+        actuales = {e: valor_inicial(e) for e in EVENTOS_SONIDO}
+        pendientes = dict(actuales)
+
+        dentro = pestañas is not None
+        if dentro:
+            v = pestañas.winfo_toplevel()
+        else:
+            v = tk.Toplevel(self.root)
+            self._win_sonidos = v
+            v.title("Sonido")
+            v.configure(bg=p.bg)
+            v.resizable(False, False)
+            v.transient(self.root)
+            pestañas = ttk.Notebook(v)
+            pestañas.pack(fill="both", expand=True, padx=8, pady=(8, 0))
+        hoja = tk.Frame(pestañas, bg=p.bg, padx=12, pady=10)
+        pestañas.add(hoja, text="🔊 Sonidos" if dentro else "Sonidos")
+
+        def texto(t: str, **k) -> tk.Label:
+            return tk.Label(hoja, text=t, bg=p.bg, fg=p.fg, font=(fuente, 9), justify="left", anchor="w",
+                            wraplength=400, **k)
+
+        texto("Un tema de sonido es un conjunto de sonidos aplicados a eventos de YTLoader. Selecciona un tema "
+              "existente o cambia los sonidos uno por uno.").pack(fill="x")
+        texto("Combinación de sonidos:").pack(fill="x", pady=(10, 2))
+        fila_tema = tk.Frame(hoja, bg=p.bg)
+        fila_tema.pack(fill="x")
+        tema_var = tk.StringVar()
+        FABRICA, NINGUNO = "Predeterminado de YTLoader", "Sin sonidos"
+        de_fabrica = {e: (str(fabrica[d]) if d and d in fabrica else "") for e, (_c, _n, d) in EVENTOS_SONIDO.items()}
+        # Perfiles: los dos de serie y los que guarde el usuario (config.json, «perfiles_sonido»)
+        guardados = self.settings.get("perfiles_sonido")
+        perfiles_usuario: dict[str, dict[str, str]] = guardados if isinstance(guardados, dict) else {}
+        self.settings["perfiles_sonido"] = perfiles_usuario
+
+        def perfiles() -> dict[str, dict[str, str]]:
+            todos = {FABRICA: dict(de_fabrica), NINGUNO: {e: "" for e in EVENTOS_SONIDO}}
+            for nombre in sorted(perfiles_usuario, key=str.lower):
+                todos[nombre] = {e: str(perfiles_usuario[nombre].get(e, "")) for e in EVENTOS_SONIDO}
+            return todos
+
+        ultimo = {"perfil": str(self.settings.get("perfil_sonido") or FABRICA)}
+        tema_combo = ttk.Combobox(fila_tema, textvariable=tema_var, values=list(perfiles()), state="readonly", width=30)
+        tema_combo.pack(side="left")
+        b_guardar_como = ttk.Button(fila_tema, text="Guardar como...")
+        b_guardar_como.pack(side="left", padx=(6, 0))
+        b_eliminar = ttk.Button(fila_tema, text="Eliminar")
+        b_eliminar.pack(side="left", padx=(6, 0))
+        texto("Para cambiar los sonidos, haz clic en un evento de la siguiente lista y selecciona un sonido para "
+              "aplicarlo.").pack(fill="x", pady=(10, 0))
+        texto("Eventos de programa:").pack(fill="x", pady=(8, 2))
+
+        marco_lista = tk.Frame(hoja, bg=p.border, padx=1, pady=1)
+        marco_lista.pack(fill="x")
+        arbol = ttk.Treeview(marco_lista, show="tree", height=8, selectmode="browse")
+        barra = ttk.Scrollbar(marco_lista, orient="vertical", command=arbol.yview)
+        arbol.configure(yscrollcommand=barra.set)
+        arbol.pack(side="left", fill="both", expand=True)
+        barra.pack(side="right", fill="y")
+        raiz = arbol.insert("", "end", text="🖥 YTLoader", open=True)
+
+        def rotulo(evento: str) -> str:
+            return ("🔊 " if pendientes[evento] else "      ") + EVENTOS_SONIDO[evento][1]
+
+        for evento in EVENTOS_SONIDO:
+            arbol.insert(raiz, "end", iid=evento, text=rotulo(evento))
+
+        ttk.Checkbutton(hoja, text="Reproducir sonidos de YTLoader", variable=self.sounds_var,
+                        command=self._set_sounds).pack(anchor="w", pady=(8, 0))
+        texto("Sonidos:").pack(fill="x", pady=(8, 2))
+        fila = tk.Frame(hoja, bg=p.bg)
+        fila.pack(fill="x")
+        sonido_var = tk.StringVar(value="(Ninguno)")
+        combo = ttk.Combobox(fila, textvariable=sonido_var, values=list(opciones), state="disabled", width=30)
+        combo.pack(side="left")
+        b_probar = ttk.Button(fila, text="▶ Probar", state="disabled")
+        b_probar.pack(side="left", padx=(6, 0))
+        b_examinar = ttk.Button(fila, text="Examinar...", state="disabled")
+        b_examinar.pack(side="left", padx=(6, 0))
+
+        pie = tk.Frame(hoja if dentro else v, bg=p.bg, padx=0 if dentro else 8, pady=10)
+        pie.pack(fill="x")
+        b_aplicar = ttk.Button(pie, text="Aplicar", state="disabled")
+        b_aplicar.pack(side="right")
+        b_cancelar = ttk.Button(pie, text="Cancelar", command=v.destroy)
+        b_cancelar.pack(side="right", padx=(0, 6))
+        b_aceptar = ttk.Button(pie, text="Aceptar")
+        b_aceptar.pack(side="right", padx=(0, 6))
+        if dentro and IS_WINDOWS:
+            ttk.Button(pie, text="Panel de Windows…", command=self.abrir_sonidos).pack(side="left")
+
+        def evento_sel() -> str | None:
+            sel = arbol.selection()
+            return sel[0] if sel and sel[0] in EVENTOS_SONIDO else None
+
+        def refrescar() -> None:
+            for e in EVENTOS_SONIDO:
+                arbol.item(e, text=rotulo(e))
+            combo.configure(values=list(opciones))
+            cambiado = pendientes != actuales
+            b_aplicar.configure(state="normal" if cambiado else "disabled")
+            todos = perfiles()
+            tema_combo.configure(values=list(todos))
+            iguales = [n for n, valores in todos.items() if valores == pendientes]
+            if ultimo["perfil"] in iguales:
+                tema_var.set(ultimo["perfil"])
+            elif iguales:
+                tema_var.set(iguales[0])
+                ultimo["perfil"] = iguales[0]
+            else:
+                tema_var.set(f"{ultimo['perfil']} (modificado)")
+            # Los dos de serie no se pueden borrar (como «Predeterminado de Windows»)
+            b_eliminar.configure(state="normal" if tema_var.get() in perfiles_usuario else "disabled")
+
+        def al_elegir_evento(_e=None) -> None:
+            e = evento_sel()
+            estado = "normal" if e else "disabled"
+            combo.configure(state="readonly" if e else "disabled")
+            b_examinar.configure(state=estado)
+            if e:
+                sonido_var.set(nombre_de(pendientes[e]))
+                b_probar.configure(state="normal" if pendientes[e] else "disabled")
+            else:
+                sonido_var.set("(Ninguno)")
+                b_probar.configure(state="disabled")
+
+        def al_elegir_sonido(_e=None) -> None:
+            e = evento_sel()
+            if not e:
+                return
+            pendientes[e] = opciones.get(sonido_var.get(), "")
+            b_probar.configure(state="normal" if pendientes[e] else "disabled")
+            refrescar()
+
+        def probar() -> None:
+            e = evento_sel()
+            ruta = resolver_sonido(pendientes[e]) if e and pendientes[e] else None
+            if ruta is not None:
+                reproducir_wav(ruta)
+
+        def examinar() -> None:
+            e = evento_sel()
+            if not e:
+                return
+            ruta = filedialog.askopenfilename(parent=v, title="Buscar un sonido",
+                                              filetypes=[("Sonidos", "*.wav *.ogg *.oga *.aiff *.aif *.mp3"),
+                                                         ("Todos los archivos", "*.*")])
+            if ruta:
+                pendientes[e] = ruta
+                sonido_var.set(nombre_de(ruta))
+                b_probar.configure(state="normal")
+                refrescar()
+
+        def elegir_tema(_e=None) -> None:
+            valores = perfiles().get(tema_var.get())
+            if valores is None:
+                return
+            ultimo["perfil"] = tema_var.get()
+            pendientes.update(valores)
+            al_elegir_evento()
+            refrescar()
+
+        def guardar_como() -> None:
+            propuesto = ultimo["perfil"] if ultimo["perfil"] in perfiles_usuario else ""
+            nombre = simpledialog.askstring("Guardar combinación",
+                                            "Guardar esta combinación de sonidos como:",
+                                            initialvalue=propuesto, parent=v)
+            nombre = (nombre or "").strip()
+            if not nombre:
+                return
+            if nombre in (FABRICA, NINGUNO):
+                messagebox.showwarning(APP_TITLE, f"«{nombre}» es una combinación de serie. Elige otro nombre.",
+                                       parent=v)
+                return
+            if nombre in perfiles_usuario and not messagebox.askyesno(
+                    APP_TITLE, f"Ya existe la combinación «{nombre}». ¿Reemplazarla?", parent=v):
+                return
+            perfiles_usuario[nombre] = dict(pendientes)
+            ultimo["perfil"] = nombre
+            self.save_settings()
+            refrescar()
+            self.log(f"🔊 Combinación de sonidos guardada: {nombre}", "info")
+
+        def eliminar() -> None:
+            nombre = tema_var.get()
+            if nombre not in perfiles_usuario:
+                return
+            if not messagebox.askyesno(APP_TITLE, f"¿Eliminar la combinación de sonidos «{nombre}»?\n\n"
+                                                  "Los sonidos que tienes puestos ahora no cambian.", parent=v):
+                return
+            del perfiles_usuario[nombre]
+            ultimo["perfil"] = FABRICA
+            self.save_settings()
+            refrescar()
+
+        def aplicar() -> None:
+            for e, valor in pendientes.items():
+                if valor != actuales[e]:
+                    guardar_eleccion(e, valor)
+            actuales.update(pendientes)
+            self.settings["perfil_sonido"] = ultimo["perfil"]
+            self.save_settings()
+            refrescar()
+            self.log("🔊 Sonidos de YTLoader guardados.", "info")
+
+        arbol.bind("<<TreeviewSelect>>", al_elegir_evento)
+        combo.bind("<<ComboboxSelected>>", al_elegir_sonido)
+        tema_combo.bind("<<ComboboxSelected>>", elegir_tema)
+        b_guardar_como.configure(command=guardar_como)
+        b_eliminar.configure(command=eliminar)
+        b_probar.configure(command=probar)
+        b_examinar.configure(command=examinar)
+        b_aplicar.configure(command=aplicar)
+        b_aceptar.configure(command=lambda: (aplicar(), v.destroy()))
+        refrescar()
+        if dentro:
+            return
+        v.bind("<Escape>", lambda _e: v.destroy())
+        v.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - v.winfo_reqwidth()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - v.winfo_reqheight()) // 3
+        v.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+
     def update_ytdlp(self) -> None:
         if self.manager.running:
             messagebox.showinfo(APP_TITLE, "Espera a que terminen las descargas para actualizar yt-dlp.")
@@ -7503,6 +10525,9 @@ class App:
         if self._updating:
             return
         self._updating = True
+        self.notificar("Actualizando yt-dlp", "Es lo que descarga los videos: las versiones nuevas arreglan "
+                       "YouTube, TikTok y otros sitios cuando cambian.", progreso="indet", segundos=None,
+                       al_clic=lambda: None)
         self.status_var.set("Actualizando yt-dlp…")
         self.log("⟳ Buscando actualización de yt-dlp…", "info")
 
@@ -8146,7 +11171,9 @@ class App:
             text = (f"{pct:.1f}% · {jd_size(loaded, 1)} / {jd_size(total, 1)} · {jd_speed(speed)}"
                     + (f" · ETA {jd_eta(eta)}" if eta > 0 else "") + f" · {done}/{len(batch)} archivos")
             self._set_progress(pct)
+            self._pct_global = pct
         else:
+            self._pct_global = None
             lives = [j for j in running if j.live]
             extra = f" · 🔴 {hms(lives[0].rec_seconds)} · {jd_size(lives[0].loaded, 1)}" if lives else ""
             text = f"{done}/{len(batch)} archivos · {jd_speed(speed)} · tamaño total desconocido{extra}"
@@ -8154,6 +11181,8 @@ class App:
         self.detail_var.set(text)
         if self.tray is not None:
             self.tray.set_tooltip("YTLoader — " + text)
+        if self.background and self._notif is not None and self._notif.vivo() and self.manager.running:
+            self._notif.actualizar(progreso=self._pct_global if self._pct_global is not None else "indet")
 
     def _on_live(self, job: Job) -> None:
         if job.removed or job.status != STATUS_RUNNING:
@@ -8190,12 +11219,35 @@ class App:
             self.set_status(event[1], event[2])
         elif name == "meta":
             self._on_meta(event[1], event[2], event[3])
+        elif name == "app_dl":
+            n = self._notif
+            if n is not None and n.vivo() and n.titulo_actual().startswith("Descargando YTLoader"):
+                if event[1] == -2:
+                    n.actualizar("No se pudo actualizar", "Falló la descarga de la nueva versión. Mira el registro.",
+                                 progreso=None)
+                    n.win.after(8000, n.cerrar)
+                else:
+                    n.actualizar(progreso="indet" if event[1] < 0 else event[1])
         elif name == "app_install":
+            if self._notif is not None and self._notif.vivo():
+                self._notif.actualizar("Instalando la nueva versión…", "YTLoader se cerrará y se abrirá solo.",
+                                       progreso=100)
             self._launch_installer(event[1])
         elif name == "app_update":
-            self._on_app_update_result(event[1], event[2], event[3])
+            self._on_app_update_result(event[1], event[2], event[3], event[4])
         elif name == "update_done":
             self._updating = False
+            boton = getattr(self, "_boton_ytdlp", None)
+            if boton is not None and boton.winfo_exists():
+                boton.configure(text="✔ yt-dlp actualizado" if event[1] else "✖ No se pudo (ver registro)")
+            self._boton_ytdlp = None
+            n = self._notif
+            if n is not None and n.vivo() and n.titulo_actual() == "Actualizando yt-dlp":
+                if event[1]:
+                    n.actualizar("yt-dlp actualizado", f"Ya tienes la última versión. ¡A descargar!", progreso=100)
+                else:
+                    n.actualizar("No se pudo actualizar yt-dlp", "Mira el registro para ver qué pasó.", progreso=None)
+                n.win.after(6000, n.cerrar)
             self.status_var.set("yt-dlp: proceso terminado (ver registro)" if event[1]
                                 else "No se pudo actualizar yt-dlp (ver registro)")
         elif name == "live":
@@ -8255,8 +11307,19 @@ class App:
             self.status_var.set(("Cancelado: " if cancelled else "Terminado: ") + f"{ok} correcto(s), {fail} con error")
             self.log(f"=== {'Cancelado' if cancelled else 'Finalizado'}: {ok} correcto(s), {fail} con error ===",
                      "ok" if not fail else "warn")
+        sin_vista = self.background or self.root.state() != "normal" or self.root.focus_displayof() is None
         if self.background:
             self._leave_background()  # al terminar, vuelve la ventana para que el usuario lo vea
+        if sin_vista and self._closing is None and not paused:
+            terminados = [p for j, fs in batch.get("finished", []) if j.status == STATUS_OK for p in fs if p.is_file()]
+            if cancelled:
+                self.notificar("Descarga cancelada", f"{ok} correcto(s), {fail} con error.")
+            elif terminados:
+                self.notificar("¡Descarga completa!", f"{len(terminados)} archivo(s) · "
+                               f"{jd_size(real_size(terminados), 1)}" + (f" · {fail} con error" if fail else ""),
+                               progreso=100)
+            elif fail:
+                self.notificar("Error en la descarga", f"{fail} elemento(s) no se pudieron descargar. Mira el registro.")
         if scan_state == "threat":
             messagebox.showwarning(APP_TITLE, "🚨 Windows Defender detectó amenazas en los archivos descargados.\n"
                                               "No abras los archivos y revisa el historial de protección.")
@@ -8344,10 +11407,16 @@ class App:
     # ------------------------------------------------- segundo plano y bandeja
     def _enter_background(self) -> None:
         self.background = True
-        self.tray = TrayIcon(self) if TrayIcon.available() else None
-        if self.tray is not None and self.tray.start():
+        if self.tray is None:
+            self.tray = TrayIcon(self) if TrayIcon.available() else None
+            if self.tray is not None and not self.tray.start():
+                self.tray = None
+        if self.tray is not None:
             self.root.withdraw()
             self.log("📥 Descargando en segundo plano (icono en la bandeja del sistema).", "info")
+            self.notificar("Seguimos descargando",
+                           "YTLoader está corriendo en segundo plano, tómate un café mientras",
+                           progreso=self._pct_global if self._pct_global is not None else "indet", segundos=None)
         else:
             self.tray = None
             self.root.iconify()  # sin bandeja: queda minimizada en la barra de tareas
@@ -8357,7 +11426,10 @@ class App:
 
     def _leave_background(self) -> None:
         self.background = False
-        if self.tray is not None:
+        self.oculto = False
+        if self._notif is not None and self._notif.progreso is not None:    # la de «Seguimos descargando»
+            self._notif.cerrar()
+        if self.tray is not None and not self.bandeja_var.get():     # el icono fijo se queda
             self.tray.stop()
             self.tray = None
         try:
@@ -8373,6 +11445,79 @@ class App:
         elif action == "quit":
             self._leave_background()
             self._begin_close("cancel_close")
+        elif action == "hide":
+            self.oculto = True
+            self.root.withdraw()
+        elif action == "pause":
+            self.pause_downloads()
+        elif action == "resume":
+            self.resume_downloads()
+        elif action in ("personalizar", "updates", "exit"):
+            self._leave_background()      # que se vea la ventana con la que se va a trabajar
+            if action == "personalizar":
+                self.abrir_personalizar()
+            elif action == "updates":
+                self.check_app_update(manual=True)
+            else:
+                self.on_close()
+
+    # ---- notificaciones propias (abajo a la derecha)
+    def notificar(self, titulo: str, texto: str, progreso=None, segundos: float | None = 7.0, al_clic=None,
+                  forzar: bool = False, tip: bool = True) -> "NotificacionYTL | None":
+        if not (forzar or self.notif_var.get()) or not PIL_OK:
+            return None
+        if self._notif is not None:
+            self._notif.cerrar()
+        try:
+            self._notif = NotificacionYTL(self, titulo, texto, progreso, segundos,
+                                          al_clic or (lambda: self._on_tray("show")), tip=tip)
+        except Exception:
+            write_crash_log(traceback.format_exc())
+            self._notif = None
+        return self._notif
+
+    def probar_notificacion(self) -> None:
+        n = self.notificar("Seguimos descargando",
+                           "YTLoader está corriendo en segundo plano, tómate un café mientras", progreso=0,
+                           segundos=None, forzar=True, al_clic=lambda: None)
+
+        def avanzar(pct: int) -> None:
+            if n is None or not n.vivo():
+                return
+            if pct > 100:
+                n.actualizar("¡Descarga completa!", "3 archivos · 48,2 MB · Música")
+                n.win.after(4000, n.cerrar)
+                return
+            n.actualizar(progreso=pct)
+            n.win.after(45, lambda: avanzar(pct + 1))
+
+        if n is not None:
+            n.win.after(600, lambda: avanzar(1))
+
+    # ---- icono fijo en la bandeja del sistema (junto al reloj) mientras YTLoader está abierto
+    def _iniciar_bandeja(self) -> None:
+        if self.tray is None and self.bandeja_var.get() and TrayIcon.available():
+            self.tray = TrayIcon(self)
+            if not self.tray.start():
+                self.tray = None
+
+    def _set_inicio(self) -> None:
+        try:
+            poner_inicio_sistema(bool(self.inicio_var.get()))
+        except OSError as exc:
+            self.inicio_var.set(inicio_sistema_activo())
+            messagebox.showerror(APP_TITLE, f"No se pudo cambiar el inicio automático:\n{exc}", parent=self.root)
+
+    def _set_bandeja(self) -> None:
+        self.settings["bandeja"] = bool(self.bandeja_var.get())
+        if self.bandeja_var.get():
+            self._iniciar_bandeja()
+            if self.tray is None:
+                self.log("No se pudo poner el icono en la bandeja (hace falta «pystray»).", "warn")
+        elif self.tray is not None and not self.background:
+            self.tray.stop()
+            self.tray = None
+        self.save_settings()
 
     # ------------------------------------------------------- archivos temporales
     def _do_move(self) -> None:
@@ -8518,10 +11663,23 @@ def main() -> None:
         root.destroy()
         return
 
-    show_splash_screen(root)
-
-    root.deiconify()
+    if not INICIO_OCULTO:
+        show_splash_screen(root)
+        root.deiconify()
     app = App(root)
+    if INICIO_OCULTO:      # arrancó con el sistema: oculto en la bandeja, o minimizado si no hay bandeja
+        if app.bandeja_var.get() and TrayIcon.available():
+            app.oculto = True
+
+            def sin_bandeja() -> None:       # si el icono no llegó a aparecer, que la ventana no se pierda
+                if app.tray is None and app.oculto:
+                    app.oculto = False
+                    root.deiconify()
+                    root.iconify()
+            root.after(5000, sin_bandeja)
+        else:
+            root.deiconify()
+            root.iconify()
     abrir = next((a for a in sys.argv[1:] if a.lower().endswith(".ytl") and os.path.isfile(a)), None)
     if abrir:  # «YTLoader.exe lista.ytl»: se importa en cuanto la ventana está lista
         root.after(800, lambda: app.importar_lista(abrir))

@@ -99,6 +99,19 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 > [!WARNING]
 > La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
 
+## Novedades en 1.3.4
+
+- **Panel «🎨 Personalizar…»** (menú *Ver*): toda la personalización en un solo sitio, con pestañas Apariencia, Avisos, Mensajes, Pantalla de carga y Sonidos.
+- **Avisos con estilo propio**: cada tipo de aviso (información, atención, error, pregunta) tiene su sonido y su icono. Elige entre 10 formas, el símbolo de en medio y sus colores, o pon tu propia imagen (.ico, .png…).
+- **Dibuja tus símbolos**: un pequeño editor de dibujo para crear símbolos propios, que sirven para los avisos y para el icono de la app.
+- **Sonidos editables**: en Windows aparecen en *Panel de control → Sonido*; en Linux y macOS, en una ventana «Sonido» propia. Puedes guardar perfiles de sonido.
+- **Pantalla de carga personalizable**: la original, una imagen o GIF animado tuyo, una diseñada (título, colores y estilo) o ninguna, con duración y barra de carga.
+- **Servicio de mensajes para YTLoader**: notificaciones abajo a la derecha con barra de progreso y tips. Estilos Clásico, Futurista, Frutiger Aero, Metro y Retro, colores a tu gusto y un editor para mover y cambiar el tamaño de cada parte.
+- **Icono en la bandeja del sistema** (Windows): YTLoader se queda en la bandeja con un menú para abrir, ocultar, pausar o reanudar descargas, personalizar y buscar actualizaciones. Se puede quitar en *Ver*.
+- **Actualizaciones**: el aviso al abrir YTLoader también te dice si hay una versión nueva de yt-dlp.
+- **Iniciar con el sistema** (opcional, en *Personalizar → Apariencia*): YTLoader arranca al encender Windows, oculto en la bandeja. En Linux arranca al iniciar sesión; en macOS, minimizado.
+- **Instalador de Windows con imagen nueva**.
+
 ## Novedades en 1.3.3
 
 - **Día de los Inocentes** 🎭: una sorpresa que **solo se activa el 28 de diciembre**; el resto del año YTLoader funciona igual que la 1.3.2. Es inofensiva: no cobra nada, no pide datos de pago y no toca tus archivos. Al día siguiente se explica todo.

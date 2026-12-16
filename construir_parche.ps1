@@ -32,6 +32,7 @@ foreach ($arch in $archs) {
         --collect-all yt_dlp `
         --collect-all yt_dlp_ejs `
         --collect-submodules mutagen `
+        --collect-submodules pystray `
         --paths $Raiz `
         --collect-submodules ytl_mds `
         --add-data "$Raiz\ytl_mds\bloqueo_dominios.txt;ytl_mds" `

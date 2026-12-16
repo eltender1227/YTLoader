@@ -15,7 +15,7 @@
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.3.3"
+  #define AppVersion "1.3.4"
 #endif
 ; Nombre visible de la arquitectura (archivo del instalador y panel de programas): x64 / x32
 #if Arch == "x86"
@@ -53,6 +53,9 @@ PrivilegesRequired=lowest
 OutputDir={#Raiz}\instalador\salida
 OutputBaseFilename=YTLoader-{#AppVersion}-setup-{#ArchName}
 SetupIconFile={#Raiz}\icon.ico
+; Imágenes del asistente (lateral y cabecera), en tamaño normal y para pantallas al 200 %
+WizardImageFile={#Raiz}\instalador\imagen_grande.bmp,{#Raiz}\instalador\imagen_grande_200.bmp
+WizardSmallImageFile={#Raiz}\instalador\imagen_pequena.bmp,{#Raiz}\instalador\imagen_pequena_200.bmp
 UninstallDisplayIcon={app}\YTLoader.exe
 UninstallDisplayName=YTLoader {#AppVersion} ({#ArchName})
 Compression=lzma2/ultra64
@@ -121,6 +124,18 @@ Root: HKCU; Subkey: "Software\Classes\ytloader"; ValueType: string; ValueName: "
 Root: HKCU; Subkey: "Software\Classes\ytloader"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\ytloader\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\YTLoader.exe,0"
 Root: HKCU; Subkey: "Software\Classes\ytloader\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\YTLoader.exe"" ""%1"""
+; Sonidos de YTLoader en Panel de control > Sonido (los crea la app al abrirse): se borran al desinstalar
+Root: HKCU; Subkey: "AppEvents\Schemes\Apps\YTLoader"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_AvisoInfo"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_AvisoAtencion"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_AvisoError"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_AvisoPregunta"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_Inicio"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_DescargaInicio"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_DescargaFin"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_DirectoFin"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_DescargaError"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_Cancelar"; Flags: uninsdeletekey dontcreatekey
 
 [Run]
 Filename: "{tmp}\GetCompress-setup.exe"; StatusMsg: "Instalando GetCompress…"; Tasks: getcompress; Flags: skipifdoesntexist waituntilterminated
@@ -139,6 +154,13 @@ end;
 procedure InitializeWizard;
 begin
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  { «Iniciar YTLoader con Windows» (lo activa la app): se quita al desinstalar }
+  if CurUninstallStep = usPostUninstall then
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'YTLoader');
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
