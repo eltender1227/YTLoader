@@ -175,6 +175,9 @@
     <div class="contenedor">
       <div class="carrusel" aria-roledescription="carrusel" aria-label="Vídeos de YTLoader">
         <div class="diapo activa">
+          <video controls playsinline preload="metadata" poster="videos/banner.png"><source src="videos/YTLoader_1.3.5_idiomas_1920x1080.mp4" type="video/mp4"></video><img class="miniatura" src="videos/banner.png" alt="">
+        </div>
+        <div class="diapo">
           <video controls playsinline preload="metadata" poster="videos/banner.png"><source src="videos/YTLoader_1.3.4_personalizacion_1920x1080.mp4" type="video/mp4"></video><img class="miniatura" src="videos/banner.png" alt="">
         </div>
         <div class="diapo">
@@ -186,18 +189,19 @@
         <button class="flecha prev" type="button" aria-label="Anterior">&#10094;</button>
         <button class="flecha next" type="button" aria-label="Siguiente">&#10095;</button>
         <div class="puntos">
-          <button class="punto activo" type="button" aria-label="Vídeo 1: novedades de la 1.3.4"></button>
-          <button class="punto" type="button" aria-label="Vídeo 2"></button>
+          <button class="punto activo" type="button" aria-label="Vídeo 1: novedades de la 1.3.5"></button>
+          <button class="punto" type="button" aria-label="Vídeo 2: novedades de la 1.3.4"></button>
           <button class="punto" type="button" aria-label="Vídeo 3"></button>
+          <button class="punto" type="button" aria-label="Vídeo 4"></button>
         </div>
       </div>
       <h1>Descarga música y video, rápido y sin complicaciones</h1>
-      <p class="lema">YTLoader es un descargador para Windows y Linux con interfaz gráfica, playlists como carpetas, calidad hasta 4K y dos motores de descarga.</p>
-      <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader/releases/download/v1.3.4.1/YTLoader-1.3.4.1-setup-x64.exe">
+      <p class="lema">YTLoader es un descargador para Windows y Linux con interfaz gráfica en 19 idiomas, playlists como carpetas, calidad hasta 8K y dos motores de descarga.</p>
+      <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader/releases/download/v1.3.5/YTLoader-1.3.5-setup-x64.exe">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
         <span id="textoBotonPrincipal">Descargar para Windows (64 bits)</span>
       </a>
-      <p class="detalle-hero" id="detalleHero" aria-live="polite">Versión 1.3.4.1 · Windows 10 y 11 · gratis</p>
+      <p class="detalle-hero" id="detalleHero" aria-live="polite">Versión 1.3.5 · Windows 10 y 11 · gratis</p>
       <p style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><a class="boton" href="https://github.com/eltender1227/YTLoader/issues/new" target="_blank" rel="noopener">Enviar feedback (issues)</a><a class="boton" href="https://github.com/eltender1227/YTLoader" target="_blank" rel="noopener">Ver el repositorio en GitHub</a></p>
     </div>
   </div>
@@ -300,6 +304,24 @@
   var P32 = ["Incluye yt-dlp, ffmpeg de 32 bits y node.exe", "Conversión de formatos y YouTube funcionan (HandBrake y deno solo existen en 64 bits)"];
   var P32_VIEJO = ["Incluye yt-dlp de 32 bits", "Sin ffmpeg ni deno: no hay conversión de formatos ni YouTube (se corrigió en la 1.1.1)"];
   var VERSIONES = [
+    {
+      v: "1.3.5",
+      notas: "<b>Novedades de la 1.3.5:</b> YTLoader en <b>19 idiomas</b> (arranca en el de tu sistema; se cambia en Ver → 🌐 Idioma) y un <b>asistente de bienvenida</b> que empieza por el idioma. Además: <b>subtítulos con IA</b> sin internet si el video no trae (Whisper, con traducción), <b>YTL-MDS 2.0</b> con 8K, 4K y 2K a 60 o 120 fps, velocidad de descarga elegible, audio estéreo o mono, la extensión <b>«Enviar a YTLoader»</b> para Edge y Chrome (Herramientas → 🧩 Instalar extensión del navegador…), mensajes con barras Windows 7, XP o futurista y la ventana de «¡Descarga completa!» renovada. Linux y macOS siguen <b>sin probar</b> en equipos reales.",
+      archivos: [
+        { so: "windows", arq: "x64", titulo: "Windows 64 bits", nombre: "YTLoader-1.3.5-setup-x64.exe", bytes: 552214000, sha: "4bb7cafa5ae1237c20ecfb6e1dbe3b8a81d2c5979c690c2fb088d851687c3a81", puntos: P64 },
+        { so: "windows", arq: "x32", titulo: "Windows 32 bits", nombre: "YTLoader-1.3.5-setup-x32.exe", bytes: 506292784, sha: "1b3761dd1422449eff829ef537c24145b0418eeb57004dab66c25a9d2540b7bb", puntos: P32 },
+        { so: "linux", arq: "x64", titulo: "Linux 64 bits", etiqueta: "v1.3.5-linux", nombre: "YTLoader-1.3.5-linux-x64-ubuntu.tar.gz", bytes: 424090584, sha: "b435c10642a243abb4587d657132091d86937d20763930df1b05c87374dca133",
+          puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Ubuntu 22.04: sirve para la mayoría de distribuciones"] },
+        { so: "linux", arq: "x64", alt: true, titulo: "Linux 64 bits · Arch", etiqueta: "v1.3.5-linux", nombre: "YTLoader-1.3.5-linux-x64-arch.tar.gz", bytes: 418099287, sha: "94ecfbac9a6456a10b4c75e970ad25fe8b8e65fd340cc6840993e65ece288fae",
+          puntos: ["Incluye yt-dlp, ffmpeg y deno", "Compilado en Arch Linux"] },
+        { so: "linux", arq: "x32", titulo: "Linux 32 bits", etiqueta: "v1.3.5-linux32", nombre: "YTLoader-1.3.5-linux-x32-debian.tar.gz", bytes: 87259584, sha: "05ccf8e70d6ab5a526da06e37bdefaa94320a5fc8cc25e954f95179794321b06",
+          puntos: ["Compilado en Debian (i386)", "yt-dlp va en su versión de Python: necesita python3 instalado; para YouTube instala también nodejs"] },
+        { so: "macos", arq: "arm64", titulo: "macOS · Apple Silicon (M1 o posterior)", etiqueta: "v1.3.5-macos", nombre: "YTLoader-1.3.5-macos-arm64.zip", bytes: 217155097, sha: "c263bd11fddb8bf8361e83da632b8e8e1ce11d48155ef46f6f527882c400318b",
+          puntos: ["Experimental: sin firmar y sin probar en un Mac real", "Incluye yt-dlp, ffmpeg y deno"] },
+        { so: "macos", arq: "intel", titulo: "macOS · Intel", etiqueta: "v1.3.5-macos", nombre: "YTLoader-1.3.5-macos-intel.zip", bytes: 261908810, sha: "199407ba523aca41905236dfa661e60a9ec0b653d5aeea65bfefeed1a94cbca7",
+          puntos: ["Experimental: sin firmar y sin probar en un Mac real", "Incluye yt-dlp, ffmpeg y deno"] }
+      ]
+    },
     {
       v: "1.3.4.1",
       notas: "<b>Parche 1.3.4.1:</b> en la 1.3.4 instalada no aparecía la <b>pantalla de carga</b> original al abrir YTLoader; ahora vuelve a salir (y si no hubiera imagen, se muestra la diseñada). Todo lo demás es igual que en la 1.3.4. Linux y macOS siguen <b>sin probar</b> en equipos reales.",
