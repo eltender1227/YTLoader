@@ -99,6 +99,10 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 > [!WARNING]
 > La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
 
+## Novedades en 1.3.4.1 (parche)
+
+- **Pantalla de carga**: en la versión instalada no aparecía la pantalla de carga original, porque la imagen va dentro del programa y no junto a él. Ahora se encuentra, y si no hubiera ninguna imagen se muestra la pantalla diseñada.
+
 ## Novedades en 1.3.4
 
 - **Panel «🎨 Personalizar…»** (menú *Ver*): toda la personalización en un solo sitio, con pestañas Apariencia, Avisos, Mensajes, Pantalla de carga y Sonidos.

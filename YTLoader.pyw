@@ -74,7 +74,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.3.4"                # ← sube este número en cada versión nueva
+APP_VERSION = "1.3.4.1"                # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
@@ -3876,9 +3876,13 @@ def cuadros_splash(s: dict, icono_cfg: object = None) -> tuple[list, int]:
         return [componer_splash_disenada(s, icono_cfg)], 0
     ruta = splash_imagen_propia() if s["modo"] == "imagen" else None
     if ruta is None:
-        ruta = next((APP_DIR / n for n in ("banner.png", "splash.png", "icon.png") if (APP_DIR / n).is_file()), None)
-    if ruta is None:
-        return [], 0
+        # junto al programa o, en el .exe de PyInstaller, dentro del paquete (sys._MEIPASS): el instalador
+        # no copia banner.png a la carpeta de instalación
+        carpetas = [APP_DIR] + ([Path(sys._MEIPASS)] if hasattr(sys, "_MEIPASS") else [])
+        ruta = next((c / n for n in ("banner.png", "splash.png", "icon.png") for c in carpetas
+                     if (c / n).is_file()), None)
+    if ruta is None:     # sin ninguna imagen: mejor la pantalla diseñada que ninguna
+        return [componer_splash_disenada(s, icono_cfg)], 0
     cuadros, espera = [], 0
     with Image.open(ruta) as im:
         espera = int(im.info.get("duration", 80) or 80)
