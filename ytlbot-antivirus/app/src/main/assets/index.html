@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>YTLBOT: Antivirus</title>
+<title>YTLBOT: Anticlickfix</title>
 <meta name="claude:search" content="Shooter en primera persona de estilo retro, como Doom, en el que el robot YTLBOT recorre un sistema informático eliminando amenazas de internet: botones de descarga falsos, captchas falsos, recompensas falsas y spam, con un virus morado de jefe final. Se juega con teclado y ratón en tres niveles, con plasma, AK-47 y M4A1, power-ups, un antivirus raro que te salva de morir, recarga, discos para descargar y curarse, USB (algunos con ransomware), power-ups falsos, visión roja, 20 armas, 10 niveles con 3 jefes, espacio limitado, un jefe con nodos que lo regeneran y música metal chiptune. Gráficos pixelados por raycasting, con un HUD que muestra al robot en 3D animado y un bichito naranja que da consejos.">
 <script type="importmap">{"imports":{"three":"./three.module.js","three/addons/":"./addons/"}}</script>
 <style>@font-face{font-family:"Press Start 2P";src:url(fonts/PressStart2P.woff2) format("woff2");font-display:swap}</style>
@@ -484,7 +484,7 @@ const LEVELS=[
 const ET={
   v:{hp:30,speed:1.5,melee:1,dmg:8,score:100,scale:.62,mode:'float',drop:.25},
   c:{hp:60,speed:.7,melee:1,dmg:8,score:300,scale:.72,mode:'float',drop:.5},
-  s:{hp:20,speed:7.5,melee:1,dmg:6,score:150,scale:.5,mode:'floor',drop:.3},
+  s:{hp:20,speed:1.5,melee:1,dmg:6,score:150,scale:.5,mode:'floor',drop:.3},
   t:{hp:50,speed:1.0,ranged:1,rate:1.9,sdmg:20,bite:10,score:250,scale:.68,mode:'float',drop:.5},
   w:{hp:25,speed:3.2,melee:1,dmg:5,score:60,scale:.42,mode:'floor',drop:.15},
   n:{hp:80,speed:0,score:400,scale:.6,mode:'floor',drop:0,node:1},
@@ -546,7 +546,7 @@ function loadLevel(i){
     if((y===0||x===0||y===h-1||x===w-1)&&!'#BRX'.includes(ch))ch='#';
     grid[y][x]={'#':1,B:2,R:3,X:4}[ch]||0;
     const cx=x+.5,cy=y+.5;
-    if(ch==='P'){player.x=cx;player.y=cy;SZ={x:cx,y:cy,r:2}}
+    if(ch==='P'){player.x=cx;player.y=cy;SZ={x:cx,y:cy,r:2,rate:.04}}
     else if(ET[ch]){const e={k:ch,x:cx,y:cy,...ET[ch],awake:false,cd:1+Math.random()*1.5,atk:0,hurt:0,dying:0,ph:Math.random()*6};
       e.max=e.hp;ents.push(e);total++;if(ET[ch].boss){boss=e;e.home=[cx,cy]}}
     else if('hakmdul'.includes(ch))items.push({k:ch,x:cx,y:cy})
@@ -841,7 +841,8 @@ function update(dt){
   const sp=3.3*dt*(keys.ShiftLeft||keys.ShiftRight?1.4:1)*(player.pw.pt>0?1.6:1)*(player.pw.ft>0?.55:1);
   tryMove(player,player.x+mx*sp,player.y+my*sp,.25);
   nsT-=dt;if(dl<=0&&dlCool>0)dlCool=Math.max(0,dlCool-dt);
-  if(!szSeen&&inSafe()&&state==='play'&&time>4){szSeen=true;say('Estás en la ZONA SEGURA (el suelo verde): nada puede hacerte daño aquí. Ideal para descargar.',5)}
+  if(SZ){SZ.r-=SZ.rate*dt;if(SZ.r<=.15){const dentro=inSafe();SZ=null;SFX.lock();say(dentro?'¡La zona segura ha desaparecido contigo dentro! Ahora todo vuelve a hacerte daño.':'¡La zona segura ha desaparecido!',4)}}
+  if(!szSeen&&inSafe()&&state==='play'&&time>4){szSeen=true;say('Estás en la ZONA SEGURA (el suelo verde): nada puede hacerte daño aquí, pero se encoge cada segundo hasta desaparecer. ¡Descarga rápido!',6)}
   while(score>=lifeAt){lifeAt+=2000;addLife('¡'+(lifeAt-2000)+' puntos!')}
   if(player.fav){favT-=dt;if(favT<=0){favT=5;for(const e of ents)if(!e.node)e.awake=true}}
   if(dl>0){const v=dlSpeed();dl-=dt*v;player.hp=Math.min(100,player.hp+(100-dlHp)/DL_TIME*dt*v);
@@ -1120,7 +1121,7 @@ function drawOverlays(){
     g.font='12px '+FONT;g.fillStyle='#d3f9d8';const v=dlSpeed(),nw=popups.length+smarts.length;g.fillText((p*DL_GB).toFixed(1)+' / '+DL_GB+' GB  ·  '+Math.ceil(dl/v)+' s  ·  x'+v.toFixed(2),480,300);
     g.font='9px '+FONT;g.fillStyle='#8ce99a';g.fillText('VIDA '+Math.ceil(player.hp)+'% ACELERA'+(nw?'  ·  '+nw+' VENTANAS FRENAN':''),480,322);g.font='12px '+FONT;
     if((time*3|0)%2){g.fillStyle='#ff6b6b';g.fillText('UBICACION ENVIADA · SI TE DAN SE CANCELA',480,350)}g.textAlign='left'}
-  if(inSafe()&&state==='play'){const t='ZONA SEGURA',w=g.measureText(t).width+20;g.fillStyle='rgba(0,0,0,.6)';rr(g,12,py,w,24,6);g.fill();g.fillStyle='#8ce99a';g.fillText(t,22,py+17);py+=30}
+  if(inSafe()&&state==='play'){const t='ZONA SEGURA · '+Math.ceil((SZ.r-.15)/SZ.rate)+' s',w=g.measureText(t).width+20;g.fillStyle='rgba(0,0,0,.6)';rr(g,12,py,w,24,6);g.fill();g.fillStyle='#8ce99a';g.fillText(t,22,py+17);py+=30}
   if(player.av||player.fav){const t='ANTIVIRUS LISTO',w=g.measureText(t).width+20;g.fillStyle='rgba(0,0,0,.6)';rr(g,12,py,w,24,6);g.fill();g.fillStyle='#51cf66';g.fillText(t,22,py+17);py+=30}
   for(const k in PW)if(player.pw[k]>0){const t=PW[k].name+' '+Math.ceil(player.pw[k])+'s',w=g.measureText(t).width+20;
     g.fillStyle='rgba(0,0,0,.6)';rr(g,12,py,w,24,6);g.fill();g.fillStyle=PW[k].col;g.fillText(t,22,py+17);py+=30}
@@ -1189,7 +1190,7 @@ function drawTitleArt(){const c=document.getElementById('tface');if(!c||window.Y
 function titleScreen(){
   state='title';loadLevel(0);
   const cont=saved&&saved.level>0?`<button class="alt" id="cont">CONTINUAR NIVEL ${saved.level+1}</button>`:'';
-  show(`<canvas id="tface" width="300" height="300"></canvas><h1>YTLBOT: ANTIVIRUS</h1>
+  show(`<canvas id="tface" width="300" height="300"></canvas><h1>YTLBOT: ANTICLICKFIX</h1>
   <div class="sub">El sistema está lleno de botones de descarga falsos, captchas falsos, recompensas falsas y spam. 10 niveles, 3 jefes (EL TROYANO, EL GUSANO y EL VIRUS) y 20 armas. Tienes 3 vidas: si las gastas, vuelves al nivel 1. Cada 2000 puntos o con el corazón 1UP ganas otra.</div>
   <div class="keys">WASD / FLECHAS: moverse · RATÓN o ← →: girar · SHIFT: correr<br>CLIC o ESPACIO: disparar · R: recargar · F: descargar · 1-0, Q/E o RUEDA: cambiar arma (20 armas)<br>M: mapa · X: cerrar spam · P: pausa · N: sonido · B: ¡a bailar!<br>AJUSTES: sensibilidad de la cámara.<br>MÓVIL: joystick a la izquierda, arrastra a la derecha para girar, y botones FUEGO, R, F, ◀ ▶, X</div>
   <div class="row"><button id="play">JUGAR</button>${cont}<button class="alt" id="cfg">AJUSTES</button></div>`);
