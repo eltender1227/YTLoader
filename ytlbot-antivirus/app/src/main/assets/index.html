@@ -35,6 +35,16 @@ button.alt{background:#dee2e6}
 #tx{right:4%;bottom:44%}#tmap{right:2%;top:13%;border-radius:8px;width:7%}#tpause{right:10%;top:13%;border-radius:8px;width:7%}
 #tpay{left:50%;top:84%;transform:translate(-50%,-50%);border-radius:10px;width:auto;aspect-ratio:auto;padding:10px 14px;background:#ffd43b;color:#000;display:none}
 
+#ov{overflow:auto}
+@media (max-height:560px){
+ #ov{gap:6px;padding:6px;justify-content:center}
+ h1{font-size:clamp(14px,6.5vh,30px)}
+ .sub{font-size:clamp(7px,2.6vh,11px);line-height:1.5}
+ .keys{display:none}
+ #tface{height:clamp(40px,18vh,90px)}
+ button{padding:8px 14px;font-size:clamp(9px,3.4vh,13px)}
+ .row{gap:10px}
+}
 </style>
 </head>
 <body>
