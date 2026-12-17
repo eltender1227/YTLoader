@@ -261,7 +261,7 @@ const CH={
  gemini:{n:'Gemini',icon:'✦',acc:'#8ab4f8',cmd:'gemini',w1:'/ask',w2:'/ultra',perk:'Multimodal: +veloz, +perdigones',ammo0:60,pk:25,spd:1.15,pel:10}};
 let chr='claude';try{chr=localStorage.getItem('cd_char')||'claude'}catch(e){}if(!CH[chr])chr='claude';
 let ch=CH[chr];
-function applyChar(){ch=CH[chr];document.documentElement.style.setProperty('--or',ch.acc);$('face').textContent=ch.icon;hud.wp=-1;hud.hp=-1;document.title=ch.n.toUpperCase()+' DOOM — Modo Trabajo'}
+function applyChar(){ch=CH[chr];document.documentElement.style.setProperty('--or',ch.acc);$('face').innerHTML=chr==='claude'?'<svg viewBox="0 0 14 9" shape-rendering="crispEdges" style="height:5cqw;width:auto"><g fill="currentColor"><rect x="2" y="0" width="10" height="6"/><rect x="0" y="2" width="2" height="3"/><rect x="12" y="2" width="2" height="3"/><rect x="3" y="6" width="1" height="3"/><rect x="5" y="6" width="1" height="3"/><rect x="8" y="6" width="1" height="3"/><rect x="10" y="6" width="1" height="3"/></g><g fill="#000"><rect x="4" y="1" width="1" height="3"/><rect x="9" y="1" width="1" height="3"/></g></svg>':ch.icon;hud.wp=-1;hud.hp=-1;document.title=ch.n.toUpperCase()+' DOOM — Modo Trabajo'}
 const setChar=k=>{chr=k;try{localStorage.setItem('cd_char',k)}catch(e){}applyChar();if(state==='dead'||state==='win'||state==='title'||state==='pause')showOv(ovKind);if(state!=='play')loadLevelPreview()};
 function loadLevelPreview(){}
 let ovKind='title';
