@@ -1246,6 +1246,12 @@ const TJ={x:0,y:0};let touchFire=false,touchUI=false;
   const btn=(id,down,up)=>{const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();audio();b.classList.add('dn');down()});
     const u=e=>{b.classList.remove('dn');up&&up()};b.addEventListener('pointerup',u);b.addEventListener('pointercancel',u);b.addEventListener('pointerleave',u)};
   btn('tfire',()=>{if(state!=='play')return;if(popups.length&&dl<=0){popups=[];spawnAround(3);SFX.lock();say('Correos cerrados... ¡pero al tocarlos han aparecido 3 amenazas a tu lado! Usa el botón X.',3);return}touchFire=true},()=>touchFire=false);
+  { // arrastrar el dedo con FUEGO pulsado también gira la cámara
+    const tf=document.getElementById('tfire');let fid=null,fx=0;
+    tf.addEventListener('pointerdown',e=>{fid=e.pointerId;fx=e.clientX;try{tf.setPointerCapture(fid)}catch(_){}});
+    tf.addEventListener('pointermove',e=>{if(e.pointerId!==fid||state!=='play')return;mouseDX+=(e.clientX-fx)*960/box().width*.9;fx=e.clientX});
+    const fe=e=>{if(e.pointerId===fid)fid=null};tf.addEventListener('pointerup',fe);tf.addEventListener('pointercancel',fe);
+  }
   btn('trel',()=>{if(state==='play'&&!player.locked)startReload()});
   btn('tdl',()=>{if(state==='play')startDownload()});
   btn('tprev',()=>{if(state==='play')cycleWeapon(-1)});btn('tnext',()=>{if(state==='play')cycleWeapon(1)});
