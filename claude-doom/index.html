@@ -43,9 +43,25 @@ canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
 #ov .keys b{color:var(--or);font-weight:700}
 #ov .go{margin-top:.8cqw;font-size:1.8cqw;color:#000;background:var(--or);padding:.8cqw 2.4cqw;font-weight:700;animation:blink 1.1s infinite}
 @keyframes blink{50%{opacity:.55}}
+#tc{display:none}
+body.touch #tc{display:block}
+body.touch #game{touch-action:none}
+#jz,#lz{position:absolute;bottom:10.5cqw;top:0}
+#jz{left:0;width:38%}
+#lz{left:38%;right:0}
+#stick{position:absolute;width:13cqw;height:13cqw;margin:-6.5cqw 0 0 -6.5cqw;border:.4cqw solid rgba(217,119,87,.7);border-radius:50%;background:rgba(217,119,87,.12);display:none;pointer-events:none}
+#stick i{position:absolute;left:50%;top:50%;width:6cqw;height:6cqw;margin:-3cqw 0 0 -3cqw;border-radius:50%;background:rgba(217,119,87,.6)}
+.tb{position:absolute;border-radius:50%;border:.4cqw solid var(--or);background:rgba(217,119,87,.25);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.6cqw;text-align:center;line-height:1.1}
+.tb.on{background:rgba(217,119,87,.7)}
+#bf{right:3cqw;bottom:13cqw;width:13cqw;height:13cqw;font-size:2.2cqw}
+#bw{right:18.5cqw;bottom:13cqw;width:8cqw;height:8cqw}
+#bm{right:3cqw;top:20cqw;width:6cqw;height:6cqw;font-size:1.2cqw}
+#rot{display:none;position:fixed;left:0;right:0;top:0;padding:1.2em;text-align:center;background:#d97757;color:#000;font-weight:700;z-index:9;font-size:14px}
+@media (orientation:portrait){body.touch #rot{display:block}}
 </style>
 </head>
 <body>
+<div id="rot">↻ Gira el móvil en horizontal para jugar</div>
 <div id="wrap"><div id="game">
   <canvas id="cv"></canvas>
   <div id="log"></div>
@@ -59,6 +75,8 @@ canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
       <div class="blk"><span class="lb">TICKETS</span><span id="tk">0/0</span></div>
     </div>
   </div>
+  <div id="tc"><div id="lz"></div><div id="jz"></div><div id="stick"><i></i></div>
+    <div class="tb" id="bf">FUEGO</div><div class="tb" id="bw">ARMA<br>1/2</div><div class="tb" id="bm">MAPA</div></div>
   <div id="ov"></div>
 </div></div>
 <script>
@@ -70,6 +88,7 @@ cv.width=W;cv.height=H;
 const img=ctx.createImageData(W,H),buf=new Uint32Array(img.data.buffer);
 const zbuf=new Float32Array(W);
 const $=id=>document.getElementById(id);
+const TOUCH=('ontouchstart' in window)||(navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches);
 
 /* ---------- util ---------- */
 let seed=1337;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
@@ -230,12 +249,12 @@ const logEl=$('log'),ov=$('ov');
 function msg(t,cls='info'){const d=document.createElement('div');d.className=cls;d.textContent=t;logEl.appendChild(d);while(logEl.children.length>6)logEl.removeChild(logEl.firstChild);setTimeout(()=>d.remove(),6200)}
 const KILLMSG={bug:['✔ Bug resuelto','✔ NullPointerException eliminada','✔ Heisenbug erradicado','✔ Race condition ya no corre'],deadline:['✔ Deadline pospuesto','✔ Entrega a tiempo (por poco)'],meeting:['✔ Reunión cancelada','✔ Esto pudo ser un email'],boss:['✔ ¡EL LUNES HA SIDO DERROTADO!']};
 const VERBS=['Cavilando','Compilando','Refactorizando','Procrastinando','Reunioneando','Pensando','Desplegando','Cafeinando'];
-const keysHTML=`<div class="keys"><b>WASD</b> moverse · <b>RATÓN / ←→</b> girar · <b>CLIC / ESPACIO</b> disparar<br><b>1</b> /fix · <b>2</b> /refactor (escopeta) · <b>TAB</b> minimapa · <b>M</b> sonido</div>`;
+const keysHTML=TOUCH?`<div class="keys"><b>Izquierda</b> joystick para moverte · <b>Derecha</b> arrastra para mirar<br><b>FUEGO</b> disparar · <b>ARMA</b> cambia /fix y /refactor</div>`:`<div class="keys"><b>WASD</b> moverse · <b>RATÓN / ←→</b> girar · <b>CLIC / ESPACIO</b> disparar<br><b>1</b> /fix · <b>2</b> /refactor (escopeta) · <b>TAB</b> minimapa · <b>M</b> sonido</div>`;
 function showOv(kind){
  ov.className='';
  if(kind==='title')ov.innerHTML=`<h1>CLAUDE <b>DOOM</b></h1><h2>MODO TRABAJO</h2><p>Es lunes. La bandeja de tickets está llena. Limpia la oficina de <b style="color:#7ee787">bugs</b>, <b style="color:#ff7b72">deadlines</b> y <b style="color:#6fa0ff">reuniones</b> inútiles, derrota a <b style="color:#fff">EL LUNES</b> y haz deploy a PROD.</p>${keysHTML}<div class="go">❯ CLIC PARA EMPEZAR</div>`;
  else if(kind==='pause')ov.innerHTML=`<h1>PAUSA</h1><h2>esc para interrumpir</h2>${keysHTML}<div class="go">❯ CLIC PARA CONTINUAR</div>`;
- else if(kind==='dead')ov.innerHTML=`<h1 style="color:#ff5a4a">DESPEDIDO</h1><h2>Tu contrato ha sido rescindido</h2><p>Tickets cerrados: ${kills}/${total}</p><div class="go">❯ CLIC O R PARA REINTENTAR</div>`;
+ else if(kind==='dead')ov.innerHTML=`<h1 style="color:#ff5a4a;font-size:5.6cqw">LÍMITE DE SESIÓN ALCANZADO</h1><h2>Tu sesión se reiniciará en 5 horas… o pulsa reintentar</h2><p>Tickets cerrados: ${kills}/${total}</p><div class="go">❯ CLIC O R PARA REINTENTAR</div>`;
  else if(kind==='win'){const m=Math.floor(time/60),s=Math.floor(time%60);ov.innerHTML=`<h1 style="color:#4dff8a">DEPLOY OK</h1><h2>Ascenso conseguido</h2><p>Tickets cerrados: ${kills}/${total}<br>Tiempo: ${m}m ${String(s).padStart(2,'0')}s · Salud: ${Math.max(0,P.hp|0)}%</p><div class="go">❯ CLIC O R PARA JUGAR OTRA VEZ</div>`}
 }
 function hideOv(){ov.className='hide'}
@@ -250,6 +269,26 @@ function updHud(){
 
 /* ---------- input ---------- */
 const keys={};
+const mj={x:0,y:0};let touchFire=false;
+if(TOUCH){document.body.classList.add('touch');
+ const g=$('game'),stick=$('stick'),knob=stick.firstElementChild;let jid=null,jo=null,lid=null,lx=0;
+ const R=()=>g.getBoundingClientRect();
+ const rel=t=>{const r=R(),k=100/r.width;return{x:(t.clientX-r.left),y:(t.clientY-r.top),cw:r.width/100}};
+ $('jz').addEventListener('touchstart',e=>{e.preventDefault();if(jid!==null)return;const t=e.changedTouches[0];jid=t.identifier;const p=rel(t);jo=p;stick.style.display='block';stick.style.left=p.x+'px';stick.style.top=p.y+'px'},{passive:false});
+ $('lz').addEventListener('touchstart',e=>{e.preventDefault();if(lid!==null)return;const t=e.changedTouches[0];lid=t.identifier;lx=t.clientX},{passive:false});
+ g.addEventListener('touchmove',e=>{for(const t of e.changedTouches){
+  if(t.identifier===jid){const p=rel(t),max=6*p.cw;let dx=p.x-jo.x,dy=p.y-jo.y;const l=Math.hypot(dx,dy);if(l>max){dx*=max/l;dy*=max/l}
+   mj.x=Math.abs(dx)<max*.18?0:dx/max;mj.y=Math.abs(dy)<max*.18?0:-dy/max;knob.style.transform='translate('+dx+'px,'+dy+'px)'}
+  else if(t.identifier===lid){if(state==='play')P.ang+=(t.clientX-lx)*.009;lx=t.clientX}}},{passive:true});
+ const end=e=>{for(const t of e.changedTouches){if(t.identifier===jid){jid=null;mj.x=mj.y=0;stick.style.display='none';knob.style.transform=''}else if(t.identifier===lid)lid=null}};
+ g.addEventListener('touchend',end);g.addEventListener('touchcancel',end);
+ const hold=(id,on,off)=>{const b=$(id);b.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();b.classList.add('on');on()},{passive:false});
+  const up=e=>{e.stopPropagation();b.classList.remove('on');off&&off()};b.addEventListener('touchend',up);b.addEventListener('touchcancel',up)};
+ hold('bf',()=>{touchFire=true;if(state==='play'&&P.cd<=0)shoot()},()=>{touchFire=false});
+ hold('bw',()=>{P.wp=P.wp?0:1});
+ hold('bm',()=>{minimap=!minimap});
+ document.addEventListener('contextmenu',e=>e.preventDefault());
+}
 addEventListener('keydown',e=>{
  if(['Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
  if(e.repeat){keys[e.code]=true;return}
@@ -261,10 +300,10 @@ addEventListener('keydown',e=>{
  if((e.code==='Enter')&&state!=='play')ovAction();
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false;fireHeld=false;if(state==='play'&&!locked)pause()});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;fireHeld=false;if(state==='play'&&!locked&&!TOUCH)pause()});
 function ovAction(){audio();if(AC&&AC.state==='suspended')AC.resume();
  if(state==='title'||state==='dead'||state==='win')startGame();else if(state==='pause')resume();
- try{const r=cv.requestPointerLock&&cv.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+ if(!TOUCH)try{const r=cv.requestPointerLock&&cv.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
 ov.addEventListener('click',ovAction);
 cv.addEventListener('mousedown',e=>{if(state!=='play')return;if(!locked){try{const r=cv.requestPointerLock&&cv.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(_){}}fireHeld=true});
 addEventListener('mouseup',()=>{fireHeld=false});
@@ -321,11 +360,11 @@ function update(dt){
  // turning
  const turn=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);P.ang+=turn*2.6*dt;
  // movement
- const fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),st=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+ const fw=clamp((keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)+mj.y,-1,1),st=clamp((keys.KeyD?1:0)-(keys.KeyA?1:0)+mj.x,-1,1);
  const dx=Math.cos(P.ang),dy=Math.sin(P.ang);let vx=dx*fw-dy*st,vy=dy*fw+dx*st;const l=Math.hypot(vx,vy);
  P.moving=l>0?1:0;
  if(l>0){const sp=(keys.ShiftLeft||keys.ShiftRight?5.2:3.6)*dt/l;vx*=sp;vy*=sp;if(canMove(P.x+vx,P.y,.25))P.x+=vx;if(canMove(P.x,P.y+vy,.25))P.y+=vy;P.bob+=dt*(keys.ShiftLeft?13:9)}
- if((fireHeld||keys.Space||keys.ControlLeft||keys.ControlRight)&&P.cd<=0)shoot();
+ if((fireHeld||touchFire||keys.Space||keys.ControlLeft||keys.ControlRight)&&P.cd<=0)shoot();
  for(const e of enemies)updEnemy(e,dt);
  for(let i=projs.length-1;i>=0;i--){const p=projs[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
   if(p.life<=0||isWall(p.x,p.y)){projs.splice(i,1);continue}
