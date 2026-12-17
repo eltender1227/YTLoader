@@ -1002,7 +1002,7 @@ function drawGun(){
     return}
   if(wp.style==='cannon')drawCannon(b,by,wp.c1,wp.c2);else drawRifle(b,by,!!wp.ak,wp);
 }
-const GUNX=345,GUNY=70;
+const GUNX=330,GUNY=70;
 function setGunIcon(i,cv){const wp=WEAPONS[i];SPR['w'+i]=mk(x=>{x.fillStyle='rgba(255,212,59,.28)';x.beginPath();x.arc(32,36,24,0,7);x.fill();x.drawImage(cv,4,0,56,56);
   x.fillStyle='#fff';x.strokeStyle='#000';x.lineWidth=3;x.font='bold 8px monospace';x.textAlign='center';const t=wp.name.slice(0,9);x.strokeText(t,32,63);x.fillText(t,32,63)})}
 function muzzleFlash(m,r){const gr=g.createRadialGradient(m.x,m.y,3,m.x,m.y,r);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.3,'rgba(255,212,59,.95)');gr.addColorStop(.7,'rgba(255,146,43,.5)');gr.addColorStop(1,'rgba(255,146,43,0)');
@@ -1594,9 +1594,9 @@ function draw(ctx,i,o){
   M.scale.setScalar(f[0]);M.position.set(f[1],f[2],(o.recoil||0)*.3);M.rotation.set((o.recoil||0)*.12,0+(o.sway||0)*.03,(o.sway||0)*.02);
   const sp=M.userData.spin;if(sp){spinV+=((o.fire?26:0)-spinV)*Math.min(1,dt*6);spinA+=spinV*dt;sp.rotation.z=spinA}
   r.render(scene,cam);
-  ctx.drawImage(r.domElement,o.x,o.y,W,H);
+  ctx.save();ctx.translate(o.x+W,o.y);ctx.scale(-1,1);ctx.drawImage(r.domElement,0,0,W,H);ctx.restore();
   M.userData.muzzle.getWorldPosition(V).project(cam);
-  return{x:o.x+(V.x+1)/2*W,y:o.y+(1-V.y)/2*H};
+  return{x:o.x+W-(V.x+1)/2*W,y:o.y+(1-V.y)/2*H};
 }
 const ic=new THREE.PerspectiveCamera(30,1,.1,60);
 function icon(i){
