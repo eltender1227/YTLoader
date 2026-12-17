@@ -14,6 +14,10 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:'Pres
 #c{width:100%;height:100%;display:block;image-rendering:pixelated;cursor:crosshair}
 #ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(4,10,7,.82);text-align:center;gap:16px;padding:20px;box-sizing:border-box}
 #ov.hide{display:none}
+.cfg{display:flex;flex-direction:column;gap:18px;width:min(520px,80%);font-size:clamp(8px,1.3vw,13px);color:#ced4da}
+.cfg label{display:flex;flex-direction:column;gap:8px;align-items:stretch;text-align:left}
+.cfg span{color:#ffd43b}
+.cfg input[type=range]{width:100%;height:28px;accent-color:#ffd43b}
 h1{font-size:clamp(16px,4vw,42px);margin:0;color:#ffd43b;text-shadow:3px 3px 0 #1c7ed6,6px 6px 0 #000;line-height:1.3}
 .sub{font-size:clamp(8px,1.25vw,13px);color:#8ce99a;line-height:1.9;max-width:44em}
 .keys{font-size:clamp(7px,1vw,11px);color:#ced4da;line-height:2.2}
@@ -523,6 +527,8 @@ let score=0,levelIdx=0,levelStart=FRESH(),state='title',saved=null,swapT=0;
 function cycleWeapon(d){const o=owned();if(o.length<2)return;const k=o.indexOf(player.w);selectWeapon(o[(k+d+o.length)%o.length])}
 function selectWeapon(i){if(i===player.w||!player.has[i]||dl>0||capLock>0)return;player.w=i;swapT=.3;reloadT=0;SFX.empty()}
 let shake=0,avFx=0,time=0,walkT=0,moving=0,recoil=0,flash=0,flashR=0,flashG=0,faceHurt=0,look=0,lookT=0,banner=0,winT=0,lowWarned=false;
+let sensM=1,sensT=1;try{const c=JSON.parse(localStorage.getItem('ytlbot_cfg')||'{}');if(c.m>0)sensM=c.m;if(c.t>0)sensT=c.t}catch(e){}
+function saveCfg(){try{localStorage.setItem('ytlbot_cfg',JSON.stringify({m:sensM,t:sensT}))}catch(e){}}
 let showMap=false,mouseDown=false,mouseDX=0,wasLocked=false,muted=false;
 let msg='',msgT=0;
 const keys={};
@@ -776,8 +782,8 @@ function smartVoice(){
 }
 function smartVol(){return 1+.1*smarts.length} // cada ventana sube un 10% el volumen
 function smartHush(){for(const x of smartSrc)try{x.stop()}catch(e){}smartSrc=[]}
-function openSmart(){ // la recompensa falsa: 3 ventanas que rebotan (no bloquean, solo estorban)
-  for(let i=0;i<3&&smarts.length<10;i++)smarts.push({x:120+Math.random()*560,y:30+Math.random()*250,vx:(Math.random()<.5?-1:1)*(180+Math.random()*120),vy:(Math.random()<.5?-1:1)*(140+Math.random()*100),t:1e9});
+function openSmart(){ // la recompensa falsa: 1 ventana que rebota (no bloquean, solo estorban)
+  for(let i=0;i<1&&smarts.length<10;i++)smarts.push({x:120+Math.random()*560,y:30+Math.random()*250,vx:(Math.random()<.5?-1:1)*(180+Math.random()*120),vy:(Math.random()<.5?-1:1)*(140+Math.random()*100),t:1e9});
   smartLoad();smartT=0;say('¡YOU ARE A SMART! Estas ventanas no se cierran: solo una DESCARGA completa las quita.',4.5);
 }
 function drawSmart(o){
@@ -1177,8 +1183,8 @@ function titleScreen(){
   const cont=saved&&saved.level>0?`<button class="alt" id="cont">CONTINUAR NIVEL ${saved.level+1}</button>`:'';
   show(`<canvas id="tface" width="300" height="300"></canvas><h1>YTLBOT: ANTIVIRUS</h1>
   <div class="sub">El sistema está lleno de botones de descarga falsos, captchas falsos, recompensas falsas y spam. 10 niveles, 3 jefes (EL TROYANO, EL GUSANO y EL VIRUS) y 20 armas. Tienes 3 vidas: si las gastas, vuelves al nivel 1. Cada 2000 puntos o con el corazón 1UP ganas otra.</div>
-  <div class="keys">WASD / FLECHAS: moverse · RATÓN o ← →: girar · SHIFT: correr<br>CLIC o ESPACIO: disparar · R: recargar · F: descargar · 1-0, Q/E o RUEDA: cambiar arma (20 armas)<br>M: mapa · X: cerrar spam · P: pausa · N: sonido · B: ¡a bailar!<br>MÓVIL: joystick a la izquierda, arrastra a la derecha para girar, y botones FUEGO, R, F, ◀ ▶, X</div>
-  <div class="row"><button id="play">JUGAR</button>${cont}</div>`);
+  <div class="keys">WASD / FLECHAS: moverse · RATÓN o ← →: girar · SHIFT: correr<br>CLIC o ESPACIO: disparar · R: recargar · F: descargar · 1-0, Q/E o RUEDA: cambiar arma (20 armas)<br>M: mapa · X: cerrar spam · P: pausa · N: sonido · B: ¡a bailar!<br>AJUSTES: sensibilidad de la cámara.<br>MÓVIL: joystick a la izquierda, arrastra a la derecha para girar, y botones FUEGO, R, F, ◀ ▶, X</div>
+  <div class="row"><button id="play">JUGAR</button>${cont}<button class="alt" id="cfg">AJUSTES</button></div>`);
   drawTitleArt();
 }
 function startLevel(i){
@@ -1188,13 +1194,26 @@ function startLevel(i){
   window.Y3D?.play('Saludar',true);
   lowWarned=player.hp<30;banner=3;winT=0;flashR=flashG=0;state='play';hide();say(LEVELS[i].tip,5);lock();
 }
-function pause(){if(state!=='play')return;state='paused';unlock();show('<h1>PAUSA</h1><div class="row"><button id="resume">CONTINUAR</button><button class="alt" id="menu">MENÚ</button></div>')}
+const PAUSE_HTML='<h1>PAUSA</h1><div class="row"><button id="resume">CONTINUAR</button><button class="alt" id="cfg">AJUSTES</button><button class="alt" id="menu">MENÚ</button></div>';
+function pause(){if(state!=='play')return;state='paused';unlock();show(PAUSE_HTML)}
+function cfgScreen(){
+  show(`<h1>AJUSTES</h1><div class="sub">Sensibilidad de la cámara</div>
+  <div class="cfg"><label>RATÓN <span id="vm">${sensM.toFixed(1)}</span><input type="range" id="sm" min="0.2" max="3" step="0.1" value="${sensM}"></label>
+  <label>TÁCTIL (arrastrar el dedo) <span id="vt">${sensT.toFixed(1)}</span><input type="range" id="st" min="0.2" max="3" step="0.1" value="${sensT}"></label></div>
+  <div class="row"><button class="alt" id="cfgreset">RESTABLECER</button><button id="cfgback">VOLVER</button></div>`);
+  const sm=document.getElementById('sm'),st=document.getElementById('st');
+  sm.oninput=()=>{sensM=+sm.value;document.getElementById('vm').textContent=sensM.toFixed(1);saveCfg()};
+  st.oninput=()=>{sensT=+st.value;document.getElementById('vt').textContent=sensT.toFixed(1);saveCfg()};
+  document.getElementById('cfgreset').onclick=()=>{sensM=sensT=1;saveCfg();cfgScreen()};
+}
 ov.addEventListener('click',e=>{
   const id=e.target.id;if(!id||e.target.tagName!=='BUTTON')return;audio();
   if(id==='play'||id==='again'){levelStart=FRESH();startLevel(0)}
   else if(id==='cont'){levelStart={...FRESH(),...saved};startLevel(saved.level)}
   else if(id==='next')startLevel(levelIdx);
   else if(id==='retry'){levelStart.hp=100;startLevel(levelIdx);say('Otra vez, con tus armas. Te '+(lives===1?'queda 1 vida: ¡es la última!':'quedan '+lives+' vidas.'),4.5)}
+  else if(id==='cfg')cfgScreen();
+  else if(id==='cfgback'){if(state==='paused')show(PAUSE_HTML);else titleScreen()}
   else if(id==='resume'){state='play';hide();lock()}
   else if(id==='menu'){saved={level:levelIdx,...levelStart};titleScreen()}
 });
@@ -1222,7 +1241,7 @@ cv.addEventListener('mousedown',e=>{if(state!=='play')return;audio();if(document
 addEventListener('mouseup',()=>{mouseDown=false});
 cv.addEventListener('wheel',e=>{if(state!=='play')return;e.preventDefault();const d=e.deltaY>0?1:-1;
   cycleWeapon(d)},{passive:false});
-addEventListener('mousemove',e=>{if(document.pointerLockElement===cv&&state==='play')mouseDX+=e.movementX||0});
+addEventListener('mousemove',e=>{if(document.pointerLockElement===cv&&state==='play')mouseDX+=(e.movementX||0)*sensM});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===cv)wasLocked=true;else if(wasLocked){wasLocked=false;pause()}});
 
 // ---------- controles táctiles ----------
@@ -1241,7 +1260,7 @@ const TJ={x:0,y:0};let touchFire=false,touchUI=false;
   const endS=e=>{if(e.pointerId!==sid)return;sid=null;TJ.x=TJ.y=0;stick.style.display='none'};
   tl.addEventListener('pointerup',endS);tl.addEventListener('pointercancel',endS);
   tr.addEventListener('pointerdown',e=>{e.preventDefault();audio();lid=e.pointerId;try{tr.setPointerCapture(lid)}catch(_){}lx=e.clientX});
-  tr.addEventListener('pointermove',e=>{if(e.pointerId!==lid||state!=='play')return;mouseDX+=(e.clientX-lx)*960/box().width*.9;lx=e.clientX});
+  tr.addEventListener('pointermove',e=>{if(e.pointerId!==lid||state!=='play')return;mouseDX+=(e.clientX-lx)*960/box().width*.9*sensT;lx=e.clientX});
   const endL=e=>{if(e.pointerId===lid)lid=null};tr.addEventListener('pointerup',endL);tr.addEventListener('pointercancel',endL);
   const btn=(id,down,up)=>{const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();audio();b.classList.add('dn');down()});
     const u=e=>{b.classList.remove('dn');up&&up()};b.addEventListener('pointerup',u);b.addEventListener('pointercancel',u);b.addEventListener('pointerleave',u)};
@@ -1249,7 +1268,7 @@ const TJ={x:0,y:0};let touchFire=false,touchUI=false;
   { // arrastrar el dedo con FUEGO pulsado también gira la cámara
     const tf=document.getElementById('tfire');let fid=null,fx=0;
     tf.addEventListener('pointerdown',e=>{fid=e.pointerId;fx=e.clientX;try{tf.setPointerCapture(fid)}catch(_){}});
-    tf.addEventListener('pointermove',e=>{if(e.pointerId!==fid||state!=='play')return;mouseDX+=(e.clientX-fx)*960/box().width*.9;fx=e.clientX});
+    tf.addEventListener('pointermove',e=>{if(e.pointerId!==fid||state!=='play')return;mouseDX+=(e.clientX-fx)*960/box().width*.9*sensT;fx=e.clientX});
     const fe=e=>{if(e.pointerId===fid)fid=null};tf.addEventListener('pointerup',fe);tf.addEventListener('pointercancel',fe);
   }
   btn('trel',()=>{if(state==='play'&&!player.locked)startReload()});
