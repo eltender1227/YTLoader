@@ -38,6 +38,7 @@ button.alt{background:#dee2e6}
 #tfire{width:15%;right:4%;bottom:8%;background:rgba(224,49,49,.55);font-size:clamp(8px,1.5vw,15px)}
 #trel{right:21%;bottom:6%}#tdl{right:21%;bottom:30%}#tprev{right:29.5%;bottom:18%}#tnext{right:12.5%;bottom:36%}
 #tx{right:4%;bottom:44%}#tmap{right:2%;top:13%;border-radius:8px;width:7%}#tpause{right:10%;top:13%;border-radius:8px;width:7%}
+#tview{right:2%;top:26%;border-radius:8px;width:7%}
 #tpay{left:50%;top:84%;transform:translate(-50%,-50%);border-radius:10px;width:auto;aspect-ratio:auto;padding:10px 14px;background:#ffd43b;color:#000;display:none}
 
 #ov{overflow:auto}
@@ -58,7 +59,7 @@ button.alt{background:#dee2e6}
   <div id="touch"><div id="tl"></div><div id="tr"></div><div id="stick"><div id="knob"></div></div>
     <button class="tb" id="tfire">FUEGO</button><button class="tb" id="trel">R</button><button class="tb" id="tdl">F</button>
     <button class="tb" id="tprev">◀</button><button class="tb" id="tnext">▶</button><button class="tb" id="tx">X</button>
-    <button class="tb" id="tmap">MAPA</button><button class="tb" id="tpause">II</button><button class="tb" id="tpay">PAGAR 200</button></div>
+    <button class="tb" id="tmap">MAPA</button><button class="tb" id="tpause">II</button><button class="tb" id="tpay">PAGAR 200</button><button class="tb" id="tview">VISTA</button></div>
   <div id="ov"></div>
 </div></div>
 <script>
@@ -934,7 +935,14 @@ function victory(){
 function col(r,gg,b,f){return(0xff000000|((b*f)|0)<<16|((gg*f)|0)<<8|((r*f)|0))>>>0}
 function shade(c,f){return(0xff000000|(((c>>16&255)*f)|0)<<16|(((c>>8&255)*f)|0)<<8|(((c&255)*f)|0))>>>0}
 const HL=new Uint8Array(320*160);let PV=false;
+let view3=false,camT=0;
+function camBack(){const dX=Math.cos(player.a),dY=Math.sin(player.a);let t=0;while(t<1.7){const n=t+.05,x=player.x-dX*(n+.2),y=player.y-dY*(n+.2);if(!grid[y|0]||!(grid[y|0][x|0]===0))break;t=n}return t}
 function render3D(){
+  if(!view3){camT=0;return render3D_()}
+  camT=camBack();const sx=player.x,sy=player.y;player.x-=Math.cos(player.a)*camT;player.y-=Math.sin(player.a)*camT;
+  try{render3D_()}finally{player.x=sx;player.y=sy}
+}
+function render3D_(){
   PV=player.pw.pv>0&&state==='play';
   const dX=Math.cos(player.a),dY=Math.sin(player.a),plX=-dY*PLANE,plY=dX*PLANE;
   // suelo y techo
@@ -995,6 +1003,13 @@ function render3D(){
 function drawGun(){
   const b=Math.sin(walkT*9)*12*moving,by=Math.abs(Math.cos(walkT*9))*12*moving+Math.sin(Math.min(1,swapT/.3)*Math.PI)*260+(reloadT>0?Math.sin((1-reloadT/RELOAD)*Math.PI)*230:0);
   const wp=WEAPONS[player.w];
+  if(view3&&window.G3D?.model){
+    const ty=Math.max(.5,camT),dh=K*.75/ty*3*(5.6/5.05),dw=dh*(600/560),feet=(H/2+K*.5/ty)*3;
+    const m=G3D.third(g,player.w,{x:440-dw/2+b*.3,y:feet+dh*(.3/5.6)-dh+by*.4,w:dw,h:dh,moving,walk:walkT,recoil,fire:flash>0,dip:-by*.004});
+    if(m&&flash>0){const c2=wp.style==='cannon'?(wp.c2||'#4dabf7'):null;
+      if(c2){const gr=g.createRadialGradient(m.x,m.y,3,m.x,m.y,40);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.3,c2);gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.beginPath();g.arc(m.x,m.y,40,0,7);g.fill()}
+      else muzzleFlash(m,wp.ak?40:30)}
+    return}
   if(window.G3D?.ok){
     const m=G3D.draw(g,player.w,{x:GUNX+b+(wp.ak?(Math.random()-.5)*recoil*6:0),y:GUNY+by,recoil,fire:flash>0,sway:b/12});
     if(flash>0){const c2=wp.style==='cannon'?(wp.c2||'#4dabf7'):null;
@@ -1003,6 +1018,7 @@ function drawGun(){
     return}
   if(wp.style==='cannon')drawCannon(b,by,wp.c1,wp.c2);else drawRifle(b,by,!!wp.ak,wp);
 }
+function toggleView(){view3=!view3;say(view3?'Vista en TERCERA persona. Pulsa V para volver a primera.':'Vista en PRIMERA persona.',3)}
 const GUNX=330,GUNY=70;
 function setGunIcon(i,cv){const wp=WEAPONS[i];SPR['w'+i]=mk(x=>{x.fillStyle='rgba(255,212,59,.28)';x.beginPath();x.arc(32,36,24,0,7);x.fill();x.drawImage(cv,4,0,56,56);
   x.fillStyle='#fff';x.strokeStyle='#000';x.lineWidth=3;x.font='bold 8px monospace';x.textAlign='center';const t=wp.name.slice(0,9);x.strokeText(t,32,63);x.fillText(t,32,63)})}
@@ -1203,7 +1219,7 @@ function titleScreen(){
   const cont=saved&&saved.level>0?`<button class="alt" id="cont">CONTINUAR NIVEL ${saved.level+1}</button>`:'';
   show(`<canvas id="tface" width="300" height="300"></canvas><h1>YTLBOT: ANTICLICKFIX</h1>
   <div class="sub">El sistema está lleno de botones de descarga falsos, captchas falsos, recompensas falsas y spam. 10 niveles, 3 jefes (EL TROYANO, EL GUSANO y EL VIRUS) y 20 armas. Tienes 3 vidas: si las gastas, vuelves al nivel 1. Cada 2000 puntos o con el corazón 1UP ganas otra.</div>
-  <div class="keys">WASD / FLECHAS: moverse · RATÓN o ← →: girar · SHIFT: correr<br>CLIC o ESPACIO: disparar · R: recargar · F: descargar · 1-0, Q/E o RUEDA: cambiar arma (20 armas)<br>M: mapa · X: cerrar spam · P: pausa · N: sonido · B: ¡a bailar!<br>AJUSTES: sensibilidad de la cámara.<br>MÓVIL: joystick a la izquierda, arrastra a la derecha para girar, y botones FUEGO, R, F, ◀ ▶, X</div>
+  <div class="keys">WASD / FLECHAS: moverse · RATÓN o ← →: girar · SHIFT: correr<br>CLIC o ESPACIO: disparar · R: recargar · F: descargar · 1-0, Q/E o RUEDA: cambiar arma (20 armas)<br>M: mapa · V: vista 1ª/3ª persona · X: cerrar spam · P: pausa · N: sonido · B: ¡a bailar!<br>AJUSTES: sensibilidad de la cámara.<br>MÓVIL: joystick a la izquierda, arrastra a la derecha para girar, y botones FUEGO, R, F, ◀ ▶, X</div>
   <div class="row"><button id="play">JUGAR</button>${cont}<button class="alt" id="cfg">AJUSTES</button></div>`);
   drawTitleArt();
 }
@@ -1244,6 +1260,7 @@ addEventListener('keydown',e=>{
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)&&state==='play')e.preventDefault();
   keys[e.code]=true;
   if(e.code==='KeyM')showMap=!showMap;
+  if(e.code==='KeyV'&&state==='play')toggleView();
   if(e.code==='KeyN')muted=!muted;
   if(e.code==='KeyR'&&state==='play'&&!player.locked)startReload();
   if(e.code==='KeyF'&&state==='play')startDownload();
@@ -1296,7 +1313,7 @@ const TJ={x:0,y:0};let touchFire=false,touchUI=false;
   btn('tprev',()=>{if(state==='play')cycleWeapon(-1)});btn('tnext',()=>{if(state==='play')cycleWeapon(1)});
   btn('tx',()=>{if(state==='play')closeSpam()});
   btn('tmap',()=>{showMap=!showMap});btn('tpause',()=>{if(state==='play')pause()});
-  btn('tpay',()=>{if(player.locked>0)payRansom()});
+  btn('tpay',()=>{if(player.locked>0)payRansom()});btn('tview',()=>toggleView());
   window.touchTick=()=>{const on=touchUI&&state==='play';tc.classList.toggle('on',on);if(!on){touchFire=false;TJ.x=TJ.y=0}
     document.getElementById('tpay').style.display=player.locked>0?'flex':'none'};
 })();
@@ -1358,6 +1375,7 @@ try{
 <script type="module">
 // Armas en 3D: 20 modelos hechos con formas de three.js (contorno negro estilo dibujo) + manos de YTLBOT.
 import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 try{
 const W=560,H=560;
 const r=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(1);r.setSize(W,H,false);r.outputColorSpace=THREE.SRGBColorSpace;
@@ -1384,6 +1402,7 @@ function part(grp,s,pos,sz,color,o={}){
   grp.add(g);return g;
 }
 function arm(G,pos,color,dir){
+  (G.userData.hands=G.userData.hands||{})[color==='#1c7ed6'?'R':'L']={pos,dir};
   const h=new THREE.Group();h.position.set(pos[0],pos[1],pos[2]);h.userData.arm=1;G.add(h);
   part(h,'s',[0,0,0],[.12],color);
   const d=new THREE.Vector3(dir[0],dir[1],dir[2]).normalize(),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),d);
@@ -1497,6 +1516,7 @@ function crossbow(){
 
 // ---- cañones del brazo de YTLBOT y armas especiales ----
 function armBase(G){
+  G.userData.hands={R:{pos:[0,-.04,.05],dir:[0,-.45,1]}};
   const f=part(G,'c',[0,-.04,.55],[.15,1.2],'#f1f3f5');f.userData.arm=1;
   const rg=part(G,'c',[0,-.04,.0],[.17,.14],'#ffd43b');rg.userData.arm=1;
 }
@@ -1591,10 +1611,12 @@ const V=new THREE.Vector3();
 const FIT={10:[1.35,0,.05],11:[1.35,0,.05],7:[.9,0,0],8:[.8,0,0]};  // ajustes por arma: [escala, x, y]
 function draw(ctx,i,o){
   const M=showOnly(i),f=FIT[i]||[1,0,0],now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;
-  M.traverse(n=>{if(n.userData.arm)n.visible=true});
+  M.traverse(n=>{if(n.userData.arm)n.visible=!armsOK});
   M.scale.setScalar(f[0]);M.position.set(f[1],f[2],(o.recoil||0)*.3);M.rotation.set((o.recoil||0)*.12,0+(o.sway||0)*.03,(o.sway||0)*.02);
+  M.updateMatrixWorld(true);if(armsOK){armsRoot.visible=true;poseArms(M)}
   const sp=M.userData.spin;if(sp){spinV+=((o.fire?26:0)-spinV)*Math.min(1,dt*6);spinA+=spinV*dt;sp.rotation.z=spinA}
   r.render(scene,cam);
+  if(armsOK)armsRoot.visible=false;
   ctx.save();ctx.translate(o.x+W,o.y);ctx.scale(-1,1);ctx.drawImage(r.domElement,0,0,W,H);ctx.restore();
   M.userData.muzzle.getWorldPosition(V).project(cam);
   return{x:o.x+W-(V.x+1)/2*W,y:o.y+(1-V.y)/2*H};
@@ -1607,12 +1629,96 @@ function icon(i){
   const b=new THREE.Box3();M.traverse(n=>{if(!n.isMesh||n.material===OUT)return;for(let a=n;a;a=a.parent)if(a.userData.arm)return;b.union(new THREE.Box3().setFromObject(n))});const c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3());
   const d=Math.max(s.x,s.y*1.1)/(2*Math.tan(THREE.MathUtils.degToRad(15)))*1.05+s.z/2;
   ic.position.set(c.x,c.y+s.y*.25,c.z+d);ic.lookAt(c);
+  if(armsOK)armsRoot.visible=false;
   r.render(scene,ic);
   const cv=document.createElement('canvas');cv.width=cv.height=64;cv.getContext('2d').drawImage(r.domElement,0,0,64,64);
   M.traverse(n=>{if(n.userData.arm)n.visible=true});
   return cv;
 }
-window.G3D={ok:true,W,H,draw,icon,count:BUILD.length,FIT,cam,get};
+// ---- brazos del modelo original de YTLBOT (hombro de color + antebrazo blanco) ----
+let armsOK=false,armsRoot=null,armB={},ARM_L=1.24;
+const ARM_S=.5,DOWN=new THREE.Vector3(0,-1,0);
+function domBone(g,names,v){const si=g.attributes.skinIndex,sw=g.attributes.skinWeight;let b=0,bw=-1;for(let k=0;k<4;k++){const w=sw.getComponent(v,k);if(w>bw){bw=w;b=si.getComponent(v,k)}}return names[b]}
+function initArms(gl){
+  const root=gl.scene,sms=[];root.traverse(n=>{if(n.isSkinnedMesh)sms.push(n)});
+  const names=sms[0].skeleton.bones.map(b=>b.name),ARM=new Set(['hombroR','codoR','hombroL','codoL']);
+  let minY=1e9;
+  for(const m of sms){
+    const g=m.geometry,pos=g.attributes.position,idx=g.index,keep=[],nt=idx?idx.count/3:pos.count/3;
+    for(let t=0;t<nt;t++){const v=[0,1,2].map(k=>idx?idx.getX(t*3+k):t*3+k),d=domBone(g,names,v[0]);
+      if(ARM.has(d)){keep.push(v[0],v[1],v[2]);if(d.startsWith('codo'))for(const q of v)minY=Math.min(minY,pos.getY(q))}}
+    if(keep.length){g.setIndex(new THREE.BufferAttribute(new Uint32Array(keep),1));g.clearGroups()}else m.visible=false;
+    m.frustumCulled=false;
+  }
+  root.updateMatrixWorld(true);
+  const bones=sms[0].skeleton.bones;for(const n of['hombroR','hombroL','codoR','codoL'])armB[n]=bones.find(b=>b.name===n);
+  ARM_L=armB.hombroR.getWorldPosition(new THREE.Vector3()).y-minY;
+  root.scale.setScalar(ARM_S);root.rotation.y=Math.PI;root.visible=false;scene.add(root);armsRoot=root;armsOK=true;
+}
+const _q=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_v=new THREE.Vector3(),_d=new THREE.Vector3();
+function poseArms(M){
+  armsRoot.updateMatrixWorld(true);
+  for(const side of['R','L']){
+    const bone=armB['hombro'+side],h=M.userData.hands&&M.userData.hands[side];
+    if(!h){bone.position.set(0,-60,0);continue}
+    const tip=M.localToWorld(_v.set(h.pos[0],h.pos[1],h.pos[2]).clone()),back=_d.set(h.dir[0],h.dir[1],h.dir[2]).normalize().clone();
+    const sh=tip.clone().addScaledVector(back,ARM_L*ARM_S);
+    _q.setFromUnitVectors(DOWN,back.clone().negate());
+    bone.parent.getWorldQuaternion(_q2);
+    bone.quaternion.copy(_q2.clone().invert().multiply(_q).multiply(_q2));
+    bone.position.copy(bone.parent.worldToLocal(sh));
+  }
+}
+// ---- tercera persona: YTLBOT entero de espaldas, sujetando el arma ----
+const R3W=600,R3H=560;
+let body=null;const cache3=[];
+function initBody(gl){
+  const r3=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});r3.setPixelRatio(1);r3.setSize(R3W,R3H,false);r3.outputColorSpace=THREE.SRGBColorSpace;
+  const sc=new THREE.Scene();sc.add(new THREE.HemisphereLight(0xffffff,0x556677,2.2));const l=new THREE.DirectionalLight(0xffffff,2.4);l.position.set(-3,6,-4);sc.add(l);
+  const root=gl.scene,B={};root.traverse(n=>{if(n.isSkinnedMesh)n.frustumCulled=false;if(n.isBone)B[n.name]=n});
+  sc.add(root);root.updateMatrixWorld(true);
+  const rest={};for(const k of['hombroR','hombroL'])rest[k]=B[k].getWorldPosition(new THREE.Vector3());
+  const cam3=new THREE.OrthographicCamera(-3,3,2.8,-2.8,.1,50);cam3.position.set(0,2.5,10);cam3.lookAt(0,2.5,0);
+  const bind={};for(const k in B)bind[k]=B[k].quaternion.clone();
+  body={r3,sc,root,B,rest,cam3,bind};
+}
+function get3(i){if(!cache3[i]){const g=BUILD[i]();g.traverse(n=>{if(n.userData.arm)n.visible=false});g.visible=false;body.root.add(g);cache3[i]=g}return cache3[i]}
+const WS=1.9,T_UP=new THREE.Vector3(0,-1,0);
+function aimArm(bone,from,to,len){
+  const d=to.clone().sub(from),dist=d.length();d.normalize();
+  bone.quaternion.setFromUnitVectors(T_UP,d);bone.scale.set(1,Math.min(1.5,Math.max(.75,dist/len)),1);
+  return from.clone().addScaledVector(d,Math.min(dist,len*bone.scale.y));
+}
+function third(ctx,i,o){
+  if(!body)return null;
+  const {r3,sc,root,B,rest,cam3}=body,wg=get3(i);
+  cache3.forEach((m,k)=>{if(m)m.visible=k===i});
+  const mv=o.moving||0,w=o.walk||0,sw=Math.sin(w*9)*mv;
+  for(const k in B)B[k].scale.set(1,1,1);
+  root.rotation.y=Math.PI+(o.yaw??-.6);
+  B.piernaR.rotation.x=sw*.55;B.piernaL.rotation.x=-sw*.55;B.rodillaR.rotation.x=Math.max(0,-sw)*.5;B.rodillaL.rotation.x=Math.max(0,sw)*.5;
+  B.cadera.position.y=1.62+Math.abs(Math.cos(w*9))*.06*mv;
+  const rc=(o.recoil||0),h=wg.userData.hands||{};
+  // arma: el agarre de la mano derecha queda en (-.55, 2.3, 1.0) del cuerpo
+  const gR=h.R?h.R.pos:[0,-.3,.3],Rt=new THREE.Vector3(-.5,2.35+(o.dip||0),1.0-rc*.18);
+  wg.rotation.set(0,Math.PI,0);wg.scale.setScalar(WS);
+  wg.position.set(Rt.x+gR[0]*WS,Rt.y-gR[1]*WS,Rt.z+gR[2]*WS);
+  root.updateMatrixWorld(true);
+  // brazos en espacio del cuerpo (sin yaw): el torso no gira, asi que las rotaciones locales valen
+  aimArm(B.hombroR,rest.hombroR,Rt,ARM_L);
+  if(h.L){const Lt=new THREE.Vector3(wg.position.x-h.L.pos[0]*WS,wg.position.y+h.L.pos[1]*WS,wg.position.z-h.L.pos[2]*WS);aimArm(B.hombroL,rest.hombroL,Lt,ARM_L)}
+  else B.hombroL.quaternion.setFromAxisAngle(new THREE.Vector3(1,0,0),-.5);
+  const sp=wg.userData.spin;if(sp){spinV+=((o.fire?26:0)-spinV)*.2;spinA+=spinV*.016;sp.rotation.z=spinA}
+  root.updateMatrixWorld(true);
+  r3.render(sc,cam3);
+  ctx.drawImage(r3.domElement,o.x,o.y,o.w,o.h);
+  wg.userData.muzzle.getWorldPosition(V).project(cam3);
+  return{x:o.x+(V.x+1)/2*o.w,y:o.y+(1-V.y)/2*o.h};
+}
+fetch('ytlbot.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(t=>{
+  const parse=()=>new Promise((ok,no)=>new GLTFLoader().parse(t,'',ok,no));
+  return Promise.all([parse(),parse()])}).then(([a,b])=>{initArms(a);initBody(b);window.G3D.model=true}).catch(e=>console.warn('Manos del modelo no disponibles; se usan las simples.',e));
+window.G3D={ok:true,W,H,draw,icon,third,count:BUILD.length,FIT,cam,get,model:false};
 if(window.setGunIcon)for(let i=3;i<BUILD.length;i++)window.setGunIcon(i,icon(i));
 }catch(e){console.warn('Armas 3D no disponibles; se usan las 2D.',e)}
 </script>
