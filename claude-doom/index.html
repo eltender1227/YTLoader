@@ -58,6 +58,9 @@ body.touch #game{touch-action:none}
 #bm{right:3cqw;top:20cqw;width:6cqw;height:6cqw;font-size:1.2cqw}
 #rot{display:none;position:fixed;left:0;right:0;top:0;padding:1.2em;text-align:center;background:#d97757;color:#000;font-weight:700;z-index:9;font-size:14px}
 @media (orientation:portrait){body.touch #rot{display:block}}
+#ov .skins{display:flex;gap:1cqw;align-items:center;font-size:1.3cqw;color:var(--dim)}
+#ov .chip{padding:.5cqw 1.4cqw;border:.2cqw solid #555;color:var(--tx);cursor:pointer}
+#ov .chip.sel{border-color:var(--or);background:rgba(217,119,87,.3);color:#fff}
 </style>
 </head>
 <body>
@@ -171,6 +174,20 @@ function sprCoffee(g){g.strokeStyle='#e8e6e3';g.lineWidth=2;g.fillStyle='#f4efe6
 function sprAmmo(g){g.fillStyle='#d97757';g.beginPath();g.arc(32,44,15,0,7);g.fill();g.strokeStyle='#5a2a1b';g.lineWidth=3;g.stroke();
  g.strokeStyle='#fff3e8';g.lineWidth=3;g.lineCap='round';for(let i=0;i<3;i++){const a=i*Math.PI/3;g.beginPath();g.moveTo(32-Math.cos(a)*8,44-Math.sin(a)*8);g.lineTo(32+Math.cos(a)*8,44+Math.sin(a)*8);g.stroke()}}
 function sprOrb(c1,c2){return g=>{const gr=g.createRadialGradient(32,32,2,32,32,18);gr.addColorStop(0,'#fff');gr.addColorStop(.35,c1);gr.addColorStop(1,c2);g.fillStyle=gr;g.beginPath();g.arc(32,32,18,0,7);g.fill()}}
+function sprAI(kind,label){return g=>{
+ g.strokeStyle=ol;g.lineWidth=3;g.beginPath();g.moveTo(25,54);g.lineTo(22,63);g.moveTo(39,54);g.lineTo(42,63);g.stroke();
+ if(kind==='gpt'){for(let i=0;i<6;i++){g.save();g.translate(32,31);g.rotate(i*Math.PI/3);g.strokeStyle='#0a0a0a';g.lineWidth=9;g.beginPath();g.ellipse(0,-11,7,12,0,0,7);g.stroke();g.strokeStyle='#10a37f';g.lineWidth=5;g.beginPath();g.ellipse(0,-11,7,12,0,0,7);g.stroke();g.restore()}
+  g.fillStyle='#0b3d33';g.beginPath();g.arc(32,31,11,0,7);g.fill()}
+ else{const gr=g.createLinearGradient(6,6,58,58);gr.addColorStop(0,'#4285f4');gr.addColorStop(.55,'#9b72cb');gr.addColorStop(1,'#d96570');
+  g.fillStyle=gr;g.strokeStyle=ol;g.lineWidth=2;g.beginPath();g.moveTo(32,3);g.quadraticCurveTo(32,31,60,31);g.quadraticCurveTo(32,31,32,59);g.quadraticCurveTo(32,31,4,31);g.quadraticCurveTo(32,31,32,3);g.fill();g.stroke()}
+ g.fillStyle='#fff';g.beginPath();g.ellipse(27,31,3.5,4,0,0,7);g.ellipse(37,31,3.5,4,0,0,7);g.fill();
+ g.fillStyle='#e00';g.fillRect(26,31,2,3);g.fillRect(36,31,2,3);
+ g.strokeStyle='#000';g.lineWidth=2;g.beginPath();g.moveTo(22,24);g.lineTo(30,28);g.moveTo(42,24);g.lineTo(34,28);g.stroke();
+ g.fillStyle='#000';g.fillRect(27,38,10,2);
+ g.fillStyle='#000';g.fillRect(14,50,36,10);g.fillStyle=kind==='gpt'?'#10a37f':'#8ab4f8';g.font='bold 8px monospace';g.textAlign='center';g.fillText(label,32,58)}}
+const mkSk=(k,l)=>({bug:u32(mk(sprAI(k,l[0]))),deadline:u32(mk(sprAI(k,l[1]))),meeting:u32(mk(sprAI(k,l[2]))),boss:u32(mk(sprAI(k,l[3])))});
+const SK={gpt:mkSk('gpt',['GPT-3','GPT-4','GPT-5','GPT-∞']),gemini:mkSk('gemini',['Nano','Flash','Pro','Ultra'])};
+let skin='clasico';try{skin=localStorage.getItem('cd_skin')||'clasico'}catch(e){}if(skin!=='gpt'&&skin!=='gemini')skin='clasico';
 const SPR={bug:u32(mk(sprBug)),deadline:u32(mk(sprClock)),meeting:u32(mk(sprMeet)),boss:u32(mk(sprBoss)),
  coffee:u32(mk(sprCoffee)),ammo:u32(mk(sprAmmo)),orbR:u32(mk(sprOrb('#ff4a3a','rgba(255,40,20,0)'))),orbB:u32(mk(sprOrb('#4aa3ff','rgba(60,120,255,0)')))};
 
@@ -249,13 +266,15 @@ const logEl=$('log'),ov=$('ov');
 function msg(t,cls='info'){const d=document.createElement('div');d.className=cls;d.textContent=t;logEl.appendChild(d);while(logEl.children.length>6)logEl.removeChild(logEl.firstChild);setTimeout(()=>d.remove(),6200)}
 const KILLMSG={bug:['✔ Bug resuelto','✔ NullPointerException eliminada','✔ Heisenbug erradicado','✔ Race condition ya no corre'],deadline:['✔ Deadline pospuesto','✔ Entrega a tiempo (por poco)'],meeting:['✔ Reunión cancelada','✔ Esto pudo ser un email'],boss:['✔ ¡EL LUNES HA SIDO DERROTADO!']};
 const VERBS=['Cavilando','Compilando','Refactorizando','Procrastinando','Reunioneando','Pensando','Desplegando','Cafeinando'];
-const keysHTML=TOUCH?`<div class="keys"><b>Izquierda</b> joystick para moverte · <b>Derecha</b> arrastra para mirar<br><b>FUEGO</b> disparar · <b>ARMA</b> cambia /fix y /refactor</div>`:`<div class="keys"><b>WASD</b> moverse · <b>RATÓN / ←→</b> girar · <b>CLIC / ESPACIO</b> disparar<br><b>1</b> /fix · <b>2</b> /refactor (escopeta) · <b>TAB</b> minimapa · <b>M</b> sonido</div>`;
-function showOv(kind){
+const keysHTML=TOUCH?`<div class="keys"><b>Izquierda</b> joystick para moverte · <b>Derecha</b> arrastra para mirar<br><b>FUEGO</b> disparar · <b>ARMA</b> cambia /fix y /refactor</div>`:`<div class="keys"><b>WASD</b> moverse · <b>RATÓN / ←→</b> girar · <b>CLIC / ESPACIO</b> disparar<br><b>1</b> /fix · <b>2</b> /refactor (escopeta) · <b>TAB</b> minimapa · <b>M</b> sonido · <b>K</b> skin enemigos</div>`;
+const skinsHTML=()=>`<div class="skins">Enemigos: ${[['clasico','Clásico'],['gpt','GPT'],['gemini','Gemini']].map(([k,n])=>`<span class="chip${skin===k?' sel':''}" data-skin="${k}">${n}</span>`).join('')}</div>`;
+let ovKind='title';
+function showOv(kind){ovKind=kind;
  ov.className='';
- if(kind==='title')ov.innerHTML=`<h1>CLAUDE <b>DOOM</b></h1><h2>MODO TRABAJO</h2><p>Es lunes. La bandeja de tickets está llena. Limpia la oficina de <b style="color:#7ee787">bugs</b>, <b style="color:#ff7b72">deadlines</b> y <b style="color:#6fa0ff">reuniones</b> inútiles, derrota a <b style="color:#fff">EL LUNES</b> y haz deploy a PROD.</p>${keysHTML}<div class="go">❯ CLIC PARA EMPEZAR</div>`;
+ if(kind==='title')ov.innerHTML=`<h1>CLAUDE <b>DOOM</b></h1><h2>MODO TRABAJO</h2><p>Es lunes. La bandeja de tickets está llena. Limpia la oficina de <b style="color:#7ee787">bugs</b>, <b style="color:#ff7b72">deadlines</b> y <b style="color:#6fa0ff">reuniones</b> inútiles, derrota a <b style="color:#fff">EL LUNES</b> y haz deploy a PROD.</p>${keysHTML}${skinsHTML()}<div class="go">❯ CLIC PARA EMPEZAR</div>`;
  else if(kind==='pause')ov.innerHTML=`<h1>PAUSA</h1><h2>esc para interrumpir</h2>${keysHTML}<div class="go">❯ CLIC PARA CONTINUAR</div>`;
- else if(kind==='dead')ov.innerHTML=`<h1 style="color:#ff5a4a;font-size:5.6cqw">LÍMITE DE SESIÓN ALCANZADO</h1><h2>Tu sesión se reiniciará en 5 horas… o pulsa reintentar</h2><p>Tickets cerrados: ${kills}/${total}</p><div class="go">❯ CLIC O R PARA REINTENTAR</div>`;
- else if(kind==='win'){const m=Math.floor(time/60),s=Math.floor(time%60);ov.innerHTML=`<h1 style="color:#4dff8a">DEPLOY OK</h1><h2>Ascenso conseguido</h2><p>Tickets cerrados: ${kills}/${total}<br>Tiempo: ${m}m ${String(s).padStart(2,'0')}s · Salud: ${Math.max(0,P.hp|0)}%</p><div class="go">❯ CLIC O R PARA JUGAR OTRA VEZ</div>`}
+ else if(kind==='dead')ov.innerHTML=`<h1 style="color:#ff5a4a;font-size:5.6cqw">LÍMITE DE SESIÓN ALCANZADO</h1><h2>Tu sesión se reiniciará en 5 horas… o pulsa reintentar</h2><p>Tickets cerrados: ${kills}/${total}</p>${skinsHTML()}<div class="go">❯ CLIC O R PARA REINTENTAR</div>`;
+ else if(kind==='win'){const m=Math.floor(time/60),s=Math.floor(time%60);ov.innerHTML=`<h1 style="color:#4dff8a">DEPLOY OK</h1><h2>Ascenso conseguido</h2><p>Tickets cerrados: ${kills}/${total}<br>Tiempo: ${m}m ${String(s).padStart(2,'0')}s · Salud: ${Math.max(0,P.hp|0)}%</p>${skinsHTML()}<div class="go">❯ CLIC O R PARA JUGAR OTRA VEZ</div>`}
 }
 function hideOv(){ov.className='hide'}
 const hud={hp:-1,am:-1,tk:'',wp:-1};
@@ -296,6 +315,7 @@ addEventListener('keydown',e=>{
  if(e.code==='Digit1')P.wp=0;if(e.code==='Digit2')P.wp=1;
  if(e.code==='Tab')minimap=!minimap;
  if(e.code==='KeyM')muted=!muted;
+ if(e.code==='KeyK'){const o=['clasico','gpt','gemini'];setSkin(o[(o.indexOf(skin)+1)%3]);msg('● Skin de enemigos: '+skin,'info')}
  if(e.code==='KeyR'&&(state==='dead'||state==='win'))startGame();
  if((e.code==='Enter')&&state!=='play')ovAction();
 });
@@ -304,7 +324,8 @@ addEventListener('blur',()=>{for(const k in keys)keys[k]=false;fireHeld=false;if
 function ovAction(){audio();if(AC&&AC.state==='suspended')AC.resume();
  if(state==='title'||state==='dead'||state==='win')startGame();else if(state==='pause')resume();
  if(!TOUCH)try{const r=cv.requestPointerLock&&cv.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
-ov.addEventListener('click',ovAction);
+const setSkin=k=>{skin=k;try{localStorage.setItem('cd_skin',k)}catch(e){}};
+ov.addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.skin;if(k){e.stopPropagation();setSkin(k);showOv(ovKind);return}ovAction()});
 cv.addEventListener('mousedown',e=>{if(state!=='play')return;if(!locked){try{const r=cv.requestPointerLock&&cv.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(_){}}fireHeld=true});
 addEventListener('mouseup',()=>{fireHeld=false});
 addEventListener('wheel',e=>{if(state==='play')P.wp=P.wp?0:1},{passive:true});
@@ -406,7 +427,7 @@ function render(){
   for(let y=y0;y<=y1;y++){buf[y*W+x]=shade(tex[((tp&63)<<6)|tx],fi);tp+=step}}
  // sprites
  const list=[];
- for(const e of enemies){let sc=e.c.scale,dk=1;if(e.dead){sc*=Math.max(.18,.45-e.dieT*.5);dk=.45}list.push({x:e.x,y:e.y,tex:SPR[e.c.spr],sc,dk,tint:e.flash>0?90:0})}
+ for(const e of enemies){let sc=e.c.scale,dk=1;if(e.dead){sc*=Math.max(.18,.45-e.dieT*.5);dk=.45}list.push({x:e.x,y:e.y,tex:(SK[skin]||SPR)[e.c.spr],sc,dk,tint:e.flash>0?90:0})}
  for(const k of pickups)if(!k.got)list.push({x:k.x,y:k.y,tex:SPR[k.k],sc:.55,dk:1,tint:0,bob:Math.sin(time*3+k.x)*.04});
  for(const p of projs)list.push({x:p.x,y:p.y,tex:SPR[p.spr],sc:.4,dk:1,tint:0,glow:1,lift:.1});
  for(const s of list){const dx=s.x-px,dy=s.y-py;s.d=dx*dx+dy*dy}
