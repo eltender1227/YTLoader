@@ -513,9 +513,10 @@ let dlDisk=false;
 function capGB(){return CAP+player.usb*5+(player.disk||(dl>0&&dlDisk)?DL_GB:0)}
 function noSpace(){if(nsT>0)return;nsT=2;SFX.empty();say('¡Sin espacio! Tienes '+(capGB()-usedGB())+' GB libres de '+capGB()+' GB.',2.5)}
 function dlSpeed(){ // más vida = más rápido; cada ventana abierta (spam o smart) la frena un 10%
-  return (.5+player.hp/100)/(1+.1*(popups.length+smarts.length))}
+  return 1.7*(.5+player.hp/100)/(1+.1*(popups.length+smarts.length))}
 function startDownload(){
   if(state!=='play'||dl>0)return;
+  if(dlCool>0){say('La descarga se está enfriando: espera '+Math.ceil(dlCool)+' s.',2);return}
   if(!player.disk&&capGB()-usedGB()<DL_GB){say('Necesitas 15 GB libres (tienes '+(capGB()-usedGB())+') o un DISCO de 15 GB para descargar.',3);return}
   dlDisk=player.disk;player.disk=false;dl=DL_TIME;dlHp=player.hp;mouseDown=false;reloadT=0;tone('sawtooth',300,900,.4,.1);
   for(const e of ents)if(!e.node)e.awake=true;
@@ -529,6 +530,8 @@ function selectWeapon(i){if(i===player.w||!player.has[i]||dl>0||capLock>0)return
 let shake=0,avFx=0,time=0,walkT=0,moving=0,recoil=0,flash=0,flashR=0,flashG=0,faceHurt=0,look=0,lookT=0,banner=0,winT=0,lowWarned=false;
 let sensM=1,sensT=1;try{const c=JSON.parse(localStorage.getItem('ytlbot_cfg')||'{}');if(c.m>0)sensM=c.m;if(c.t>0)sensT=c.t}catch(e){}
 function saveCfg(){try{localStorage.setItem('ytlbot_cfg',JSON.stringify({m:sensM,t:sensT}))}catch(e){}}
+let SZ=null,dlCool=0,szSeen=false;
+function inSafe(){return !!SZ&&Math.hypot(player.x-SZ.x,player.y-SZ.y)<SZ.r}
 let showMap=false,mouseDown=false,mouseDX=0,wasLocked=false,muted=false;
 let msg='',msgT=0;
 const keys={};
@@ -537,13 +540,13 @@ function say(t,d=4){msg=t;msgT=d}
 
 function loadLevel(i){
   const L=LEVELS[i],rows=L.map,w=Math.max(...rows.map(r=>r.length)),h=rows.length;
-  grid=[];ents=[];shots=[];items=[];kills=0;total=0;boss=null;MW=w;MH=h;let gi=0;
+  grid=[];ents=[];shots=[];items=[];kills=0;total=0;boss=null;MW=w;MH=h;let gi=0;SZ=null;
   for(let y=0;y<h;y++){grid[y]=[];for(let x=0;x<w;x++){
     let ch=rows[y][x]||'#';
     if((y===0||x===0||y===h-1||x===w-1)&&!'#BRX'.includes(ch))ch='#';
     grid[y][x]={'#':1,B:2,R:3,X:4}[ch]||0;
     const cx=x+.5,cy=y+.5;
-    if(ch==='P'){player.x=cx;player.y=cy}
+    if(ch==='P'){player.x=cx;player.y=cy;SZ={x:cx,y:cy,r:2}}
     else if(ET[ch]){const e={k:ch,x:cx,y:cy,...ET[ch],awake:false,cd:1+Math.random()*1.5,atk:0,hurt:0,dying:0,ph:Math.random()*6};
       e.max=e.hp;ents.push(e);total++;if(ET[ch].boss){boss=e;e.home=[cx,cy]}}
     else if('hakmdul'.includes(ch))items.push({k:ch,x:cx,y:cy})
@@ -728,9 +731,9 @@ function kill(e){
   else if(Math.random()<.4){const q=QUIPS[e.k]||QUIPS.K;say(q[Math.random()*q.length|0],2.2)}
 }
 function hurtPlayer(n){
-  if(state!=='play')return;
+  if(state!=='play'||inSafe())return;
   player.hp=Math.max(0,player.hp-n);flashR=.5;faceHurt=.5;SFX.hurt();
-  if(dl>0){dl=0;tone('sawtooth',600,120,.4,.12);say(dlDisk?'¡Te han dado! Descarga cancelada y has perdido el DISCO de 15 GB.':'¡Te han dado! Descarga cancelada.',4)}
+  if(dl>0){dl=0;dlCool=15;tone('sawtooth',600,120,.4,.12);say(dlDisk?'¡Te han dado! Descarga cancelada y has perdido el DISCO de 15 GB.':'¡Te han dado! Descarga cancelada.',4)}
   if(player.hp<=0&&player.av){ // el ANTIVIRUS te salva
     player.av=false;player.hp=40;mouseDown=false;
     for(const k of['pt','pd'])player.pw[k]=Math.max(player.pw[k],3);
@@ -837,12 +840,13 @@ function update(dt){
   if(len>0){mx/=len;my/=len;walkT+=dt;moving=Math.min(1,moving+dt*5)}else moving=Math.max(0,moving-dt*5);
   const sp=3.3*dt*(keys.ShiftLeft||keys.ShiftRight?1.4:1)*(player.pw.pt>0?1.6:1)*(player.pw.ft>0?.55:1);
   tryMove(player,player.x+mx*sp,player.y+my*sp,.25);
-  nsT-=dt;
+  nsT-=dt;if(dl<=0&&dlCool>0)dlCool=Math.max(0,dlCool-dt);
+  if(!szSeen&&inSafe()&&state==='play'&&time>4){szSeen=true;say('Estás en la ZONA SEGURA (el suelo verde): nada puede hacerte daño aquí. Ideal para descargar.',5)}
   while(score>=lifeAt){lifeAt+=2000;addLife('¡'+(lifeAt-2000)+' puntos!')}
   if(player.fav){favT-=dt;if(favT<=0){favT=5;for(const e of ents)if(!e.node)e.awake=true}}
   if(dl>0){const v=dlSpeed();dl-=dt*v;player.hp=Math.min(100,player.hp+(100-dlHp)/DL_TIME*dt*v);
     for(const e of ents)if(!e.node)e.awake=true;
-    if(dl<=0){dl=0;SFX.power();const n=popups.length+smarts.length;popups=[];smarts=[];smartHush();say('¡Descarga completada! Batería recuperada'+(n?' y '+n+' ventanas eliminadas.':'.'),3.5)}}
+    if(dl<=0){dl=0;dlCool=15;SFX.power();const n=popups.length+smarts.length;popups=[];smarts=[];smartHush();say('¡Descarga completada! Batería recuperada'+(n?' y '+n+' ventanas eliminadas.':'.'),3.5)}}
   if(reloadT>0){reloadT-=dt;if(reloadT<=0){reloadT=0;finishReload()}}
   if(boomFx)boomFx.t-=dt;
   player.cool-=dt;recoil=Math.max(0,recoil-dt*6);flash-=dt;swapT=Math.max(0,swapT-dt);
@@ -861,6 +865,7 @@ function update(dt){
     const wob=Math.sin(time*1.6+e.ph)*.6;
     const vx=(dx/d*want-dy/d*wob)*e.speed*dt,vy=(dy/d*want+dx/d*wob)*e.speed*dt;
     tryMove(e,e.x+vx,e.y+vy,.3);
+    if(SZ){const ex=e.x-SZ.x,ey=e.y-SZ.y,dd=Math.hypot(ex,ey),lim=SZ.r+.2;if(dd<lim&&dd>1e-3){const nx=SZ.x+ex/dd*lim,ny=SZ.y+ey/dd*lim;if(!hits(nx,ny,.3)){e.x=nx;e.y=ny}}}
     if(e.melee&&d<.9){e.atk-=dt;if(e.atk<=0){hurtPlayer(e.dmg);e.atk=.8;if(e.k==='s'&&state==='play'&&Math.random()<.35)openSmart()}}
     if(e.bite&&d<.9){e.atk-=dt;if(e.atk<=0){hurtPlayer(e.bite);e.atk=.8}} // el SPAM también golpea de cerca
     if(e===boss&&e.k==='K'&&see){e.rcd=(e.rcd??5)-dt;if(e.rcd<=0&&player.locked<=0){e.rcd=8+Math.random()*3;SFX.eshot();say('¡Te lanza un RANSOMWARE que te persigue! ¡Dispárale para destruirlo!',3);
@@ -888,7 +893,7 @@ function update(dt){
     if(s.ransom){s.life-=dt;if(s.life<=0)s.dead=1;const want=Math.atan2(player.y-s.y,player.x-s.x),cur=Math.atan2(s.vy,s.vx);let da=want-cur;da=Math.atan2(Math.sin(da),Math.cos(da));
       const na=cur+Math.max(-2.4*dt,Math.min(2.4*dt,da));s.vx=Math.cos(na)*3.2;s.vy=Math.sin(na)*3.2}
     s.x+=s.vx*dt;s.y+=s.vy*dt;
-    if(solid(s.x,s.y))s.dead=1;else if(Math.hypot(s.x-player.x,s.y-player.y)<(s.ransom?.7:.35)){s.dead=1;hurtPlayer(s.dmg);if(s.spam&&state==='play')openSpam(3,true);if(s.ransom&&state==='play')ransomLock('¡Te ha cifrado! 10 segundos bloqueado... o paga 200 puntos con ENTER.')}}
+    if(solid(s.x,s.y))s.dead=1;else if(Math.hypot(s.x-player.x,s.y-player.y)<(s.ransom?.7:.35)){s.dead=1;if(inSafe())continue;hurtPlayer(s.dmg);if(s.spam&&state==='play')openSpam(3,true);if(s.ransom&&state==='play')ransomLock('¡Te ha cifrado! 10 segundos bloqueado... o paga 200 puntos con ENTER.')}}
   shots=shots.filter(s=>!s.dead);
   for(const it of items){if(Math.hypot(it.x-player.x,it.y-player.y)<.55){
     if(PW[it.k]){if(player.pw[it.k]<=0&&usedGB()+(it.k==='pv'?2+2*owned().length:2)>capGB())noSpace();else{player.pw[it.k]=PW[it.k].dur;it.dead=1;flashG=.3;SFX.power();say(PW[it.k].msg+(it.k==='pv'?' ('+(2+2*owned().length)+' GB)':' (2 GB)'),it.k==='pv'?5:3);if(it.k[0]==='f')SFX.hurt()}}
@@ -936,7 +941,9 @@ function render3D(){
     let fx=player.x+rd*(dX-plX),fy=player.y+rd*(dY-plY);const sx=rd*2*plX/W,sy=rd*2*plY/W,yc=H-1-y;
     for(let x=0;x<W;x++){
       const u=fx-Math.floor(fx),v=fy-Math.floor(fy),line=u<.05||v<.05;
-      PX[y*W+x]=line?col(40,110,80,f):(((Math.floor(fx)+Math.floor(fy))&1)?col(30,33,40,f):col(22,25,31,f));
+      let fc=line?col(40,110,80,f):(((Math.floor(fx)+Math.floor(fy))&1)?col(30,33,40,f):col(22,25,31,f));
+      if(SZ){const dz=Math.hypot(fx-SZ.x,fy-SZ.y);if(dz<SZ.r)fc=dz>SZ.r-.14?col(150,255,170,Math.max(.5,f)):(((Math.floor(fx*2)+Math.floor(fy*2))&1)?col(18,95,52,f):col(26,120,66,f))}
+      PX[y*W+x]=fc;
       PX[yc*W+x]=(u<.03||v<.03)?col(25,50,80,f):col(10,13,22,f);
       fx+=sx;fy+=sy;
     }
@@ -1101,7 +1108,7 @@ function drawOverlays(){
   if(avFx>0){const r=(1-avFx)*720;g.strokeStyle=`rgba(81,207,102,${avFx})`;g.lineWidth=40*avFx+4;g.beginPath();g.arc(480,240,r,0,7);g.stroke();
     g.fillStyle=`rgba(81,207,102,${avFx*.35})`;g.fillRect(0,0,960,480)}
   let py=12;g.textAlign='left';g.font='10px '+FONT;
-  if(player.disk||(dl<=0&&capGB()-usedGB()>=DL_GB)){const t=player.disk?'DISCO 15GB · F: DESCARGAR':'15 GB LIBRES · F: DESCARGAR',w=g.measureText(t).width+20;g.fillStyle='rgba(0,0,0,.6)';rr(g,12,py,w,24,6);g.fill();g.fillStyle='#dee2e6';g.fillText(t,22,py+17);py+=30}
+  if(player.disk||(dl<=0&&capGB()-usedGB()>=DL_GB)){const t=dlCool>0?'DESCARGA LISTA EN '+Math.ceil(dlCool)+' s':player.disk?'DISCO 15GB · F: DESCARGAR':'15 GB LIBRES · F: DESCARGAR',w=g.measureText(t).width+20;g.fillStyle='rgba(0,0,0,.6)';rr(g,12,py,w,24,6);g.fill();g.fillStyle='#dee2e6';g.fillText(t,22,py+17);py+=30}
   {const u=usedGB(),c=capGB(),x0=736,y0=446;g.fillStyle='rgba(0,0,0,.6)';rr(g,x0,y0,212,26,6);g.fill();
     g.fillStyle='#343a40';g.fillRect(x0+8,y0+17,196,5);g.fillStyle=u/c>.8?'#ff6b6b':'#4dabf7';g.fillRect(x0+8,y0+17,196*Math.min(1,u/c),5);
     g.font='8px '+FONT;g.fillStyle='#ced4da';g.textAlign='left';g.fillText('ESPACIO '+u+'/'+c+' GB',x0+8,y0+12);g.font='10px '+FONT}
@@ -1113,6 +1120,7 @@ function drawOverlays(){
     g.font='12px '+FONT;g.fillStyle='#d3f9d8';const v=dlSpeed(),nw=popups.length+smarts.length;g.fillText((p*DL_GB).toFixed(1)+' / '+DL_GB+' GB  ·  '+Math.ceil(dl/v)+' s  ·  x'+v.toFixed(2),480,300);
     g.font='9px '+FONT;g.fillStyle='#8ce99a';g.fillText('VIDA '+Math.ceil(player.hp)+'% ACELERA'+(nw?'  ·  '+nw+' VENTANAS FRENAN':''),480,322);g.font='12px '+FONT;
     if((time*3|0)%2){g.fillStyle='#ff6b6b';g.fillText('UBICACION ENVIADA · SI TE DAN SE CANCELA',480,350)}g.textAlign='left'}
+  if(inSafe()&&state==='play'){const t='ZONA SEGURA',w=g.measureText(t).width+20;g.fillStyle='rgba(0,0,0,.6)';rr(g,12,py,w,24,6);g.fill();g.fillStyle='#8ce99a';g.fillText(t,22,py+17);py+=30}
   if(player.av||player.fav){const t='ANTIVIRUS LISTO',w=g.measureText(t).width+20;g.fillStyle='rgba(0,0,0,.6)';rr(g,12,py,w,24,6);g.fill();g.fillStyle='#51cf66';g.fillText(t,22,py+17);py+=30}
   for(const k in PW)if(player.pw[k]>0){const t=PW[k].name+' '+Math.ceil(player.pw[k])+'s',w=g.measureText(t).width+20;
     g.fillStyle='rgba(0,0,0,.6)';rr(g,12,py,w,24,6);g.fill();g.fillStyle=PW[k].col;g.fillText(t,22,py+17);py+=30}
@@ -1188,7 +1196,7 @@ function titleScreen(){
   drawTitleArt();
 }
 function startLevel(i){
-  levelIdx=i;loadLevel(i);player.locked=0;smarts=[];smartHush();capLock=0;popups=[];player.pw={pt:0,pd:0,ft:0,fd:0,pv:0};player.av=!!levelStart.av;player.fav=!!levelStart.fav;player.usb=levelStart.usb||0;favT=5;player.disk=!!levelStart.disk;dl=0;avFx=0;player.hp=levelStart.hp;player.ammo=levelStart.ammo;score=levelStart.score;
+  levelIdx=i;loadLevel(i);dlCool=0;player.locked=0;smarts=[];smartHush();capLock=0;popups=[];player.pw={pt:0,pd:0,ft:0,fd:0,pv:0};player.av=!!levelStart.av;player.fav=!!levelStart.fav;player.usb=levelStart.usb||0;favT=5;player.disk=!!levelStart.disk;dl=0;avFx=0;player.hp=levelStart.hp;player.ammo=levelStart.ammo;score=levelStart.score;
   {const lh=levelStart.has||[],lm=levelStart.mag||[];player.has=WEAPONS.map((_,i)=>i===0||!!lh[i]);player.mag=WEAPONS.map((_,i)=>player.has[i]?(lm[i]|0):0)}player.mag[0]=MAG[0];reloadT=0;player.w=player.has[levelStart.w|0]?levelStart.w|0:0;swapT=0;
   lives=levelStart.lives||3;lifeAt=levelStart.lifeAt||Math.max(2000,(Math.floor((levelStart.score||0)/2000)+1)*2000);
   window.Y3D?.play('Saludar',true);
