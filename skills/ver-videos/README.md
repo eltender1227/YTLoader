@@ -1,3 +1,5 @@
+<img src="icono.png" alt="Icono de Ver videos" width="128">
+
 # Skill «Ver videos» (Claude · ChatGPT · Gemini · Grok)
 
 Permite que una IA «vea» el video de un enlace: **datos + transcripción con tiempos + fotogramas**, sacados con el motor de YTLoader (`ytl_mds`, yt-dlp y ffmpeg). Respeta el bloqueo de contenido para adultos de YTLoader.
@@ -24,3 +26,6 @@ Crea `video/resumen.md`, `video/fotogramas/*.jpg` y `video/resultado.json`. Opci
 - Sin subtítulos no hay transcripción (no incluye Whisper; YTLoader sí lo usa en su interfaz).
 - Los fotogramas son muestras, no el video completo; el audio no se analiza más que por sus subtítulos.
 - Probado con enlaces directos a `.mp4` y el procesado de subtítulos; el camino de YouTube depende de yt-dlp y de tu red.
+
+## Icono
+`icono.png` (512×512) e `icono-128.png` sirven para el GPT de ChatGPT, el Gem de Gemini, el perfil de Grok y la skill de Claude.
