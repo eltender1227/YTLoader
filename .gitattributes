@@ -1,3 +1,5 @@
 # Librerias de terceros (three.js): que GitHub no las cuente en la barra de lenguajes
 ytlbot-antivirus/app/src/main/assets/three.module.js linguist-vendored
 ytlbot-antivirus/app/src/main/assets/addons/** linguist-vendored
+juego/three.module.js linguist-vendored
+juego/addons/** linguist-vendored

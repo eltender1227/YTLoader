@@ -44,6 +44,7 @@ pyinstaller --noconfirm --clean --onefile \
     --add-data "$RAIZ/banner.png:." \
     --add-data "$RAIZ/icon.ico:." \
     --add-data "$RAIZ/idiomas:idiomas" \
+    --add-data "$RAIZ/juego:juego" \
     "${OPCIONES[@]}" --collect-all yt_dlp --collect-all yt_dlp_ejs \
     --collect-submodules mutagen --collect-submodules ytl_mds \
     --add-data "$RAIZ/ytl_mds/bloqueo_dominios.txt:ytl_mds" \

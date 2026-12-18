@@ -58,6 +58,7 @@ import math
 import shutil
 import subprocess
 import sys
+import base64
 import tempfile
 import threading
 import time
@@ -74,7 +75,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 APP_TITLE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.3.5"                # ← sube este número en cada versión nueva
+APP_VERSION = "1.3.6"                # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
@@ -9787,12 +9788,1222 @@ class InstalarExtension:
             messagebox.showerror(APP_TITLE, f"No se pudo abrir el navegador:\n{exc}", parent=self.win)
 
 
+# ── Juego «YTLBOT: Anticlickfix»: se ofrece cuando una descarga va lenta (y está en Herramientas) ──
+def carpeta_juego() -> Path | None:
+    for c in [APP_DIR / "juego"] + ([Path(sys._MEIPASS) / "juego"] if hasattr(sys, "_MEIPASS") else []):
+        if (c / "index.html").is_file():
+            return c
+    return None
+
+
+_SERVIDOR_JUEGO: dict = {}
+# Cómo va la descarga, para la barra de arriba del juego (lo rellena App.update_global_progress)
+PROGRESO_JUEGO: dict = {"activa": False, "texto": "", "pct": None, "hechos": 0, "total": 0, "companero": "ytlbot"}
+
+# Compañeros de descarga (se eligen en el asistente y en Ver): YTLBOT o YTLBETTY, su versión femenina
+COMPANEROS = {"ytlbot": ("YTLBOT", "El de los videos: tranquilo, ordenado y protector. «Pega el enlace. Yo me encargo "
+                                   "del resto.»"),
+              "ytlbetty": ("YTLBETTY", "La de la música: alegre, inquieta y siempre con sus audífonos. «¡Pégalo, dale "
+                                       "play y a bailar!»")}
+
+# Convierte el modelo de YTLBOT en YTLBETTY: colores rosa y morado, audífonos, coleta de cables, lazo y pestañas.
+# Las piezas se colocan según dónde están de verdad la pantalla y la cara, y se pegan al hueso de la cabeza.
+_BETTY_JS = """
+function ponerBetty(THREE, raiz, esc) {
+  const K = {cuerpo: 0xb43dd6, acento: 0xff5fb0, cara: 0xff8fd0, cascos: 0x2a1840};
+  raiz.traverse(o => { if (!o.isMesh) return; o.material = o.material.clone(); const n = o.material.name;
+    if (n === 'azul') o.material.color.setHex(K.cuerpo);
+    if (n === 'amarillo') o.material.color.setHex(K.acento);
+    if (n === 'verde') { o.material.color.setHex(K.cara); if (o.material.emissive) o.material.emissive.setHex(K.cara); } });
+  raiz.updateMatrixWorld(true);
+  const caja = nombre => { const b = new THREE.Box3(), v = new THREE.Vector3();
+    raiz.traverse(o => { if (!o.isSkinnedMesh || o.material.name !== nombre) return;
+      for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+        o.getVertexPosition(i, v); o.applyBoneTransform(i, v); o.localToWorld(v); b.expandByPoint(v); } });
+    return b; };
+  const todo = new THREE.Box3();
+  for (const m of ['blanco', 'gris', 'marco', 'pantalla', 'azul', 'amarillo']) todo.union(caja(m));
+  const H = todo.max.y - todo.min.y, pant = caja('pantalla'), cara = caja('verde');
+  const pc = pant.getCenter(new THREE.Vector3()), pw = pant.max.x - pant.min.x, ph = pant.max.y - pant.min.y;
+  const cabW = pw * 1.28, cabZ = pant.max.z - H * .17, piezas = [];
+  const mat = c => new THREE.MeshStandardMaterial({color: c, roughness: .45, metalness: .1});
+  const add = (geo, m, pos, rot) => { const p = new THREE.Mesh(geo, typeof m === 'number' ? mat(m) : m);
+    p.position.copy(pos); if (rot) p.rotation.set(...rot); esc.add(p); piezas.push(p); return p; };
+  const R = cabW * .58, cc = new THREE.Vector3(pc.x, pc.y + ph * .05, cabZ);
+  add(new THREE.TorusGeometry(R, H * .016, 10, 40, Math.PI), K.cascos, cc);
+  for (const lado of [-1, 1]) {
+    add(new THREE.CylinderGeometry(H * .062, H * .062, H * .045, 28), K.cascos, cc.clone().add(new THREE.Vector3(lado * R, 0, 0)), [0, 0, Math.PI / 2]);
+    add(new THREE.CylinderGeometry(H * .04, H * .04, H * .05, 28), K.acento, cc.clone().add(new THREE.Vector3(lado * (R + H * .012), 0, 0)), [0, 0, Math.PI / 2]);
+  }
+  const nuca = new THREE.Vector3(pc.x + cabW * .3, pc.y + ph * .35, cabZ - H * .1);
+  for (const j of [0, 1, 2]) {
+    const d = (j - 1) * H * .02, curva = new THREE.CatmullRomCurve3([
+      nuca.clone().add(new THREE.Vector3(0, d, 0)), nuca.clone().add(new THREE.Vector3(H * .12, H * .06 + d, -H * .02)),
+      nuca.clone().add(new THREE.Vector3(H * .2, -H * .04 + d, -H * .03)),
+      nuca.clone().add(new THREE.Vector3(H * .22 + d, -H * .2 - j * H * .03, -H * .02))]);
+    add(new THREE.TubeGeometry(curva, 40, H * .013, 8), j === 1 ? K.acento : K.cuerpo, new THREE.Vector3());
+    add(new THREE.BoxGeometry(H * .035, H * .05, H * .035), 0xd8dde6, curva.getPoint(1));
+  }
+  add(new THREE.SphereGeometry(H * .03, 16, 12), K.acento, nuca);
+  const lz = new THREE.Vector3(pc.x - cabW * .3, pc.y + ph * .62, pant.max.z - H * .04);
+  for (const lado of [-1, 1]) add(new THREE.ConeGeometry(H * .04, H * .075, 4), K.acento, lz.clone().add(new THREE.Vector3(lado * H * .035, 0, 0)), [0, 0, lado * Math.PI / 2]);
+  add(new THREE.SphereGeometry(H * .02, 12, 10), K.cuerpo, lz);
+  const cw = cara.max.x - cara.min.x;
+  for (const ox of [cara.min.x + cw * .12, cara.max.x - cw * .12])
+    for (const k of [-1, 0, 1])
+      add(new THREE.BoxGeometry(H * .006, H * .028, H * .004), new THREE.MeshBasicMaterial({color: K.cara}),
+          new THREE.Vector3(ox + k * H * .014, cara.max.y + H * .016, cara.max.z + H * .004), [0, 0, -k * .45]);
+  const cabeza = raiz.getObjectByName('cabeza');
+  if (cabeza) for (const p of piezas) cabeza.attach(p);       // así se mueven con la cabeza al animarse
+}
+"""
+
+# Barra que se añade arriba del juego al servirlo: pregunta a YTLoader cada segundo cómo va la descarga
+_BARRA_JUEGO = """
+<style>
+#ytl-flecha{position:absolute;left:50%;top:-4px;margin-left:-6px;width:0;height:0;border-left:6px solid transparent;
+ border-right:6px solid transparent;border-top:10px solid #ffd23f;filter:drop-shadow(0 0 3px #ffd23f);
+ animation:ytl-cae 1.1s ease-in infinite}
+#ytl-flecha::before{content:'';position:absolute;left:-2px;top:-17px;width:4px;height:8px;background:#ffd23f}
+@keyframes ytl-cae{0%{transform:translateY(0);opacity:0}20%{opacity:1}75%{transform:translateY(30px);opacity:1}
+ 100%{transform:translateY(34px) scale(.3);opacity:0}}
+#ytl-bot.recibe{animation:ytl-salto 1.1s ease-in-out infinite}
+@keyframes ytl-salto{0%,70%{transform:translateY(0)}80%{transform:translateY(2px) scaleY(.94)}90%{transform:translateY(-2px)}}
+</style>
+<div id="ytl-barra" style="position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;
+ display:none;pointer-events:none;min-width:360px;max-width:92vw;padding:4px 12px 6px 6px;border-radius:8px;
+ background:rgba(8,20,45,.82);border:1px solid #2f6fd6;color:#fff;font:12px/1.3 'Segoe UI',system-ui,sans-serif;
+ text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.5);align-items:center;gap:8px">
+ <div style="position:relative;width:52px;height:52px;flex:none">
+  <canvas id="ytl-bot" width="104" height="104" style="width:52px;height:52px"></canvas>
+  <div id="ytl-flecha" style="display:none"></div></div>
+ <div style="flex:1;min-width:0">
+ <div id="ytl-texto"></div>
+ <div style="height:5px;margin-top:4px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden">
+  <div id="ytl-relleno" style="height:100%;width:0;background:#ffd23f;transition:width .8s"></div></div>
+ <div id="ytl-ayuda" style="margin-top:3px;font-size:10px;opacity:.65"></div>
+ </div>
+</div>
+<script type="module">
+// YTLBOT pequeño de la barra: el mismo modelo 3D del juego. Descargando: le cae una flecha al pecho; al terminar, baila.
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+""" + _BETTY_JS + """
+const lienzo = document.getElementById('ytl-bot');
+window.YTL_BOT = {modo: 'descarga'};
+try {
+  const r = new THREE.WebGLRenderer({canvas: lienzo, alpha: true, antialias: true});
+  r.setPixelRatio(1); r.outputColorSpace = THREE.SRGBColorSpace;
+  const escena = new THREE.Scene();
+  escena.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.0));
+  const luz = new THREE.DirectionalLight(0xffffff, 2.4); luz.position.set(2, 4, 6); escena.add(luz);
+  const cam = new THREE.PerspectiveCamera(30, 1, .01, 1000);
+  const t = await (await fetch('ytlbot.json')).text();
+  let compa = 'ytlbot';
+  try { compa = (await (await fetch('/progreso', {cache: 'no-store'})).json()).companero || 'ytlbot'; } catch (e) {}
+  new GLTFLoader().parse(t, '', gl => {
+    const raiz = gl.scene, box = new THREE.Box3().setFromObject(raiz), s = box.getSize(new THREE.Vector3()),
+          c = box.getCenter(new THREE.Vector3());
+    raiz.position.set(-c.x, -box.min.y, -c.z); escena.add(raiz);
+    if (compa === 'ytlbetty') ponerBetty(THREE, raiz, escena);
+    cam.position.set(0, s.y * .55, s.y * 2.3); cam.lookAt(0, s.y * .5, 0);
+    const mezcla = new THREE.AnimationMixer(raiz), acc = {}; let actual = null, modo = '';
+    for (const cl of gl.animations) acc[cl.name] = mezcla.clipAction(cl);
+    const poner = n => { const a = acc[n]; if (!a || a === actual) return; a.reset().play();
+                         if (actual) a.crossFadeFrom(actual, .3, false); actual = a; };
+    const reloj = new THREE.Clock(); let acum = 0;
+    (function cuadro() {
+      requestAnimationFrame(cuadro);
+      const dt = reloj.getDelta(); acum += dt;
+      if (document.getElementById('ytl-barra').style.display === 'none' || acum < 1 / 30) return;
+      if (modo !== window.YTL_BOT.modo) { modo = window.YTL_BOT.modo; poner(modo === 'fin' ? 'Bailar' : 'Reposo'); }
+      mezcla.update(acum); acum = 0;
+      raiz.rotation.y = modo === 'fin' ? 0 : Math.sin(reloj.elapsedTime * 1.3) * .35;
+      r.render(escena, cam);
+    })();
+  });
+} catch (e) { console.warn('YTLBOT de la barra:', e); lienzo.style.display = 'none'; }
+</script>
+<script>
+(function () {
+  const barra = document.getElementById('ytl-barra'), texto = document.getElementById('ytl-texto'),
+        relleno = document.getElementById('ytl-relleno'), ayuda = document.getElementById('ytl-ayuda'),
+        flecha = document.getElementById('ytl-flecha'), bot = document.getElementById('ytl-bot');
+  async function mirar() {
+    try {
+      const p = await (await fetch('/progreso', {cache: 'no-store'})).json();
+      ayuda.textContent = p.ayuda || '';
+      if (!p.total) { barra.style.display = 'none'; return; }
+      barra.style.display = 'flex';
+      const bajando = !!p.activa;
+      flecha.style.display = bajando ? 'block' : 'none';
+      bot.classList.toggle('recibe', bajando);
+      window.YTL_BOT = {modo: bajando ? 'descarga' : 'fin'};
+      if (p.activa) {
+        texto.textContent = '\\u2B07 ' + p.texto;
+        relleno.style.background = '#ffd23f';
+        relleno.style.width = (p.pct == null ? 100 : p.pct) + '%';
+        relleno.style.opacity = p.pct == null ? .45 : 1;
+      } else {
+        texto.textContent = '\\u2705 ' + p.fin;
+        relleno.style.background = '#3ddc84'; relleno.style.width = '100%'; relleno.style.opacity = 1;
+      }
+    } catch (e) { barra.style.display = 'none'; }  // YTLoader cerrado
+  }
+  mirar(); setInterval(mirar, 1000);
+})();
+</script>
+"""
+
+
+def _abrir_ventana_juego(url: str) -> None:
+    """El juego en una ventana propia a pantalla completa, sin barras de navegador (Edge/Chrome en modo app).
+    Con su propio perfil, para que se abra aparte aunque el navegador ya esté abierto."""
+    perfil = DATOS_DIR / "juego_navegador"
+    for _nombre, exe, _pagina in navegadores_instalados():
+        if any(n in exe.lower() for n in ("msedge", "chrome", "chromium", "brave")):
+            try:
+                subprocess.Popen([exe, f"--app={url}", "--start-fullscreen", f"--user-data-dir={perfil}",
+                                  "--no-first-run", "--no-default-browser-check"], close_fds=True)
+                return
+            except OSError:
+                continue
+    webbrowser.open(url)                 # sin Edge ni Chrome: en el navegador de siempre
+
+
+def abrir_juego(parent=None) -> None:
+    """Abre el juego a pantalla completa. Se sirve desde 127.0.0.1 porque el navegador no carga el modelo 3D
+    ni los módulos de JavaScript desde file://. Solo escucha en este equipo, nadie de fuera puede entrar."""
+    carpeta = carpeta_juego()
+    if carpeta is None:
+        messagebox.showinfo(APP_TITLE, "Esta versión de YTLoader no trae el juego YTLBOT: Anticlickfix.", parent=parent)
+        return
+    try:
+        if "puerto" not in _SERVIDOR_JUEGO:
+            import functools
+            import http.server
+
+            class _Juego(http.server.SimpleHTTPRequestHandler):
+                # en Windows el registro a veces dice que .js es texto y el navegador no lo ejecuta
+                extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+                                  ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
+                                  ".html": "text/html", ".woff2": "font/woff2"}
+
+                def _enviar(self, cuerpo: bytes, tipo: str) -> None:
+                    self.send_response(200)
+                    self.send_header("Content-Type", tipo)
+                    self.send_header("Content-Length", str(len(cuerpo)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(cuerpo)
+
+                def do_GET(self) -> None:
+                    ruta = self.path.split("?")[0]
+                    if ruta == "/progreso":
+                        datos = dict(PROGRESO_JUEGO, fin=tr("Descarga terminada"),
+                                     ayuda=tr("F11: salir de pantalla completa · Alt+F4: cerrar el juego"))
+                        self._enviar(json.dumps(datos, ensure_ascii=False).encode("utf-8"),
+                                     "application/json; charset=utf-8")
+                    elif ruta in ("/", "/index.html"):
+                        html = (carpeta / "index.html").read_text(encoding="utf-8")
+                        i = html.lower().rfind("</body>")
+                        html = html[:i] + _BARRA_JUEGO + html[i:] if i >= 0 else html + _BARRA_JUEGO
+                        self._enviar(html.encode("utf-8"), "text/html; charset=utf-8")
+                    else:
+                        super().do_GET()
+
+                def log_message(self, *args) -> None:
+                    pass
+
+            class _Servidor(http.server.ThreadingHTTPServer):
+                daemon_threads = True
+
+                def handle_error(self, request, client_address) -> None:
+                    pass                 # el navegador corta conexiones al cerrar la pestaña: no es un error
+
+            srv = _Servidor(("127.0.0.1", 0), functools.partial(_Juego, directory=str(carpeta)))
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            _SERVIDOR_JUEGO.update(puerto=srv.server_address[1], srv=srv)
+        _abrir_ventana_juego(f"http://127.0.0.1:{_SERVIDOR_JUEGO['puerto']}/index.html")
+    except Exception as exc:
+        messagebox.showerror(APP_TITLE, f"No se pudo abrir el juego:\n{exc}", parent=parent)
+
+
+class OfrecerJuego:
+    """Aviso pequeño cuando la descarga va lenta: ¿juegas mientras esperas? La descarga sigue sola."""
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        w = self.win = tk.Toplevel(app.root)
+        w.title("La descarga va lenta")
+        w.transient(app.root)
+        w.resizable(False, False)
+        marco = ttk.Frame(w, padding=18)
+        marco.pack(fill="both", expand=True)
+        ttk.Label(marco, text="🐢 La descarga va lenta", font=("Segoe UI", 14, "bold")).pack(anchor="w")
+        ttk.Label(marco, text="Puede tardar un rato. ¿Juegas a YTLBOT: Anticlickfix mientras esperas? La descarga "
+                              "sigue sola y YTLoader te avisa cuando termine.",
+                  wraplength=400, justify="left").pack(anchor="w", pady=(4, 10))
+        self.no_mas = tk.BooleanVar(value=False)
+        ttk.Checkbutton(marco, text="No volver a preguntar", variable=self.no_mas).pack(anchor="w")
+        fila = ttk.Frame(marco)
+        fila.pack(anchor="e", pady=(12, 0))
+        ttk.Button(fila, text="🎮 Jugar", command=self._jugar).pack(side="left")
+        ttk.Button(fila, text="Ahora no", command=self._cerrar).pack(side="left", padx=(6, 0))
+        w.protocol("WM_DELETE_WINDOW", self._cerrar)
+        w.update_idletasks()
+        r = app.root
+        w.geometry(f"+{r.winfo_rootx() + max(0, (r.winfo_width() - w.winfo_width()) // 2)}"
+                   f"+{r.winfo_rooty() + max(0, (r.winfo_height() - w.winfo_height()) // 3)}")
+
+    def _cerrar(self) -> None:
+        if self.no_mas.get():
+            self.app.settings["juego_lento"] = False
+            self.app.save_settings()
+        self.win.destroy()
+
+    def _jugar(self) -> None:
+        self._cerrar()
+        abrir_juego(self.app.root)
+
+
+# ── IA del compañero: Gemma 3 (Google) con llama.cpp, sin internet una vez descargada ──
+# Dos cerebros a elegir: «rápido» (1B) y «listo» (4B: sabe y traduce mucho mejor; cabe en 8 GB de RAM). Se descarga
+# solo el que se usa. La versión de llama.cpp va fijada para que no cambie sola.
+IA_DIR = DATOS_DIR / "ia"
+IA_MODELOS = {   # clave: (archivo, url, bytes, nombre, tamaño para mostrar)
+    "rapido": ("gemma-3-1b-it-Q4_K_M.gguf",
+               "https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf", 806058240,
+               "Gemma 3 1B", "0,8"),
+    "listo": ("gemma-3-4b-it-Q4_K_M.gguf",
+              "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf", 2489757856,
+              "Gemma 3 4B", "2,5")}
+LLAMA_VERSION = "b13435"
+GEMMA_CONDICIONES = "https://ai.google.dev/gemma/terms"
+
+
+def paquete_llama() -> str | None:
+    """El llama.cpp precompilado que sirve en este equipo (no hay para Windows de 32 bits ni Mac Intel)."""
+    import platform
+    maquina = platform.machine().lower()
+    arm = maquina in ("arm64", "aarch64")
+    if IS_WINDOWS and IS_64BIT:
+        return f"llama-{LLAMA_VERSION}-bin-win-cpu-{'arm64' if arm else 'x64'}.zip"
+    if sys.platform == "darwin" and arm:
+        return f"llama-{LLAMA_VERSION}-bin-macos-arm64.tar.gz"
+    if sys.platform.startswith("linux") and maquina in ("x86_64", "amd64"):
+        return f"llama-{LLAMA_VERSION}-bin-ubuntu-x64.tar.gz"
+    return None
+
+
+class CerebroIA:
+    """Gemma 3 servida por llama-server en 127.0.0.1 (solo este equipo). Se arranca al primer uso y se
+    cierra con YTLoader. Todo pasa dentro del PC: nada se envía a internet."""
+
+    def __init__(self) -> None:
+        self.proc = None
+        self.puerto = 0
+        self.lock = threading.Lock()
+        self.cerebro = "listo"          # «rapido» | «listo» (lo pone la App según los ajustes)
+        self._cargado = None            # el modelo con el que está arrancado llama-server
+
+    @property
+    def modelo(self) -> tuple:
+        return IA_MODELOS.get(self.cerebro, IA_MODELOS["listo"])
+
+    @staticmethod
+    def servidor() -> Path | None:
+        carpeta = IA_DIR / "llama"
+        if carpeta.is_dir():
+            for p in carpeta.rglob("llama-server*"):
+                if p.is_file() and p.suffix.lower() in ("", ".exe"):
+                    return p
+        return None
+
+    def descargado(self) -> bool:
+        return (IA_DIR / self.modelo[0]).is_file() and self.servidor() is not None
+
+    @staticmethod
+    def _bajar(url: str, destino: Path, avance) -> None:
+        tmp = destino.with_name(destino.name + ".descargando")
+        req = urllib.request.Request(url, headers={"User-Agent": "YTLoader"})
+        with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+            total, hecho, ultimo = int(r.headers.get("Content-Length") or 0), 0, 0.0
+            while True:
+                trozo = r.read(1 << 20)
+                if not trozo:
+                    break
+                f.write(trozo)
+                hecho += len(trozo)
+                if total and time.time() - ultimo > .4:
+                    ultimo = time.time()
+                    avance(hecho / total)
+        tmp.replace(destino)
+
+    def descargar(self, avance) -> None:
+        """avance(texto, fracción) se llama desde el hilo de descarga."""
+        paquete = paquete_llama()
+        if paquete is None:
+            raise RuntimeError("La IA del compañero no está disponible para este equipo (hace falta Windows de "
+                               "64 bits, Linux x64 o un Mac con Apple Silicon).")
+        IA_DIR.mkdir(parents=True, exist_ok=True)
+        if self.servidor() is None:
+            archivo = IA_DIR / paquete
+            self._bajar(f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_VERSION}/{paquete}",
+                        archivo, lambda x: avance("llama.cpp", x))
+            destino = IA_DIR / "llama"
+            shutil.rmtree(destino, ignore_errors=True)
+            if paquete.endswith(".zip"):
+                with zipfile.ZipFile(archivo) as z:
+                    z.extractall(destino)
+            else:
+                import tarfile
+                with tarfile.open(archivo) as t:
+                    t.extractall(destino, filter="data") if hasattr(tarfile, "data_filter") else t.extractall(destino)
+            archivo.unlink(missing_ok=True)
+            srv = self.servidor()
+            if srv is not None and not IS_WINDOWS:
+                srv.chmod(0o755)
+        archivo, url, _bytes, nombre, _tam = self.modelo
+        if not (IA_DIR / archivo).is_file():
+            self._bajar(url, IA_DIR / archivo, lambda x: avance(nombre, x))
+
+    def _arrancar(self) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            if self._cargado == self.modelo[0]:
+                return
+            self.cerrar()                  # cambiaste de cerebro: se arranca con el otro
+        self._cargado = self.modelo[0]
+        import socket
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.puerto = s.getsockname()[1]
+        srv = self.servidor()
+        self.proc = subprocess.Popen(
+            [str(srv), "-m", str(IA_DIR / self.modelo[0]), "--host", "127.0.0.1", "--port", str(self.puerto),
+             "-c", "4096", "-t", str(max(1, (os.cpu_count() or 2) - 1))],
+            cwd=str(srv.parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        limite = time.time() + 90
+        while time.time() < limite:
+            if self.proc.poll() is not None:
+                raise RuntimeError("La IA no pudo arrancar.")
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.puerto}/health", timeout=2) as r:
+                    if r.status == 200:
+                        return
+            except Exception:
+                pass
+            time.sleep(.5)
+        raise RuntimeError("La IA tardó demasiado en arrancar.")
+
+    def preguntar(self, sistema: str, texto: str, max_tokens: int = 700, historial: list | None = None) -> str:
+        """historial: mensajes anteriores [{"role": "user"|"assistant", "content": …}], para que recuerde."""
+        with self.lock:
+            self._arrancar()
+            cuerpo = json.dumps({"messages": [{"role": "system", "content": sistema}, *(historial or []),
+                                              {"role": "user", "content": texto}],
+                                 "temperature": .2, "max_tokens": max_tokens}).encode("utf-8")
+            req = urllib.request.Request(f"http://127.0.0.1:{self.puerto}/v1/chat/completions", data=cuerpo,
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                datos = json.loads(r.read().decode("utf-8"))
+            return datos["choices"][0]["message"]["content"].strip()
+
+    def cerrar(self) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            try:
+                self.proc.terminate()
+            except OSError:
+                pass
+        self.proc = None
+
+
+CEREBRO = CerebroIA()
+import atexit                       # noqa: E402  (al cerrar YTLoader se cierra también la IA)
+atexit.register(CEREBRO.cerrar)
+
+
+# ── Voz del compañero: las voces que ya trae Windows (sin internet, nada que descargar ni repartir) ──
+# YTLBOT: voz masculina («Microsoft Raúl» en español), tono +25 % y velocidad +15 %, elegidos por el autor.
+_VOZ_PS = r"""
+$ErrorActionPreference = 'Stop'
+$null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType=WindowsRuntime]
+$null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType=WindowsRuntime]
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Esperar($op, [Type]$t) { $k = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $k.Wait(-1) | Out-Null; $k.Result }
+$S = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]
+$voces = @($S::AllVoices | ? { $_.Language -like ($env:YTL_VOZ_IDIOMA + '*') })
+$voz = @($voces | ? { $_.Gender.ToString() -eq $env:YTL_VOZ_GENERO } | Sort-Object { $_.DisplayName -notlike '*Raul*' })[0]
+if (-not $voz) { $voz = $voces[0] }
+if (-not $voz) { exit 3 }
+$s = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer
+$s.Voice = $voz
+$s.Options.AudioPitch = [double]$env:YTL_VOZ_TONO
+$s.Options.SpeakingRate = [double]$env:YTL_VOZ_RAPIDEZ
+$texto = [IO.File]::ReadAllText($env:YTL_VOZ_TXT, [Text.Encoding]::UTF8)
+$st = Esperar ($s.SynthesizeTextToStreamAsync($texto)) ([Windows.Media.SpeechSynthesis.SpeechSynthesisStream])
+$r = New-Object Windows.Storage.Streams.DataReader($st.GetInputStreamAt(0))
+$n = Esperar ($r.LoadAsync([uint32]$st.Size)) ([uint32])
+$b = New-Object byte[] $n; $r.ReadBytes($b)
+[IO.File]::WriteAllBytes($env:YTL_VOZ_WAV, $b)
+"""
+
+
+def voz_limpiar(texto: str) -> str:
+    """Lo que de verdad se dice: sin emojis, marcas ni comillas «»."""
+    texto = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D\u2060]", "", texto)
+    return texto.replace("«", "").replace("»", "").strip()
+
+
+def voz_grabada(texto: str, companero: str, idioma: str) -> Path | None:
+    """Las frases fijas en español van grabadas con Kokoro (YTLBOT = Alex, YTLBETTY = Dora) en juego/voz/:
+    suenan al momento. La clave es el texto ya limpio (la misma cuenta que hace herramientas/generar_voces.py)."""
+    if idioma != "es":
+        return None
+    carpeta = carpeta_juego()
+    if carpeta is None:
+        return None
+    import hashlib
+    archivo = carpeta / "voz" / companero / (hashlib.sha1(voz_limpiar(texto).encode("utf-8")).hexdigest()[:16] + ".wav")
+    return archivo if archivo.is_file() else None
+
+
+class VozCompanero:
+    """Lee en voz alta lo que dice el compañero. Las frases fijas suenan grabadas (Kokoro); lo demás, con las
+    voces de Windows. Solo Windows; si no hay voz para el idioma, se queda callado."""
+    VOCES = {"ytlbot": ("Male", 1.25, 1.15), "ytlbetty": ("Female", 1.25, 1.15)}   # género, tono, velocidad
+
+    def __init__(self) -> None:
+        self._turno = 0
+        self._wav: Path | None = None       # el audio que suena (se borra al empezar el siguiente)
+        self._sin_voz: set = set()          # idiomas para los que Windows no tiene voz: no se vuelve a intentar
+
+    @staticmethod
+    def disponible() -> bool:
+        return IS_WINDOWS
+
+    def callar(self) -> None:
+        self._turno += 1
+        if IS_WINDOWS:
+            try:
+                import winsound
+                winsound.PlaySound(None, 0)
+            except (ImportError, RuntimeError):
+                pass
+
+    def decir(self, texto: str, companero: str, idioma: str) -> None:
+        if not IS_WINDOWS:
+            return
+        grabada = voz_grabada(texto, companero, idioma)
+        texto = voz_limpiar(texto)            # sin emojis, marcas ni comillas raras: que lea solo las palabras
+        if grabada is not None:
+            self.callar()
+            try:
+                import winsound
+                winsound.PlaySound(str(grabada), winsound.SND_FILENAME | winsound.SND_ASYNC)
+            except (ImportError, RuntimeError):
+                pass
+            return
+        if not texto or idioma in self._sin_voz:
+            return
+        self.callar()
+        turno = self._turno
+        genero, tono, rapidez = self.VOCES.get(companero, self.VOCES["ytlbot"])
+
+        def hilo() -> None:
+            carpeta = Path(tempfile.gettempdir())
+            txt, wav = carpeta / f"ytl_voz_{turno}.txt", carpeta / f"ytl_voz_{turno}.wav"
+            try:
+                txt.write_text(texto, encoding="utf-8")
+                env = dict(os.environ, YTL_VOZ_TXT=str(txt), YTL_VOZ_WAV=str(wav), YTL_VOZ_IDIOMA=idioma,
+                           YTL_VOZ_GENERO=genero, YTL_VOZ_TONO=str(tono), YTL_VOZ_RAPIDEZ=str(rapidez))
+                orden = base64.b64encode(_VOZ_PS.encode("utf-16-le")).decode("ascii")
+                res = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                      "-EncodedCommand", orden], env=env, capture_output=True, timeout=60,
+                                     creationflags=NO_WINDOW)
+                if res.returncode == 3:
+                    self._sin_voz.add(idioma)
+                if res.returncode == 0 and wav.is_file() and turno == self._turno:
+                    import winsound            # asíncrono: así «callar» la corta a media frase
+                    winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC)
+                    anterior, self._wav = self._wav, wav
+                    if anterior is not None:
+                        anterior.unlink(missing_ok=True)
+                else:
+                    wav.unlink(missing_ok=True)
+            except Exception:
+                write_crash_log(traceback.format_exc())
+            finally:
+                txt.unlink(missing_ok=True)
+        threading.Thread(target=hilo, daemon=True).start()
+
+
+VOZ = VozCompanero()
+
+
+class Ayudante:
+    """El compañero de descarga (YTLBOT o YTLBETTY) en una ventanita, al estilo de Clippy: comenta lo que pasa
+    y, si le haces clic, te da un consejo. Las animaciones están grabadas del modelo 3D en una hoja de imágenes
+    (juego/asistente_<compañero>.png): 12 por fila, 150×180 cada una, a 12 por segundo."""
+
+    ANCHO, ALTO, COLS, FPS = 150, 180, 12, 12
+    ANIMS = {"Reposo": (0, 48), "Saludar": (4, 29), "Bailar": (7, 24),   # fila de inicio y n.º de imágenes
+             "Baile_Fortnite": (9, 29), "Kazotsky_Kick": (12, 17), "Robot": (14, 24), "Ola": (16, 24)}
+    BAILES = (("Bailar", "🕺 Baile clásico"), ("Baile_Fortnite", "🎮 Baile gamer"), ("Kazotsky_Kick", "🦵 Kazotsky Kick"),
+              ("Robot", "🤖 Robot"), ("Ola", "🙌 La ola"))
+
+    def __init__(self, app: "App") -> None:
+        self.app = app
+        self.win = None
+        self.cuadros: dict[str, list] = {}
+        self.anim, self.i, self.vueltas = "Reposo", 0, 0
+        self._tic = self._calla = None
+        self._tips = []
+        self.formulario = None          # widgets dentro del globo (traductor)
+        self.enlaces = None             # enlaces del globo; None = los de siempre
+
+    def _enlaces_normales(self) -> list:
+        return [(tr("💡 Consejo"), self.consejo), (tr("💬 Hablar"), self.hablar), (tr("Ocultar"),
+                                                                                       self.ocultar_por_usuario)]
+
+    # ---- ventana
+    def visible(self) -> bool:
+        return self.win is not None and self.win.winfo_exists()
+
+    ANCHO_TOTAL = 330          # el globo usa este ancho; el robot va abajo a la derecha
+    CLAVE = "#ff00fe"          # color que Windows vuelve transparente: solo se ve el robot y el globo
+    GLOBO, BORDE = "#ffffcc", "#000000"     # el amarillo clarito de los globos de Clippy
+
+    def mostrar(self) -> None:
+        if self.visible():
+            return
+        if not self._cargar():
+            return
+        app = self.app
+        w = self.win = tk.Toplevel(app.root)
+        w.withdraw()
+        w.overrideredirect(True)               # sin ventana: solo el compañero y su globo
+        w.transient(app.root)
+        fondo = self.CLAVE
+        try:
+            if IS_WINDOWS:
+                w.attributes("-transparentcolor", self.CLAVE)
+            elif sys.platform == "darwin":
+                w.attributes("-transparent", True)
+                fondo = "systemTransparent"
+                w.config(bg=fondo)
+            else:
+                raise tk.TclError
+        except tk.TclError:                    # Linux: sin transparencia, con el color del tema
+            fondo = ttk.Style(w).lookup("TFrame", "background") or "#f0f0f0"
+        self.lienzo = tk.Canvas(w, width=self.ANCHO_TOTAL, height=self.ALTO, highlightthickness=0, bd=0, bg=fondo)
+        self.lienzo.pack(fill="both", expand=True)
+        self.img = self.lienzo.create_image(self.ANCHO_TOTAL - self.ANCHO, 0, anchor="nw", tags=("bot",))
+        self.lienzo.tag_bind("bot", "<Enter>", lambda _e: self.lienzo.config(cursor="hand2"))
+        self.lienzo.tag_bind("bot", "<Leave>", lambda _e: self.lienzo.config(cursor=""))
+        # arrastrar para moverlo; un clic sin arrastrar = un consejo
+        self.lienzo.tag_bind("bot", "<ButtonPress-1>", self._agarrar)
+        self.lienzo.tag_bind("bot", "<B1-Motion>", self._arrastrar)
+        self.lienzo.tag_bind("bot", "<ButtonRelease-1>", self._soltar)
+        # clic derecho: el menú (hablar, consejo, bailes…); en Mac el botón derecho es el 2
+        self.lienzo.tag_bind("bot", "<Button-2>" if sys.platform == "darwin" else "<Button-3>", self._menu)
+        self.texto_globo = ""
+        r = app.root          # abajo a la derecha de YTLoader, sin salirse de la pantalla ni tapar la barra de tareas
+        r.update_idletasks()
+        self.der = min(r.winfo_rootx() + r.winfo_width() - 24, w.winfo_screenwidth() - 10)
+        self.abajo = min(r.winfo_rooty() + r.winfo_height() - 50, w.winfo_screenheight() - 60)
+        self._dibujar()
+        if r.state() in ("normal", "zoomed") or self._frente():      # «zoomed» = YTLoader maximizado
+            w.deiconify()
+        # En Windows una ventana sin marco queda detrás de YTLoader: va «siempre encima» solo mientras se usa
+        # YTLoader; si pasas a otro programa, deja de estarlo para no taparlo.
+        w.attributes("-topmost", True)
+        if not getattr(self, "_atado", False):     # se esconde y vuelve con la ventana de YTLoader
+            self._atado = True
+            r.bind("<Unmap>", lambda e: e.widget is r and self.visible() and not self._frente()
+                   and self.win.withdraw(), add="+")
+            r.bind("<Map>", lambda e: e.widget is r and self.visible() and self.win.deiconify(), add="+")
+            r.bind("<FocusIn>", lambda e: self._encima(True), add="+")
+            r.bind("<FocusOut>", lambda e: r.after(200, self._revisar_foco), add="+")
+        self._animar()
+
+    def _encima(self, si: bool) -> None:
+        if self.visible():
+            try:
+                self.win.attributes("-topmost", si)
+            except tk.TclError:
+                pass
+
+    def _revisar_foco(self) -> None:
+        """Si el foco se fue a otro programa (no a otra ventana de YTLoader), deja de estar encima."""
+        try:
+            fuera = self.app.root.focus_displayof() is None
+        except (tk.TclError, KeyError):
+            fuera = True
+        if fuera and not getattr(self, "_escribiendo", False) and not self._frente():
+            self._encima(False)
+
+    def _frente(self) -> bool:
+        """«📌 Siempre al frente»: encima de todos los programas, también con YTLoader minimizado."""
+        v = getattr(self.app, "frente_var", None)
+        return bool(v.get()) if v is not None else False
+
+    def aplicar_frente(self) -> None:
+        if not self.visible():
+            return
+        if self._frente():
+            self.win.deiconify()
+            self._encima(True)
+        else:
+            self._revisar_foco()
+            if self.app.root.state() not in ("normal", "zoomed"):
+                self.win.withdraw()
+
+    def _dibujar(self) -> None:
+        """Redibuja el globo (si hay mensaje) encima del compañero y ajusta el tamaño de la ventana."""
+        c, W = self.lienzo, self.ANCHO_TOTAL
+        c.delete("globo")
+        alto_globo = 0
+        if self.texto_globo:
+            nombre = COMPANEROS[self.app.companero_var.get()][0]
+            t = c.create_text(18, 14, anchor="nw", width=W - 40, text=self.texto_globo, fill="#000000",
+                              font=("Segoe UI", 10), tags=("globo", "txt"))
+            c.create_text(18, 0, anchor="nw", text=nombre, fill="#555555", font=("Segoe UI", 8, "bold"),
+                          tags=("globo", "nom"))
+            x0, y0, x1, y1 = c.bbox(t)
+            fila = y1 + 10
+            if self.formulario is not None:          # p. ej. el del traductor: va dentro del globo
+                self.formulario.update_idletasks()
+                c.create_window(16, fila, anchor="nw", window=self.formulario, tags=("globo", "form"))
+                fila += self.formulario.winfo_reqheight() + 8
+            bx, ultimo = 18, None
+            for n, (texto, accion) in enumerate(self.enlaces if self.enlaces is not None else self._enlaces_normales()):
+                ultimo = c.create_text(bx, fila, anchor="nw", text=texto, fill="#0645ad",
+                                       font=("Segoe UI", 9, "underline"), tags=("globo", "enl", f"enl{n}"))
+                c.tag_bind(f"enl{n}", "<Button-1>", lambda _e, a=accion: a())
+                c.tag_bind(f"enl{n}", "<Enter>", lambda _e: c.config(cursor="hand2"))
+                c.tag_bind(f"enl{n}", "<Leave>", lambda _e: c.config(cursor=""))
+                bx = c.bbox(ultimo)[2] + 14
+            alto_globo = (c.bbox(ultimo)[3] if ultimo is not None else fila - 10) + 18
+        H = (alto_globo + 16 if alto_globo else 0) + self.ALTO
+        if alto_globo:                           # globo redondeado con su piquito hacia el compañero
+            r_, x0, y0, x1, y1 = 12, 6, 4, W - 6, alto_globo
+            puntos = [x0 + r_, y0, x1 - r_, y0, x1, y0, x1, y0 + r_, x1, y1 - r_, x1, y1, x1 - r_, y1,
+                      W - 60, y1, W - 78, y1 + 16, W - 92, y1, x0 + r_, y1, x0, y1, x0, y1 - r_, x0, y0 + r_, x0, y0]
+            fondo_globo = c.create_polygon(puntos, smooth=True, splinesteps=12, fill=self.GLOBO,
+                                           outline=self.BORDE, width=1, tags=("globo",))
+            c.tag_lower(fondo_globo)
+            for tag in ("nom", "txt", "form", "enl"):
+                c.move(tag, 0, 8)
+        c.coords(self.img, W - self.ANCHO, H - self.ALTO)
+        c.config(height=H)
+        self.win.geometry(f"{W}x{H}+{self.der - W}+{self.abajo - H}")
+
+    def _agarrar(self, e) -> None:
+        self._origen = (e.x_root, e.y_root, self.der, self.abajo)
+        self._movido = False
+
+    def _arrastrar(self, e) -> None:
+        x0, y0, der, abajo = self._origen
+        if abs(e.x_root - x0) + abs(e.y_root - y0) > 4:
+            self._movido = True
+        if self._movido:
+            self.der, self.abajo = der + e.x_root - x0, abajo + e.y_root - y0
+            W, H = self.ANCHO_TOTAL, int(self.lienzo.cget("height"))
+            self.win.geometry(f"+{self.der - W}+{self.abajo - H}")
+
+    def _soltar(self, _e) -> None:
+        if not getattr(self, "_movido", False):      # clic izquierdo sin arrastrar: un consejo
+            self.consejo()
+
+    def _menu(self, e) -> None:
+        """Clic izquierdo en el compañero: hablar, consejo, bailes, siempre al frente, ocultar."""
+        m = tk.Menu(self.win, tearoff=0)
+        m.add_command(label=tr("💬 Hablar"), command=self.hablar)
+        m.add_command(label=tr("💡 Consejo"), command=self.consejo)
+        bailes = tk.Menu(m, tearoff=0)
+        for anim, nombre in self.BAILES:
+            bailes.add_command(label=tr(nombre), command=lambda a=anim: self.bailar(a))
+        m.add_cascade(label=tr("💃 Bailar"), menu=bailes)
+        m.add_separator()
+        if hasattr(self.app, "frente_var"):
+            m.add_checkbutton(label=tr("📌 Siempre al frente"), variable=self.app.frente_var,
+                              command=self.app._set_frente)
+        m.add_command(label=tr("Ocultar"), command=self.ocultar_por_usuario)
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
+
+    def bailar(self, anim: str) -> None:
+        if anim in self.ANIMS and self.visible():
+            self.anim, self.i, self.vueltas = anim, 0, 3
+
+    def ocultar(self) -> None:
+        if self._tic:
+            self.app.root.after_cancel(self._tic)
+            self._tic = None
+        if self.visible():
+            self.win.destroy()
+        self.win = None
+
+    def ocultar_por_usuario(self) -> None:
+        self.app.ayudante_var.set(False)
+        self.app._set_ayudante()
+
+    def cambiar_companero(self) -> None:
+        """Al elegir otro compañero en Ver: carga sus animaciones y saluda."""
+        self.cuadros = {}
+        if self.visible():
+            self._cargar()
+            self.decir(tr("¡Hola! Ahora te acompaño yo."), "Saludar")
+
+    def _cargar(self) -> bool:
+        if self.cuadros:
+            return True
+        carpeta = carpeta_juego()
+        hoja = carpeta / f"asistente_{self.app.companero_var.get()}.png" if carpeta else None
+        if not PIL_OK or hoja is None or not hoja.is_file():
+            return False
+        try:
+            from PIL import Image, ImageTk
+            todo = Image.open(hoja).convert("RGBA")
+            if sys.platform != "darwin":       # con color transparente, los bordes a medias se verían rosados
+                todo.putalpha(todo.getchannel("A").point(lambda a: 255 if a > 110 else 0))
+            for nombre, (fila, n) in self.ANIMS.items():
+                self.cuadros[nombre] = [ImageTk.PhotoImage(todo.crop(
+                    ((k % self.COLS) * self.ANCHO, (fila + k // self.COLS) * self.ALTO,
+                     (k % self.COLS + 1) * self.ANCHO, (fila + k // self.COLS + 1) * self.ALTO)), master=self.app.root)
+                    for k in range(n)]
+            return True
+        except Exception:
+            write_crash_log(traceback.format_exc())
+            self.cuadros = {}
+            return False
+
+    # ---- animación
+    def _animar(self) -> None:
+        if not self.visible():
+            return
+        cuadros = self.cuadros.get(self.anim) or self.cuadros["Reposo"]
+        self.lienzo.itemconfigure(self.img, image=cuadros[self.i % len(cuadros)])
+        self.i += 1
+        if self.i >= len(cuadros):
+            self.i = 0
+            self.vueltas -= 1
+            if self.anim != "Reposo" and self.vueltas <= 0:
+                self.anim = "Reposo"
+        self._tic = self.app.root.after(1000 // self.FPS, self._animar)
+
+    def decir(self, texto: str, anim: str = "Reposo", vueltas: int = 1, segundos: int = 20,
+              enlaces: list | None = None, formulario=None, fijo: bool = False, voz: bool = True) -> None:
+        """Pone un mensaje en el globo (ya traducido) y hace una animación. Al rato el globo se va
+        (salvo «fijo»: preguntas, descargas, el traductor…). Con la voz activada, además lo dice."""
+        if not self.visible():
+            return
+        if voz and getattr(self.app, "voz_var", None) is not None and self.app.voz_var.get():
+            VOZ.decir(texto, self._yo(), IDIOMA["codigo"])
+        if self.formulario is not None and self.formulario is not formulario:
+            self.formulario.destroy()
+        self.formulario, self.enlaces = formulario, enlaces
+        self._escribiendo = formulario is not None
+        self.texto_globo = texto
+        self._dibujar()
+        if anim in self.ANIMS:
+            self.anim, self.i, self.vueltas = anim, 0, vueltas
+        if self._calla:
+            self.app.root.after_cancel(self._calla)
+            self._calla = None
+        if not fijo:
+            self._calla = self.app.root.after(segundos * 1000, self._en_reposo)
+
+    def _en_reposo(self) -> None:
+        """Como Clippy: el globo se va cuando ya no hay nada que decir."""
+        self._calla = None
+        if self.visible():
+            self.cerrar_globo()
+
+    def cerrar_globo(self) -> None:
+        VOZ.callar()
+        if self.formulario is not None:
+            self.formulario.destroy()
+        self.formulario, self.enlaces, self._escribiendo = None, None, False
+        self.texto_globo = ""
+        self._dibujar()
+
+    # ---- hablar con el compañero (Gemma 3, sin internet). Gemma piensa mejor en inglés, así que un
+    # traductor sin internet (Argos, el mismo de los subtítulos) hace de intérprete: tu idioma → inglés → Gemma
+    # → inglés → tu idioma. Si el traductor no está o falla, Gemma contesta directamente en tu idioma.
+    PERSONALIDAD = {
+        "ytlbot": "You are YTLBOT, the robot mascot of YTLoader. You are calm, tidy and protective, and you love videos.",
+        "ytlbetty": "You are YTLBETTY, the robot mascot of YTLoader. You are cheerful and restless, you always wear "
+                    "headphones and you love music."}
+    SOBRE_YTLOADER = (
+        "YTLoader is a free desktop app that downloads videos and music from YouTube and many other sites. "
+        "How to use it: copy a link, paste it in YTLoader, choose Video or Music and press Download. "
+        "It can also make subtitles with AI. If downloads fail, updating yt-dlp from YTLoader usually fixes it. "
+        "Only download content you have the right to download.")
+
+    def _en_marcha(self) -> bool:
+        return getattr(self, "_trabajando", False)
+
+    def hablar(self) -> None:
+        if self._en_marcha():
+            return
+        if paquete_llama() is None:
+            self.decir(tr("Lo siento: hablar con la IA no funciona en este equipo (hace falta Windows de 64 bits, "
+                          "Linux x64 o un Mac con Apple Silicon)."))
+            return
+        if not CEREBRO.descargado():
+            _a, _u, _b, nombre, tam = CEREBRO.modelo
+            if IDIOMA["codigo"] in ("en", "ja", "ko", "zh", "id"):
+                tam = tam.replace(",", ".")
+            self.decir(tr("Para hablar contigo necesito mi cerebro: la IA {0} de Google (unos {1} GB, se descarga "
+                          "una sola vez). Después funciono sin internet y nada sale de tu PC. ¿La descargo?")
+                       .format(nombre, tam),
+                       enlaces=[(tr("✔ Descargar"), self._descargar_ia),
+                                (tr("Condiciones de Gemma"), lambda: webbrowser.open(GEMMA_CONDICIONES)),
+                                (tr("Ahora no"), self.cerrar_globo)], fijo=True)
+            return
+        f = tk.Frame(self.lienzo, bg=self.GLOBO)
+        caja = tk.Text(f, width=36, height=3, wrap="word", font=("Segoe UI", 10), relief="solid", bd=1)
+        caja.pack(fill="x")
+        caja.bind("<Button-1>", lambda _e: self._activar(caja))
+        enviar =lambda: self._hablar_ya(caja.get("1.0", "end").strip())        # noqa: E731
+        caja.bind("<Return>", lambda _e: (enviar(), "break")[1])               # Mayús+Intro = salto de línea
+        ttk.Button(f, text=tr("Enviar"), command=enviar).pack(anchor="e", pady=(6, 0))
+        enlaces = [(tr("Cerrar"), self.cerrar_globo)]
+        if self._memoria().get(self._yo()):
+            enlaces.append((tr("🧹 Olvidar lo hablado"), self.olvidar))
+        self.decir(tr("¿Qué me quieres decir?"), "Saludar", formulario=f, enlaces=enlaces, fijo=True)
+        self._activar(caja)
+
+    def _activar(self, caja) -> None:
+        """Para escribir, el globo tiene que ser la ventana activa. En Windows una ventana sin marco no se
+        activa al hacer clic: las teclas se iban a otra ventana. Se activa a mano."""
+        # Si el globo (sin marco) queda como ventana activa, Tk pierde las teclas. Lo que sí funciona: activar la
+        # ventana principal de YTLoader (el clic nos da permiso) y dejar el foco de Tk en la caja del globo.
+        try:
+            if IS_WINDOWS:
+                import ctypes
+                ctypes.windll.user32.SetForegroundWindow(int(self.app.root.wm_frame(), 16))
+            else:
+                self.win.focus_force()
+            caja.focus_set()
+            # al activarse, YTLoader devuelve el foco a su último campo: se vuelve a poner en la caja
+            self.app.root.after(120, lambda: caja.winfo_exists() and caja.focus_set())
+        except (tk.TclError, OSError, ValueError):
+            pass
+
+    def _descargar_ia(self) -> None:
+        self._trabajando = True
+        self.decir(tr("Descargando mi cerebro…"), enlaces=[], fijo=True)
+
+        def avance(que: str, x: float) -> None:
+            self.app.root.after(0, lambda: self.visible() and self.decir(
+                tr("Descargando mi cerebro…") + f"\n{que}: {x * 100:.0f} %", enlaces=[], fijo=True, voz=False))
+
+        def hilo() -> None:
+            try:
+                CEREBRO.descargar(avance)
+                self.app.root.after(0, lambda: (setattr(self, "_trabajando", False), self.decir(
+                    tr("¡Listo, ya tengo cerebro! Ahora puedo hablar contigo sin internet."), "Bailar", vueltas=2,
+                    enlaces=[(tr("💬 Hablar"), self.hablar), (tr("Cerrar"), self.cerrar_globo)], fijo=True)))
+            except Exception as exc:
+                write_crash_log(traceback.format_exc())
+                msg = str(exc)
+                self.app.root.after(0, lambda: (setattr(self, "_trabajando", False), self.decir(
+                    tr("No pude descargar la IA:") + f"\n{msg}",
+                    enlaces=[(tr("Reintentar"), self._descargar_ia), (tr("Cerrar"), self.cerrar_globo)], fijo=True)))
+        threading.Thread(target=hilo, daemon=True).start()
+
+    def _interprete(self, texto: str, origen: str, destino: str) -> str | None:
+        """Traduce con Argos (sin internet; baja el idioma la primera vez). None si no se puede."""
+        if origen == destino:
+            return texto
+        try:
+            if getattr(self, "_argos", None) is None:
+                self._argos = TraductorIA(lambda *_a: self.app.root.after(0, lambda: self.visible() and self.decir(
+                    tr("Descargando el traductor de tu idioma (solo la primera vez)…"), enlaces=[], fijo=True)))
+            frases = [l for l in texto.splitlines()]
+            return "\n".join(self._argos.traducir(frases, origen, destino, lambda: False)).strip()
+        except Exception:
+            write_crash_log(traceback.format_exc())
+            return None
+
+    # «ponme la de Todos sabemos amar de José José» → se busca en YouTube y se añade a la bandeja.
+    # Va con reglas y no con Gemma: el modelo pequeño cambia los títulos y confunde preguntas con pedidos.
+    _PEDIDO = re.compile(
+        r"^\s*(?:(?:oye|hey|porfa|por favor|please|ytlbot|ytlbetty)[\s,]+)*"
+        r"(?:p[oó]n(?:me|lo|la|le)?|descarga(?:me|r)?|desc[aá]rga(?:me|lo|la)|baja(?:me|r)?|b[aá]ja(?:me|lo|la)|"
+        r"agrega(?:me)?|a[nñ]ade(?:me)?|quiero|busca(?:me)?|reproduce|toca|play|download|add|get me|put on|"
+        r"i want|baixa(?:r)?|baixe|coloca|t[ée]l[ée]charge|mets|scarica|metti|lade)\b[\s,:]*(.+)$", re.I)
+    # «la canción de…», «el video de…», «la de…»: se quita; el título se queda como lo escribiste
+    _RELLENO = re.compile(
+        r"^(?:(?:(?:me|el|la|los|las|un|una|the|a|o|le|il|lo)\s+)?(?:canci[oó]n|tema|m[uú]sica|song|music|v[ií]deo|"
+        r"clip|chanson|canzone|lied)\s+(?:(?:de|del|of|called|llamad[oa]|que se llama)\s+)?|(?:la|el|lo)\s+de\s+)",
+        re.I)
+    _SOLO_CON_NOMBRE = re.compile(r"^\W*(?:quiero|i want|busca(?:me)?)\b", re.I)   # «quiero saber…» no es un pedido
+
+    def _pedido_descarga(self, texto: str) -> tuple[str, str] | None:
+        """(«musica»|«video», búsqueda) si el texto pide poner una canción o un video."""
+        texto = texto.strip()
+        m = self._PEDIDO.match(texto)
+        if not m or "?" in texto or "¿" in texto:
+            return None
+        resto = m.group(1).strip()
+        busqueda = self._RELLENO.sub("", resto, count=1)
+        if busqueda == resto and self._SOLO_CON_NOMBRE.match(texto):
+            return None
+        busqueda = re.sub(r"[\s,.!¡]*(?:por favor|porfa|please)?[\s.!]*$", "", busqueda, flags=re.I).strip(" «»\"'")
+        if len(busqueda) < 2:
+            return None
+        tipo = "video" if re.search(r"\b(v[ií]deos?|clips?|pel[ií]culas?|movies?|films?)\b", texto, re.I) else "musica"
+        return tipo, busqueda
+
+    def _buscar_y_poner(self, tipo: str, busqueda: str) -> None:
+        self._trabajando = True
+        self.decir(tr("Buscando «{0}» en YouTube…").format(busqueda) + SIN_TRADUCIR, enlaces=[], fijo=True)
+
+        def hilo() -> None:
+            linea = self._buscar_youtube(busqueda)
+            self.app.root.after(0, lambda: self._poner(tipo, busqueda, linea))
+        threading.Thread(target=hilo, daemon=True).start()
+
+    @staticmethod
+    def _buscar_varios(busqueda: str, cuantos: int) -> list[tuple[str, str, float]]:
+        """Resultados de YouTube: [(id, título, duración en s o 0)]."""
+        try:
+            res = subprocess.run([str(YTDLP), "--no-warnings", "--flat-playlist", "--socket-timeout", "20",
+                                  "--encoding", "utf-8", *YOUTUBE_ARGS, *js_runtime_args(), *cookie_args(),
+                                  "--print", "%(id)s\t%(title)s\t%(duration)s", f"ytsearch{cuantos}:{busqueda}"],
+                                 capture_output=True, stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+                                 errors="replace", timeout=90, cwd=str(APP_DIR), creationflags=NO_WINDOW,
+                                 env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
+        except (OSError, subprocess.SubprocessError):
+            write_crash_log(traceback.format_exc())
+            return []
+        salida = []
+        for l in res.stdout.splitlines():
+            partes = l.split("\t")
+            if len(partes) == 3 and partes[0]:
+                try:
+                    dur = float(partes[2])
+                except ValueError:
+                    dur = 0.0
+                salida.append((partes[0], partes[1], dur))
+        return salida
+
+    def _buscar_youtube(self, busqueda: str) -> str:
+        """«id<TAB>título» del primer resultado de YouTube, o "" si no hay."""
+        r = self._buscar_varios(busqueda, 1)
+        return f"{r[0][0]}\t{r[0][1]}" if r else ""
+
+    # ---- «ármame una playlist de música cristiana con Danny Berríos, Marcos Witt…»: Gemma elige las canciones,
+    # yt-dlp las busca en YouTube y van todas a Música (sin descargar hasta que pulses «Descargar»).
+    _PLAYLIST = re.compile(r"\b(play\s?lists?|lista\s+de\s+(?:reproducci[oó]n|canciones|m[uú]sica)|mix|"
+                           r"recopilaci[oó]n|mixtape)\b", re.I)
+
+    def _es_playlist(self, texto: str) -> bool:
+        return bool(self._PLAYLIST.search(texto)) and not texto.strip().startswith(("¿", "?")) \
+            and not texto.rstrip().endswith("?")
+
+    def _armar_playlist(self, texto: str) -> None:
+        self._trabajando = True
+        num = re.search(r"\b(\d{1,2})\b", texto)
+        n = max(3, min(25, int(num.group(1)))) if num else 10
+        self.decir(tr("Armando tu playlist…"), enlaces=[], fijo=True)
+        yo, otra = self._yo(), [(tr("💬 Hablar"), self.hablar), (tr("Cerrar"), self.cerrar_globo)]
+
+        def hilo() -> None:
+            try:
+                # Gemma solo saca del pedido el género y los artistas (si elige canciones, las inventa);
+                # las canciones las pone YouTube. El pedido va sin traducir: así los nombres no se estropean.
+                sistema = ("Read the user's playlist request and reply with exactly two lines:\n"
+                           "GENRE: <the music genre or style the user wants, in the user's language>\n"
+                           "ARTISTS: <the artists the user names, separated by commas, or NONE>\n"
+                           "Copy the artist names exactly as the user wrote them. Do not add artists.")
+                res = CEREBRO.preguntar(sistema, texto, 120)
+                genero = (re.search(r"GENRE:\s*(.+)", res, re.I) or [None, ""])[1].strip(" .\"")
+                nombres = (re.search(r"ARTISTS:\s*(.+)", res, re.I) or [None, ""])[1]
+                artistas = [a.strip(" .\"") for a in re.split(r",|\by\b|\band\b|\betc\b", nombres)
+                            if a.strip(" .\"") and a.strip(" .\"").upper() != "NONE"
+                            and a.strip(" .\"").lower() in texto.lower()][:8]      # solo los que de verdad nombraste
+                if artistas:
+                    # solo el artista (con el género salen sobre todo mixes de una hora); de sobra, que se filtran
+                    busquedas = [(a, min(25, 3 * -(-n // len(artistas)) + 4)) for a in artistas]
+                else:
+                    busquedas = [(genero or texto, min(40, 3 * n))]
+                self.app.root.after(0, lambda: self.decir(
+                    tr("Buscando las canciones en YouTube…"), enlaces=[], fijo=True))
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(4) as ex:
+                    grupos = list(ex.map(lambda b: self._buscar_varios(*b), busquedas))
+                # se reparten por turnos (una de cada artista) y fuera los mixes y en vivo de horas
+                grupos = [[r for r in g if 60 <= r[2] <= 600 or r[2] == 0] for g in grupos]
+                encontradas, vistos = [], set()
+                while len(encontradas) < n and any(grupos):
+                    for g in grupos:
+                        while g:
+                            vid, titulo, _d = g.pop(0)
+                            if vid not in vistos:
+                                vistos.add(vid)
+                                encontradas.append((vid, titulo))
+                                break
+                        if len(encontradas) >= n:
+                            break
+                self.app.root.after(0, lambda: self._poner_playlist(yo, texto, encontradas, otra))
+            except Exception:
+                write_crash_log(traceback.format_exc())
+                self.app.root.after(0, lambda: (setattr(self, "_trabajando", False), self.decir(
+                    tr("No pude armar la playlist. ¿Me lo pides de otra forma?"), enlaces=otra, fijo=True)))
+        threading.Thread(target=hilo, daemon=True).start()
+
+    def _poner_playlist(self, yo: str, pedido: str, encontradas: list, otra: list) -> None:
+        self._trabajando = False
+        nuevas = [(v, t) for v, t in encontradas if not self.app.has_job("music", f"https://www.youtube.com/watch?v={v}")]
+        if not nuevas:
+            self.decir(tr("No pude armar la playlist. ¿Me lo pides de otra forma?"), enlaces=otra, fijo=True)
+            return
+        tab = self.app.tabs["music"]
+        tab.url_var.set(" ".join(f"https://www.youtube.com/watch?v={v}" for v, _t in nuevas))
+        tab.add_links()
+        try:
+            self.app.notebook.select(0)
+        except tk.TclError:
+            pass
+        if getattr(self.app, "_agregados_tic", None):        # el aviso general «¡Anotado!…» sobra
+            self.app.root.after_cancel(self.app._agregados_tic)
+            self.app._agregados_tic, self.app._agregados = None, 0
+        lista = "\n".join("• " + t for _v, t in nuevas[:5]) + ("\n…" if len(nuevas) > 5 else "")
+        self._recordar(yo, f"Make me a playlist: {pedido}",
+                       "Done! I added these songs to the Music list: " + "; ".join(t for _v, t in nuevas))
+        self.decir(tr("¡Listo! Te armé una playlist de {0} canciones en Música:").format(len(nuevas)) + "\n"
+                   + lista + SIN_TRADUCIR, "Bailar", vueltas=2, enlaces=otra, fijo=True)
+
+    def _poner(self, tipo: str, busqueda: str, linea: str) -> None:
+        self._trabajando = False
+        otra = [(tr("💬 Hablar"), self.hablar), (tr("Cerrar"), self.cerrar_globo)]
+        if not linea:
+            self.decir(tr("No encontré «{0}». ¿Lo escribes de otra forma?").format(busqueda) + SIN_TRADUCIR,
+                       enlaces=otra, fijo=True)
+            return
+        vid, titulo = linea.split("\t", 1)
+        self.app.agregar_desde_fuera(f"https://www.youtube.com/watch?v={vid}", tipo, titulo)
+        if getattr(self.app, "_agregados_tic", None):        # el aviso general «¡Anotado!…» sobra: ya lo digo yo
+            self.app.root.after_cancel(self.app._agregados_tic)
+            self.app._agregados_tic, self.app._agregados = None, 0
+        lista = tr("Música") if tipo == "musica" else tr("Video")
+        self._recordar(self._yo(), f"Please add this to my downloads: {busqueda}",
+                       f"Done! I added \"{titulo}\" to the {'Music' if tipo == 'musica' else 'Video'} list.")
+        self.decir(tr("¡Hecho! Puse «{0}» en {1}. Pulsa «Descargar» cuando quieras.").format(titulo, lista)
+                   + SIN_TRADUCIR, "Bailar", enlaces=otra, fijo=True)
+
+    # ---- memoria: lo hablado se guarda en tu PC (ia/memoria.json), cada compañero con la suya
+    MEMORIA = IA_DIR / "memoria.json"
+    MEMORIA_MAX = 16                    # mensajes que se le recuerdan a Gemma (8 idas y vueltas)
+
+    def _memoria(self) -> dict:
+        if getattr(self, "_mem", None) is None:
+            try:
+                self._mem = json.loads(self.MEMORIA.read_text(encoding="utf-8"))
+                if not isinstance(self._mem, dict):
+                    raise ValueError
+            except (OSError, ValueError):
+                self._mem = {}
+        return self._mem
+
+    def _yo(self) -> str:
+        return self.app.companero_var.get() if hasattr(self.app, "companero_var") else "ytlbot"
+
+    def _recordar(self, yo: str, usuario: str, respuesta: str) -> None:
+        """Se llama desde el hilo de la IA o desde Tk; guarda el par y recorta lo viejo."""
+        mem = self._memoria()
+        lista = [m for m in mem.get(yo, []) if isinstance(m, dict) and m.get("role") in ("user", "assistant")]
+        lista += [{"role": "user", "content": usuario[:600]}, {"role": "assistant", "content": respuesta[:600]}]
+        mem[yo] = lista[-self.MEMORIA_MAX:]
+        try:
+            IA_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = self.MEMORIA.with_suffix(".tmp")
+            tmp.write_text(json.dumps(mem, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(self.MEMORIA)
+        except OSError:
+            pass
+
+    def olvidar(self) -> None:
+        self._memoria().pop(self._yo(), None)
+        try:
+            self.MEMORIA.write_text(json.dumps(self._memoria(), ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+        self.decir(tr("Listo, ya olvidé todo lo que hablamos."), enlaces=[(tr("💬 Hablar"), self.hablar),
+                                                                          (tr("Cerrar"), self.cerrar_globo)], fijo=True)
+
+    def _hablar_ya(self, texto: str) -> None:
+        if not texto or self._en_marcha():
+            return
+        texto = texto[:1500]
+        if self._es_playlist(texto):
+            self._armar_playlist(texto)
+            return
+        pedido = self._pedido_descarga(texto)
+        if pedido:
+            self._buscar_y_poner(*pedido)
+            return
+        self._trabajando = True
+        self.decir(tr("Pensando… (la primera vez tardo un poco en despertar)"), enlaces=[], fijo=True)
+        yo = self._yo()
+        idioma = IDIOMA["codigo"]
+
+        def hilo() -> None:
+            try:
+                sistema = (self.PERSONALIDAD.get(yo, self.PERSONALIDAD["ytlbot"]) + " " + self.SOBRE_YTLOADER +
+                           " Answer in 1 to 3 short, friendly sentences. If you don't know something, say so. "
+                           "Remember what the user told you earlier in this conversation.")
+                historial = list(self._memoria().get(yo, []))
+                en_ingles = self._interprete(texto, idioma, "en")
+                if en_ingles is None:                      # sin intérprete: que Gemma conteste en tu idioma
+                    nombre = IDIOMAS_UI.get(idioma, "English")
+                    res = CEREBRO.preguntar(sistema + f" Always answer in the user's language ({nombre}).", texto,
+                                            250, historial)
+                    self._recordar(yo, texto, res)
+                else:
+                    res = CEREBRO.preguntar(sistema + " Always answer in English. Do not use emojis.", en_ingles,
+                                            250, historial)
+                    res = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]", "", res).strip()  # el
+                    self._recordar(yo, en_ingles, res)                   # se recuerda en inglés, como lo piensa
+                    res = self._interprete(res, "en", idioma) or res        # traductor los vuelve «⁇»
+                self.app.root.after(0, lambda: self._mostrar_respuesta(res))
+            except Exception as exc:
+                write_crash_log(traceback.format_exc())
+                msg = str(exc)
+                self.app.root.after(0, lambda: (setattr(self, "_trabajando", False), self.decir(
+                    tr("No pude contestarte:") + f"\n{msg}", enlaces=[(tr("Cerrar"), self.cerrar_globo)], fijo=True)))
+        threading.Thread(target=hilo, daemon=True).start()
+
+    def _mostrar_respuesta(self, res: str) -> None:
+        self._trabajando = False
+        self.decir(res + SIN_TRADUCIR, "Saludar", enlaces=[(tr("💬 Responder"), self.hablar),
+                                                          (tr("Cerrar"), self.cerrar_globo)], fijo=True)
+
+    def consejo(self) -> None:
+        if not self._tips:
+            self._tips = random.sample(TIPS_YTL, len(TIPS_YTL))
+        tip = tr(self._tips.pop())
+        k = next((i for i, ch in enumerate(tip) if ch.isalpha()), 0)      # «¿sabías…» → «¿Sabías…»
+        self.decir("💡 " + tip[:k] + tip[k:k + 1].upper() + tip[k + 1:], "Saludar")
+
+
 class AsistenteBienvenida:
     """Introducción + configuración guiada. Todo lo elegido se puede cambiar después en los menús."""
 
     TEMAS = (("light", "☀ Claro"), ("dark", "🌙 Oscuro"), ("aero", "💧 Frutiger Aero"), ("metro", "▦ Frutiger Metro"),
              ("macglass", " macOS Glass"), ("ytloader", "⚡ YTLoader (azul y amarillo)"))
-    PASOS = ("Idioma", "Bienvenida", "Aspecto", "Carpetas", "Música", "Video", "Subtítulos", "Velocidad y sistema", "¡Listo!")
+    PASOS = ("Idioma", "Tu compañero de descarga", "Bienvenida", "Aspecto", "Carpetas", "Música", "Video", "Subtítulos",
+             "Velocidad y sistema", "¡Listo!")
+    METODOS = ("_paso_0", "_paso_companero", "_paso_1", "_paso_2", "_paso_3", "_paso_4", "_paso_5", "_paso_6", "_paso_7",
+               "_paso_8")
 
     def __init__(self, app: "App") -> None:
         self.app = app
@@ -9824,6 +11035,7 @@ class AsistenteBienvenida:
             "bandeja": tk.BooleanVar(value=bool(app.bandeja_var.get())),
             "sonidos": tk.BooleanVar(value=bool(app.sounds_var.get())),
             "notif": tk.BooleanVar(value=bool(app.notif_var.get())),
+            "companero": tk.StringVar(value=app.companero_var.get()),
         }
         w = self.win = tk.Toplevel(app.root)
         w.title("Bienvenido a YTLoader")
@@ -9867,16 +11079,18 @@ class AsistenteBienvenida:
             nombre = tr("Idioma")
             self.titulo.config(text="🌐 " + nombre + ("" if nombre == "Language" else "  ·  Language") + SIN_TRADUCIR)
         else:
-            self.titulo.config(text=("👋 " if self.paso == 1 else "🎉 " if self.paso == ultimo else "")
-                               + tr(self.PASOS[self.paso]))
+            nombre = self.PASOS[self.paso]
+            self.titulo.config(text=("👋 " if nombre == "Bienvenida" else "🤖 " if nombre == "Tu compañero de descarga"
+                                     else "🎉 " if self.paso == ultimo else "") + tr(nombre))
         self.win.title("Bienvenido a YTLoader")
         self.b_omitir.config(text="Omitir")
         self.b_atras.config(text="‹ Atrás")
         self.indicador.config(text=f"Paso {self.paso + 1} de {len(self.PASOS)}")
         self.barra.config(value=self.paso)
         self.b_atras.config(state="normal" if self.paso else "disabled")
-        self.b_sig.config(text="Terminar ✔" if self.paso == ultimo else "Empezar ›" if self.paso == 1 else "Siguiente ›")
-        getattr(self, f"_paso_{self.paso}")(self.cuerpo)
+        self.b_sig.config(text="Terminar ✔" if self.paso == ultimo else "Empezar ›"
+                          if self.PASOS[self.paso] == "Bienvenida" else "Siguiente ›")
+        getattr(self, self.METODOS[self.paso])(self.cuerpo)
 
     def siguiente(self) -> None:
         if self.paso == len(self.PASOS) - 1:
@@ -9957,6 +11171,35 @@ class AsistenteBienvenida:
             self._texto(c, "")
             self._texto(c, "Los textos de YTLoader están traducidos automáticamente desde el español: "
                            "si ves algo raro, avísanos en GitHub.")
+
+    def _paso_companero(self, c) -> None:
+        """YTLBOT o YTLBETTY: te acompaña mientras descargas (sale en la barra de descarga del juego)."""
+        self._texto(c, "Elige quién te acompaña mientras descargas. Sale en la barra de descarga cuando juegas "
+                       "a YTLBOT: Anticlickfix, y puedes cambiarlo cuando quieras en Ver → Compañero de descarga.")
+        fila = ttk.Frame(c)
+        fila.pack(fill="x", pady=(6, 0))
+        carpeta = carpeta_juego()
+        for col, (clave, (nombre, desc)) in enumerate(COMPANEROS.items()):
+            caja = ttk.Frame(fila, padding=6)
+            caja.grid(row=0, column=col, sticky="n", padx=(0 if col == 0 else 14, 0))
+            fila.columnconfigure(col, weight=1)
+            foto = None
+            if carpeta is not None and PIL_OK and (carpeta / f"{clave}.png").is_file():
+                try:
+                    from PIL import Image, ImageTk
+                    img = Image.open(carpeta / f"{clave}.png").convert("RGBA")
+                    img.thumbnail((170, 180))
+                    foto = ImageTk.PhotoImage(img, master=self.win)
+                except Exception:
+                    foto = None
+            if foto is not None:
+                lbl = ttk.Label(caja, image=foto, cursor="hand2")
+                lbl.image = foto
+                lbl.pack()
+                lbl.bind("<Button-1>", lambda _e, k=clave: self.v["companero"].set(k))
+            ttk.Radiobutton(caja, text=nombre + SIN_TRADUCIR, value=clave,
+                            variable=self.v["companero"]).pack(pady=(4, 2))
+            ttk.Label(caja, text=desc, wraplength=240, justify="center", foreground="gray").pack()
 
     def _paso_1(self, c) -> None:
         foto = None
@@ -10090,6 +11333,7 @@ class AsistenteBienvenida:
         self._texto(c, "Todo listo. Al pulsar «Terminar» se guarda esto:")
         v = self.v
         resumen = (
+            ("Compañero", COMPANEROS[v["companero"].get()][0] + SIN_TRADUCIR),
             ("Tema", dict(self.TEMAS).get(v["tema"].get(), v["tema"].get())),
             ("Música", f"{v['dir_musica'].get()}  ·  {v['fmt_musica'].get().upper()} {v['cal_musica'].get()}"),
             ("Video", f"{v['dir_video'].get()}  ·  {v['fmt_video'].get().upper()} {v['cal_video'].get()}"
@@ -10126,6 +11370,11 @@ class AsistenteBienvenida:
                 except OSError as exc:
                     messagebox.showwarning(APP_TITLE, f"No se pudo usar la carpeta:\n{ruta}\n\n{exc}\n\n"
                                                       "Se mantiene la anterior.", parent=self.win)
+        if app.companero_var.get() != v["companero"].get():
+            app.companero_var.set(v["companero"].get())
+            PROGRESO_JUEGO["companero"] = app.companero_var.get()
+            if getattr(app, "ayudante", None) is not None:
+                app.ayudante.cambiar_companero()
         musica.fmt_var.set(v["fmt_musica"].get())
         musica.quality_var.set(v["cal_musica"].get())
         musica.cover_var.set(v["portada"].get())
@@ -10279,6 +11528,7 @@ class App:
             self.root.after(2500, self._iniciar_inocentes)
         self.root.after(2600, self.revelar_inocentes)
         self.root.after(1200, self._iniciar_bandeja)
+        self.root.after(1800, self._iniciar_ayudante)
         if os.environ.get("YTL_SONIDOS_PROPIOS") == "1":
             self.root.after(1500, lambda: self.abrir_personalizar("sonidos"))
 
@@ -10446,6 +11696,35 @@ class App:
             self.view_menu.add_separator()
             self.view_menu.add_checkbutton(label="🎭 Bromas del Día de los Inocentes", variable=self.inocentes_var,
                                            onvalue=True, offvalue=False, command=self._set_inocentes)
+        self.companero_var = tk.StringVar(value=self.settings.get("companero", "ytlbot")
+                                          if self.settings.get("companero") in COMPANEROS else "ytlbot")
+        PROGRESO_JUEGO["companero"] = self.companero_var.get()
+        companero_menu = make_menu(self.view_menu, tearoff=0)
+        for clave, (nombre, _desc) in COMPANEROS.items():
+            companero_menu.add_radiobutton(label=nombre + SIN_TRADUCIR, value=clave, variable=self.companero_var,
+                                           command=self._set_companero)
+        self.view_menu.add_separator()
+        self.view_menu.add_cascade(label="🤖 Compañero de descarga", menu=companero_menu)
+        self.ayudante_var = tk.BooleanVar(value=bool(self.settings.get("ayudante_visible", True)))
+        self.view_menu.add_checkbutton(label="💬 Mostrar al compañero (asistente)", variable=self.ayudante_var,
+                                       onvalue=True, offvalue=False, command=self._set_ayudante)
+        self.cerebro_var = tk.StringVar(value=self.settings.get("ayudante_cerebro", "listo")
+                                        if self.settings.get("ayudante_cerebro") in IA_MODELOS else "listo")
+        CEREBRO.cerebro = self.cerebro_var.get()
+        if paquete_llama() is not None:
+            cerebro_menu = tk.Menu(self.view_menu, tearoff=0)
+            self.view_menu.add_cascade(label="🧠 Cerebro del compañero", menu=cerebro_menu)
+            cerebro_menu.add_radiobutton(label="⚡ Rápido: Gemma 3 1B (0,8 GB, sabe poco)", value="rapido",
+                                         variable=self.cerebro_var, command=self._set_cerebro)
+            cerebro_menu.add_radiobutton(label="🧠 Listo: Gemma 3 4B (2,5 GB, más lento)", value="listo",
+                                         variable=self.cerebro_var, command=self._set_cerebro)
+        self.frente_var = tk.BooleanVar(value=bool(self.settings.get("ayudante_frente", True)))
+        self.view_menu.add_checkbutton(label="📌 Compañero siempre al frente", variable=self.frente_var, onvalue=True,
+                                       offvalue=False, command=self._set_frente)
+        self.voz_var = tk.BooleanVar(value=bool(self.settings.get("ayudante_voz", True)))
+        if VozCompanero.disponible():
+            self.view_menu.add_checkbutton(label="🔊 Voz del compañero", variable=self.voz_var, onvalue=True,
+                                           offvalue=False, command=self._set_voz)
         self.root.bind_all("<Control-d>", lambda _e: self._toggle_theme())
         bar.add_cascade(label="Ver", menu=self.view_menu)
 
@@ -10457,6 +11736,9 @@ class App:
         if IS_WINDOWS:                       # los enlaces ytloader:// que usa la extensión solo se registran en Windows
             tools_menu.add_separator()
             tools_menu.add_command(label="🧩 Instalar extensión del navegador…", command=lambda: InstalarExtension(self))
+        if carpeta_juego() is not None:
+            tools_menu.add_separator()
+            tools_menu.add_command(label="🎮 Jugar a YTLBOT: Anticlickfix", command=lambda: abrir_juego(self.root))
         bar.add_cascade(label="Herramientas", menu=tools_menu)
 
         help_menu = make_menu(bar, tearoff=0)
@@ -10612,6 +11894,12 @@ class App:
             "perfil_sonido": self.settings.get("perfil_sonido", ""),
             "engine": self.engine,
             "ffmpeg_custom": FFMPEG_OVERRIDE,
+            "juego_lento": self.settings.get("juego_lento", True),
+            "companero": self.companero_var.get() if hasattr(self, "companero_var") else "ytlbot",
+            "ayudante_visible": bool(self.ayudante_var.get()) if hasattr(self, "ayudante_var") else True,
+            "ayudante_voz": bool(self.voz_var.get()) if hasattr(self, "voz_var") else True,
+            "ayudante_frente": bool(self.frente_var.get()) if hasattr(self, "frente_var") else True,
+            "ayudante_cerebro": self.cerebro_var.get() if hasattr(self, "cerebro_var") else "listo",
             "inocentes_off": self.settings.get("inocentes_off", 0),
             "inocentes_noticia": self.settings.get("inocentes_noticia", 0),
             "inocentes_revelada": self.settings.get("inocentes_revelada", 0),
@@ -12779,6 +14067,60 @@ class App:
     def _toggle_theme(self) -> None:
         self._set_theme("light" if self.theme.mode == "dark" else "dark")
 
+    def _set_companero(self) -> None:
+        """YTLBOT o YTLBETTY: el asistente y el de la barra de descarga del juego (ahí, al volver a abrirlo)."""
+        PROGRESO_JUEGO["companero"] = self.companero_var.get()
+        self.save_settings()
+        if getattr(self, "ayudante", None) is not None:
+            self.ayudante.cambiar_companero()
+
+    def _set_frente(self) -> None:
+        if getattr(self, "ayudante", None) is not None:
+            self.ayudante.aplicar_frente()
+        self.save_settings()
+
+    def _set_cerebro(self) -> None:
+        CEREBRO.cerebro = self.cerebro_var.get()       # el servidor se cambia solo en la próxima pregunta
+        self.save_settings()
+
+    def _set_voz(self) -> None:
+        if not self.voz_var.get():
+            VOZ.callar()
+        self.save_settings()
+
+    def _set_ayudante(self) -> None:
+        """Muestra u oculta la ventanita del compañero."""
+        if getattr(self, "ayudante", None) is None:
+            self.ayudante = Ayudante(self)
+        if self.ayudante_var.get():
+            self.ayudante.mostrar()
+            nombre = COMPANEROS[self.companero_var.get()][0]
+            self.ayudante.decir(tr("¡Aquí estoy! Soy {0}.").format(nombre), "Saludar")
+        else:
+            self.ayudante.ocultar()
+        self.save_settings()
+
+    def _iniciar_ayudante(self) -> None:
+        if getattr(self, "ayudante", None) is None:
+            self.ayudante = Ayudante(self)
+        if not self.ayudante_var.get() or INICIO_OCULTO:
+            return
+        self.ayudante.mostrar()
+        nombre = COMPANEROS[self.companero_var.get()][0]
+        self.ayudante.decir(tr("¡Hola! Soy {0}. Pega un enlace (Ctrl+V) y pulsa «Descargar»: yo te aviso de "
+                               "cómo va.").format(nombre), "Saludar")
+
+    def ayudante_decir(self, texto: str, anim: str = "Reposo", vueltas: int = 1) -> None:
+        if getattr(self, "ayudante", None) is not None:
+            self.ayudante.decir(texto, anim, vueltas)
+
+    def _ayudante_agregados(self) -> None:
+        n, self._agregados = getattr(self, "_agregados", 0), 0
+        self._agregados_tic = None
+        if n:
+            self.ayudante_decir(tr("¡Anotado! {0} enlace(s) en la lista. Cuando quieras, pulsa «Descargar».").format(n),
+                                "Saludar")
+
     def _set_playlist_numbering(self) -> None:
         """Guarda si se antepone el índice 001 - al nombre de cada archivo de playlist."""
         self.settings["playlist_numbering"] = bool(self.playlist_numbering_var.get())
@@ -12938,6 +14280,9 @@ class App:
         self.jobs[job.uid] = job
         self.rows(kind).add_job_row(job)
         self.update_counts()
+        self._agregados = getattr(self, "_agregados", 0) + 1     # el compañero lo comenta una vez por tanda
+        if getattr(self, "_agregados_tic", None) is None:
+            self._agregados_tic = self.root.after(700, self._ayudante_agregados)
         return job
 
     # ---- carpetas de playlist
@@ -13113,9 +14458,12 @@ class App:
             self.set_status(job, STATUS_PENDING)
         self.save_settings()
         self._global_peak = 0.0
+        self._juego_ofrecido = False     # el juego se ofrece como mucho una vez por tanda de descargas
+        self._lento_desde = None
         self._set_busy(True)
         self._lote_inicio = time.time()
         self.log(f"=== Iniciando {len(pending)} descarga(s) ===", "info")
+        self.ayudante_decir(tr("¡Allá vamos! Descargando {0} archivo(s)…").format(len(pending)), "Saludar")
         if any(j.kind == "video" and VIDEO_QUALITIES.get(j.quality, 0) > 1080 for j in pending):
             self.log("🧪 2K/4K/8K: a esas resoluciones YouTube solo ofrece VP9/AV1 (no H.264). En MP4 se guardan así; "
                      "si tu reproductor no los abre, usa MKV o WEBM, o instala las extensiones de video VP9/AV1.", "warn")
@@ -13261,6 +14609,7 @@ class App:
         batch = [j for j in self.manager.batch if not j.removed and j.include]
         if not batch:
             self.detail_var.set("")
+            PROGRESO_JUEGO.update(activa=False, total=0)
             return
         done = sum(1 for j in batch if j.status == STATUS_OK)
         running = [j for j in batch if j.status == STATUS_RUNNING]
@@ -13284,10 +14633,33 @@ class App:
             text = f"{done}/{len(batch)} archivos · {jd_speed(speed)} · tamaño total desconocido{extra}"
             self._set_progress(None if self.manager.running else (100.0 if done == len(batch) else 0.0))
         self.detail_var.set(text)
+        PROGRESO_JUEGO.update(activa=bool(self.manager.running), texto=tr(text), hechos=done, total=len(batch),
+                              pct=self._pct_global if known else None)
+        self._vigilar_lentitud(speed, eta if known else 0.0, any(j.live for j in running))
         if self.tray is not None:
             self.tray.set_tooltip("YTLoader — " + text)
         if self.background and self._notif is not None and self._notif.vivo() and self.manager.running:
             self._notif.actualizar(progreso=self._pct_global if self._pct_global is not None else "indet")
+
+    JUEGO_ETA_LENTA = 180            # s: si falta más de esto, la descarga «va lenta»
+    JUEGO_VEL_LENTA = 250 * 1024     # B/s: o si baja de esta velocidad
+    JUEGO_ESPERA = 20                # s seguidos lenta antes de ofrecer el juego
+
+    def _vigilar_lentitud(self, speed: float, eta: float, directo: bool) -> None:
+        """Si la descarga lleva un rato lenta, ofrece jugar a YTLBOT: Anticlickfix (una vez por tanda)."""
+        if (not self.manager.running or directo or self.background or getattr(self, "_juego_ofrecido", True)
+                or not self.settings.get("juego_lento", True)):
+            self._lento_desde = None
+            return
+        if not (eta > self.JUEGO_ETA_LENTA or 0 < speed < self.JUEGO_VEL_LENTA):
+            self._lento_desde = None
+            return
+        ahora = time.monotonic()
+        if self._lento_desde is None:
+            self._lento_desde = ahora
+        elif ahora - self._lento_desde >= self.JUEGO_ESPERA and carpeta_juego() is not None:
+            self._juego_ofrecido = True
+            self.root.after(0, lambda: OfrecerJuego(self))
 
     def _on_live(self, job: Job) -> None:
         if job.removed or job.status != STATUS_RUNNING:
@@ -13494,6 +14866,15 @@ class App:
         batch = self.manager.last_batch or {}
         paused, cancelled = bool(batch.get("paused")), bool(batch.get("cancelled"))
         self.update_global_progress(final=True)
+        if paused:
+            self.ayudante_decir(tr("En pausa. Lo ya descargado se guarda: pulsa «Reanudar» cuando quieras."))
+        elif cancelled:
+            self.ayudante_decir(tr("Descargas canceladas."))
+        elif fail:
+            self.ayudante_decir(tr("Terminé, pero {0} descarga(s) fallaron. Mira el registro para ver qué pasó; a "
+                                   "veces se arregla con Archivo → Actualizar yt-dlp.").format(fail))
+        elif ok:
+            self.ayudante_decir(tr("¡Listo! {0} descarga(s) terminadas. ¡A disfrutar!").format(ok), "Bailar", vueltas=3)
         if paused:
             self.status_var.set("Pausado: pulsa «Reanudar» para continuar")
             self.log("=== Pausado (los parciales se conservan) ===", "warn")

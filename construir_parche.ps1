@@ -53,6 +53,7 @@ foreach ($arch in $archs) {
     Copy-Item "$Raiz\deps\$arch\*.exe" $dist -Force
     if ($arch -eq "x64") { Copy-Item "$Raiz\deps\x64\HandBrake" $dist -Recurse -Force }
     Copy-Item "$Raiz\deps\$arch\whisper" $dist -Recurse -Force    # subtítulos con IA (whisper.cpp + modelo)
+    Copy-Item "$Raiz\juego" $dist -Recurse -Force               # juego, animaciones y voces del compañero
 
     if (-not $SinInstalador) {
         Write-Host "`n=== Inno Setup $arch ===" -ForegroundColor Cyan

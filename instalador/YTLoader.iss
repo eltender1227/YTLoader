@@ -16,7 +16,7 @@
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.3.5"
+  #define AppVersion "1.3.6"
 #endif
 ; Nombre visible de la arquitectura (archivo del instalador y panel de programas): x64 / x32
 #if Arch == "x86"
@@ -83,6 +83,8 @@ Source: "{#ExeDir}\YTLoader.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Raiz}\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; Extensión «Enviar a YTLoader» para Chrome/Edge (se carga con «Cargar descomprimida»)
 Source: "{#Raiz}\extension_chromium\*"; DestDir: "{app}\extension_chromium"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Juego YTLBOT: Anticlickfix (se ofrece cuando una descarga va lenta)
+Source: "{#Raiz}\juego\*"; DestDir: "{app}\juego"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SoundsDir}\*.wav"; DestDir: "{app}\sounds"; Flags: ignoreversion skipifsourcedoesntexist
 ; Temas y listas de ejemplo (el usuario puede añadir los suyos en estas carpetas)
 Source: "{#Raiz}\temas\*"; DestDir: "{app}\temas"; Flags: onlyifdoesntexist skipifsourcedoesntexist
