@@ -45,14 +45,15 @@ footer button.g{background:var(--ac);color:#1c1a14;font-weight:700;border-color:
 const $=id=>document.getElementById(id);
 let todos=[],lista=[],hist=[],pos=-1,filtro="Todos";
 let favs=new Set(JSON.parse(localStorage.getItem("favs")||"[]"));
+const NEGRO="Humor negro";
 const clave=j=>j.t.join(" // ");
 const guardarFavs=()=>localStorage.setItem("favs",JSON.stringify([...favs]));
 function toast(m){const t=$("toast");t.textContent=m;t.classList.add("v");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("v"),1400)}
 
 function aplicarFiltro(){
-  lista=filtro==="Todos"?todos:filtro==="★ Favoritos"?todos.filter(j=>favs.has(clave(j))):todos.filter(j=>j.c===filtro);
+  lista=filtro==="Todos"?todos.filter(j=>j.c!==NEGRO):filtro==="★ Favoritos"?todos.filter(j=>favs.has(clave(j))):todos.filter(j=>j.c===filtro);
   hist=[];pos=-1;
-  $("cuenta").textContent=lista.length+" chistes"+(filtro==="Todos"?"":" · "+filtro);
+  $("cuenta").textContent=lista.length+" chistes"+(filtro==="Todos"?"":" · "+filtro)+(filtro===NEGRO?" · +18":"");
   document.querySelectorAll("#cats button").forEach(b=>b.classList.toggle("on",b.dataset.c===filtro));
   siguiente();
 }
@@ -82,8 +83,10 @@ $("tarjeta").addEventListener("touchend",e=>{if(x0===null)return;const d=e.chang
 
 fetch("chistes.json").then(r=>r.json()).then(d=>{
   todos=d;
-  const cats=["Todos","★ Favoritos",...[...new Set(d.map(j=>j.c))].sort((a,b)=>d.filter(j=>j.c===b).length-d.filter(j=>j.c===a).length)];
-  cats.forEach(c=>{const b=document.createElement("button");b.textContent=c;b.dataset.c=c;b.onclick=()=>{filtro=c;aplicarFiltro()};$("cats").appendChild(b)});
+  const n=c=>d.filter(j=>j.c===c).length;
+  const otras=[...new Set(d.map(j=>j.c))].filter(c=>c!==NEGRO).sort((a,b)=>n(b)-n(a));
+  const cats=["Todos","★ Favoritos",NEGRO,...otras];
+  cats.forEach(c=>{const b=document.createElement("button");b.textContent=c===NEGRO?"🖤 Humor negro (+18)":c;b.dataset.c=c;b.onclick=()=>{filtro=c;aplicarFiltro()};$("cats").appendChild(b)});
   aplicarFiltro();
 }).catch(()=>{$("txt").textContent="No se pudieron cargar los chistes."});
 </script>
