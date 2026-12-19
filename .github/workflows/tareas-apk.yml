@@ -7,6 +7,9 @@ on:
       - 'administrador_de_tareas/**'
       - '.github/workflows/tareas-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -30,3 +33,12 @@ jobs:
         with:
           name: Tareas-apk
           path: administrador_de_tareas/Tareas.apk
+      - name: Adjuntar el APK a un Release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete tareas-apk-latest --yes --cleanup-tag || true
+          gh release create tareas-apk-latest administrador_de_tareas/Tareas.apk \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Tareas (APK de prueba)" --notes "APK de debug generado automáticamente."
