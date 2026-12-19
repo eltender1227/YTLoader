@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tareas · vista previa de la app</title>
+<meta name="claude:search" content="Maqueta interactiva de una app móvil de administrador de tareas (lista de tareas pendientes) en un marco de teléfono. Se pueden añadir, marcar, editar y borrar tareas con prioridad y fecha, y filtrar por todas, pendientes o hechas. Estilo Material en tonos índigo.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#e9eaf2;font-family:Roboto,system-ui,sans-serif;padding:16px}
+  .wrap{display:flex;gap:32px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .phone{width:360px;height:700px;background:#111;border-radius:36px;padding:10px;box-shadow:0 20px 50px #0004}
+  .screen{position:relative;width:100%;height:100%;background:#F5F6FA;border-radius:28px;overflow:hidden;display:flex;flex-direction:column}
+  .head{background:#4F46E5;color:#fff;padding:36px 20px 16px}
+  .head h1{margin:0;font-size:26px}
+  .head p{margin:2px 0 0;color:#C7D2FE;font-size:14px}
+  .filters{display:flex;gap:8px;padding:10px 16px 4px}
+  .filters button{flex:1;height:36px;border:0;border-radius:18px;background:#E5E7EB;color:#374151;font-size:13px;cursor:pointer}
+  .filters button.on{background:#4F46E5;color:#fff}
+  .list{flex:1;overflow:auto;padding:4px 12px 90px}
+  .row{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:10px 14px 10px 10px;margin:6px 0;cursor:pointer;box-shadow:0 1px 2px #0001}
+  .row input{width:20px;height:20px;accent-color:#4F46E5;flex:none}
+  .row .t{flex:1;min-width:0}
+  .row .n{font-size:16px;color:#111827;overflow:hidden;text-overflow:ellipsis}
+  .row.done .n{color:#9CA3AF;text-decoration:line-through}
+  .row .m{font-size:12px;color:#6B7280}
+  .row .m.late{color:#DC2626}
+  .chip{color:#fff;font-size:11px;padding:3px 10px;border-radius:10px;flex:none}
+  .p0{background:#DC2626}.p1{background:#D97706}.p2{background:#059669}
+  .empty{text-align:center;color:#9CA3AF;margin-top:120px;white-space:pre-line;font-size:16px}
+  .fab{position:absolute;right:20px;bottom:24px;width:56px;height:56px;border-radius:28px;border:0;background:#4F46E5;color:#fff;font-size:30px;box-shadow:0 4px 10px #0004;cursor:pointer}
+  .scrim{position:absolute;inset:0;background:#0007;display:none;align-items:center;justify-content:center;padding:24px}
+  .scrim.show{display:flex}
+  .dlg{background:#fff;border-radius:6px;width:100%;padding:20px 22px 8px;box-shadow:0 8px 24px #0006}
+  .dlg h2{margin:0 0 8px;font-size:20px;font-weight:500}
+  .dlg input[type=text]{width:100%;border:0;border-bottom:2px solid #4F46E5;padding:8px 0;font-size:16px;outline:0}
+  .dlg .pr{margin:14px 0 6px;display:flex;gap:14px;font-size:15px}
+  .dlg .pr input{accent-color:#4F46E5}
+  .dlg .date{width:100%;padding:8px;margin:6px 0;border:1px solid #ddd;background:#f3f3f3;border-radius:4px;font-size:14px}
+  .acts{display:flex;justify-content:flex-end;gap:4px;padding:8px 0}
+  .acts button{background:none;border:0;color:#4F46E5;font-weight:600;font-size:14px;padding:10px 12px;cursor:pointer}
+  .note{max-width:260px;color:#374151;font-size:14px;line-height:1.5}
+  .note b{display:block;font-size:18px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone"><div class="screen" id="screen">
+    <div class="head"><h1>Mis tareas</h1><p id="sub"></p></div>
+    <div class="filters" id="filters"></div>
+    <div class="list" id="list"></div>
+    <button class="fab" id="fab">+</button>
+    <div class="scrim" id="scrim"><div class="dlg">
+      <h2 id="dt">Nueva tarea</h2>
+      <input type="text" id="in" placeholder="¿Qué hay que hacer?">
+      <div class="pr" id="pr"></div>
+      <input type="date" class="date" id="dd">
+      <div class="acts"><button id="cancel">CANCELAR</button><button id="save">GUARDAR</button></div>
+    </div></div>
+  </div></div>
+  <div class="note"><b>Vista previa de la interfaz</b>
+    Es una maqueta interactiva de la app: toca <b style="display:inline;font-size:inherit">+</b> para añadir, toca una tarea para editarla, la casilla para completarla y mantén pulsada una fila (clic derecho aquí) para borrarla.</div>
+</div>
+<script>
+const day=86400000, today=new Date(new Date().toDateString()).getTime();
+let tasks=[
+  {id:1,t:"Entregar el informe del trimestre",d:false,p:0,due:today-day},
+  {id:2,t:"Comprar el regalo de cumpleaños",d:false,p:1,due:today+2*day},
+  {id:3,t:"Llamar al dentista",d:false,p:2,due:0},
+  {id:4,t:"Pagar la factura de internet",d:true,p:1,due:today-3*day}
+], filter=0, editing=null, nid=10, prio=1;
+const $=id=>document.getElementById(id), names=["Alta","Media","Baja"];
+const fmt=ms=>new Date(ms).toLocaleDateString("es",{day:"numeric",month:"short",year:"numeric"});
+function render(){
+  const pend=tasks.filter(t=>!t.d).length;
+  $("sub").textContent=pend?pend+(pend==1?" pendiente":" pendientes"):"Todo al día";
+  $("filters").innerHTML="";
+  ["Todas","Pendientes","Hechas"].forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.className=i==filter?"on":"";b.onclick=()=>{filter=i;render()};$("filters").append(b)});
+  const v=tasks.filter(t=>filter==0||(filter==1&&!t.d)||(filter==2&&t.d)).sort((a,b)=>(a.d-b.d)||(a.p-b.p)||((a.due||1e15)-(b.due||1e15)));
+  const l=$("list");l.innerHTML="";
+  if(!v.length){l.innerHTML='<div class="empty">No hay tareas aquí.\nToca + para añadir una.</div>';return}
+  v.forEach(t=>{
+    const late=t.due&&!t.d&&t.due<today, r=document.createElement("div");
+    r.className="row"+(t.d?" done":"");
+    r.innerHTML=`<input type="checkbox" ${t.d?"checked":""}><div class="t"><div class="n"></div><div class="m ${late?"late":""}">${t.due?fmt(t.due):"Sin fecha"}${late?"  · vencida":""}</div></div><span class="chip p${t.p}">${names[t.p]}</span>`;
+    r.querySelector(".n").textContent=t.t;
+    r.querySelector("input").onclick=e=>{e.stopPropagation();t.d=e.target.checked;render()};
+    r.onclick=()=>open(t);
+    r.oncontextmenu=e=>{e.preventDefault();tasks=tasks.filter(x=>x!==t);render()};
+    l.append(r);
+  });
+}
+function setPrio(p){prio=p;$("pr").innerHTML=names.map((n,i)=>`<label><input type="radio" name="p" ${i==p?"checked":""}> ${n}</label>`).join("");
+  $("pr").querySelectorAll("input").forEach((x,i)=>x.onchange=()=>prio=i)}
+function open(t){editing=t;$("dt").textContent=t?"Editar tarea":"Nueva tarea";$("in").value=t?t.t:"";
+  $("dd").value=t&&t.due?new Date(t.due).toISOString().slice(0,10):"";setPrio(t?t.p:1);$("scrim").classList.add("show");$("in").focus()}
+$("fab").onclick=()=>open(null);
+$("cancel").onclick=()=>$("scrim").classList.remove("show");
+$("save").onclick=()=>{const s=$("in").value.trim();if(!s)return;
+  const due=$("dd").value?new Date($("dd").value+"T00:00:00").getTime():0;
+  if(editing){Object.assign(editing,{t:s,p:prio,due})}else tasks.push({id:nid++,t:s,d:false,p:prio,due});
+  $("scrim").classList.remove("show");render()};
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+name: Tareas (APK)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'administrador_de_tareas/**'
+      - '.github/workflows/tareas-apk.yml'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: administrador_de_tareas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Compilar
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk Tareas.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tareas-apk
+          path: administrador_de_tareas/Tareas.apk
