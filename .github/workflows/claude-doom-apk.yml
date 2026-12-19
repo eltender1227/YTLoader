@@ -1,0 +1,42 @@
+name: Claude Doom (APK)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'claude-doom/**'
+      - '.github/workflows/claude-doom-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Sincronizar el juego dentro de la app
+        run: cp claude-doom/index.html claude-doom/android/app/src/main/assets/index.html
+      - name: Compilar
+        working-directory: claude-doom/android
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../ClaudeDoom.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeDoom-apk
+          path: claude-doom/ClaudeDoom.apk
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: claude-doom-latest
+          name: Claude Doom (APK)
+          body: APK de CLAUDE DOOM. Descárgalo e instálalo en Android (permitir orígenes desconocidos).
+          files: claude-doom/ClaudeDoom.apk
