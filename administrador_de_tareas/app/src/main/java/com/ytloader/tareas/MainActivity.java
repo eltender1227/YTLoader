@@ -38,9 +38,15 @@ public class MainActivity extends Activity {
 
     private LinearLayout procPage, perfPage;
     private Button tabProc, tabPerf;
-    private TextView summary, modeInfo, perfTitle, perfDetail, perfOther;
+    private TextView summary, modeInfo, perfTitle, perfDetail;
+    private static final String[] METRICS = {"CPU", "Memoria", "GPU", "NPU", "Disco"};
+    private final GraphView[] graphs = new GraphView[5];
+    private final Button[] chips = new Button[5];
+    private final float[] cur = new float[5];
+    private int sel = 1;
+    private final Sensors sensors = new Sensors();
+    private String memText = "", storageText = "";
     private Button accessBtn;
-    private GraphView graph;
     private BaseAdapter adapter;
     private boolean running;
 
@@ -115,16 +121,38 @@ public class MainActivity extends Activity {
         perfPage = new LinearLayout(this);
         perfPage.setOrientation(LinearLayout.VERTICAL);
         perfPage.setPadding(dp(16), dp(12), dp(16), dp(12));
-        perfTitle = text("Memoria", 22, Color.parseColor("#111827"), false);
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        LinearLayout chipRow = new LinearLayout(this);
+        for (int i = 0; i < 5; i++) {
+            final int idx = i;
+            chips[i] = new Button(this);
+            chips[i].setText(METRICS[i]); chips[i].setAllCaps(false); chips[i].setTextSize(13);
+            chips[i].setStateListAnimator(null);
+            chips[i].setOnClickListener(v -> { sel = idx; showMetric(); });
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(84), dp(38));
+            cl.setMargins(0, 0, dp(6), 0);
+            chipRow.addView(chips[i], cl);
+        }
+        hs.addView(chipRow);
+        perfPage.addView(hs);
+        perfTitle = text("", 22, Color.parseColor("#111827"), false);
+        perfTitle.setPadding(0, dp(10), 0, 0);
         perfPage.addView(perfTitle);
-        perfPage.addView(text("Uso de memoria (últimos 60 s)", 12, Color.parseColor("#6B7280"), false));
-        graph = new GraphView(this, BLUE);
-        perfPage.addView(graph, new LinearLayout.LayoutParams(-1, dp(150)));
+        perfPage.addView(text("Últimos 60 segundos", 12, Color.parseColor("#6B7280"), false));
+        android.widget.FrameLayout gbox = new android.widget.FrameLayout(this);
+        int[] cols = {Color.parseColor("#0067C0"), Color.parseColor("#8E24AA"), Color.parseColor("#2E7D32"),
+                Color.parseColor("#E65100"), Color.parseColor("#00838F")};
+        for (int i = 0; i < 5; i++) {
+            graphs[i] = new GraphView(this, cols[i]);
+            gbox.addView(graphs[i], new android.widget.FrameLayout.LayoutParams(-1, -1));
+        }
+        perfPage.addView(gbox, new LinearLayout.LayoutParams(-1, dp(150)));
         perfDetail = text("", 14, Color.parseColor("#111827"), false);
         perfDetail.setPadding(0, dp(12), 0, dp(12));
-        perfPage.addView(perfDetail);
-        perfOther = text("", 14, Color.parseColor("#111827"), false);
-        perfPage.addView(perfOther);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(perfDetail);
+        perfPage.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        showMetric();
         perfPage.setVisibility(View.GONE);
         root.addView(perfPage, new LinearLayout.LayoutParams(-1, 0, 1f));
 
@@ -204,24 +232,51 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void showMetric() {
+        for (int i = 0; i < 5; i++) {
+            graphs[i].setVisibility(i == sel ? View.VISIBLE : View.GONE);
+            chips[i].setBackground(null);
+            chips[i].setBackgroundColor(i == sel ? BLUE : Color.parseColor("#E5E7EB"));
+            chips[i].setTextColor(i == sel ? Color.WHITE : Color.parseColor("#374151"));
+        }
+        renderDetail();
+    }
+
+    private String pct(float v) { return v < 0 ? "--" : Math.round(v) + " %"; }
+
+    private void renderDetail() {
+        perfTitle.setText(METRICS[sel] + "   " + pct(cur[sel]));
+        String d;
+        switch (sel) {
+            case 0: d = "Procesador: " + Sensors.chip() + "\n" + sensors.cpuNote + "\n\n" + sensors.cores; break;
+            case 1: d = memText + "\n\n" + storageText; break;
+            case 2: d = "Chip: " + Sensors.chip() + "\n" + sensors.gpuNote; break;
+            case 3: d = "Chip: " + Sensors.chip() + "\n" + sensors.npuNote; break;
+            default: d = sensors.diskNote + String.format(Locale.US, "\n\nLectura: %.1f MB/s\nEscritura: %.1f MB/s\n\n",
+                    sensors.readMBs, sensors.writeMBs) + storageText;
+        }
+        perfDetail.setText(d);
+    }
+
     private void updatePerf() {
         ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(mi);
         long total = mi.totalMem, used = total - mi.availMem;
-        float pct = used * 100f / total;
-        graph.add(pct);
-        summary.setText(String.format(Locale.US, "Memoria  %d %%   ·   %s de %s   ·   %d procesos listados",
-                Math.round(pct), mem(used / 1024), mem(total / 1024), items.size()));
-        perfTitle.setText(String.format(Locale.US, "Memoria   %d %%", Math.round(pct)));
-        perfDetail.setText("En uso: " + mem(used / 1024) + "\nDisponible: " + mem(mi.availMem / 1024)
-                + "\nTotal: " + mem(total / 1024) + "\nMemoria baja: " + (mi.lowMemory ? "sí" : "no"));
+        float mpct = used * 100f / total;
+        memText = "En uso: " + mem(used / 1024) + "\nDisponible: " + mem(mi.availMem / 1024)
+                + "\nTotal: " + mem(total / 1024) + "\nMemoria baja: " + (mi.lowMemory ? "sí" : "no");
         StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
         long st = sf.getTotalBytes() / 1024, sfree = sf.getAvailableBytes() / 1024;
         BatteryManager bm = (BatteryManager) getSystemService(BATTERY_SERVICE);
-        perfOther.setText("Almacenamiento: " + mem(st - sfree) + " usados de " + mem(st)
-                + "\nBatería: " + bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + " %"
-                + "\nNúcleos de CPU: " + Runtime.getRuntime().availableProcessors());
+        storageText = "Almacenamiento: " + mem(st - sfree) + " usados de " + mem(st)
+                + "\nBatería: " + bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + " %";
+        sensors.sample();
+        cur[0] = sensors.cpu; cur[1] = mpct; cur[2] = sensors.gpu; cur[3] = sensors.npu; cur[4] = sensors.disk;
+        for (int i = 0; i < 5; i++) graphs[i].add(Math.max(0, cur[i]));
+        summary.setText(String.format(Locale.US, "CPU %s · Mem %s · GPU %s · NPU %s · Disco %s",
+                pct(cur[0]), pct(cur[1]), pct(cur[2]), pct(cur[3]), pct(cur[4])));
+        renderDetail();
     }
 
     private final Runnable tick = new Runnable() {
