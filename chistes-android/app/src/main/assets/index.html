@@ -29,14 +29,20 @@ footer{display:flex;gap:10px;justify-content:center;padding:8px 12px calc(16px +
 footer button{border:0;border-radius:14px;padding:13px 18px;font-size:16px;background:var(--card);color:var(--tx);border:1px solid var(--bd)}
 footer button.g{background:var(--ac);color:#1c1a14;font-weight:700;border-color:var(--ac);min-width:140px}
 #fav.on{color:#e53935}
+#valorar{display:flex;gap:10px;justify-content:center;padding:0 12px 4px}
+#valorar button{flex:1;max-width:200px;border-radius:14px;padding:12px;font-size:16px;background:var(--card);color:var(--tx);border:2px solid var(--bd)}
+#valorar button.on{border-color:var(--ac);background:var(--ac);color:#1c1a14}
+#perfil{color:var(--mut);font-size:12px;margin-top:2px;min-height:15px}
+#borrar{background:none;border:0;color:var(--mut);font-size:12px;text-decoration:underline;padding:2px 6px;display:none}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.v{opacity:1}
 </style>
 </head>
 <body>
-<header><img src="logo.svg" alt="" width="64" height="64" style="border-radius:16px;display:block;margin:0 auto 6px"><h1>El libro de chistes</h1><div id="cuenta"></div></header>
+<header><img src="logo.svg" alt="" width="64" height="64" style="border-radius:16px;display:block;margin:0 auto 6px"><h1>El libro de chistes</h1><div id="cuenta"></div><div id="perfil"></div><button id="borrar">borrar mis gustos</button></header>
 <nav id="cats"></nav>
 <main><div id="tarjeta"><div id="cat"></div><div id="txt"></div></div></main>
+<div id="valorar"><button id="no">👎 Paso</button><button id="si">👍 Me gusta</button></div>
 <footer>
   <button id="ant" aria-label="Anterior">◀</button>
   <button id="sig" class="g">Otro chiste</button>
@@ -50,34 +56,108 @@ let todos=[],lista=[],hist=[],pos=-1,filtro="Todos";
 let favs=new Set(JSON.parse(localStorage.getItem("favs")||"[]"));
 const NEGRO="Humor negro";
 const clave=j=>j.t.join(" // ");
+let votos;try{votos=JSON.parse(localStorage.getItem("votos")||"{}")}catch(e){votos={}}
+const guardarVotos=()=>{try{localStorage.setItem("votos",JSON.stringify(votos))}catch(e){}};
+const PARATI="✨ Para ti";
+let vistosSes=new Set();
+/* ---- Algoritmo «Para ti» ----
+   Cada voto (👍/👎, o ♥ como 👍) enseña al modelo qué rasgos te gustan: la categoría, el formato
+   (frase suelta, pregunta/respuesta o diálogo) y las palabras del chiste. Cada rasgo tiene una
+   puntuación suavizada (positivos-negativos)/(total+2). Un chiste puntúa por la suma ponderada de sus
+   rasgos, más un bonus de curiosidad para categorías poco probadas. Se elige con muestreo softmax
+   entre los chistes aún no vistos, así siempre hay algo de variedad. */
+const STOP=new Set("para como pero porque cuando donde este esta esto esos esas unos unas tiene tengo tiene hace hizo dice dijo mucho muy mas que con por una los las del sus nos eso ese cual cuales todo toda todos entre sobre desde hasta".split(" "));
+function rasgos(j){
+  if(j.f)return j.f;
+  const f=["c:"+j.c,"n:"+Math.min(j.t.length,3)];
+  const w=new Set((j.t.join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").match(/[a-z]{4,}/g)||[]).filter(x=>!STOP.has(x)));
+  w.forEach(x=>f.push("w:"+x));
+  return j.f=f;
+}
+const voto=j=>{const k=clave(j);return votos[k]!==undefined?votos[k]:(favs.has(k)?1:0)};
+function modelo(){
+  const m=new Map();
+  for(const j of todos){const v=voto(j);if(!v)continue;
+    for(const r of rasgos(j)){const e=m.get(r)||[0,0];e[v>0?0:1]++;m.set(r,e)}}
+  return m;
+}
+function puntuar(j,m){
+  const f=rasgos(j);let cs=0,ts=0,ws=0,nw=0,bonus=0;
+  for(const r of f){const e=m.get(r)||[0,0];const t=e[0]+e[1];
+    if(r[0]==="c"){cs=(e[0]-e[1])/(t+2);bonus=0.8/(1+t)}
+    else if(r[0]==="n")ts=(e[0]-e[1])/(t+2);
+    else if(t){ws+=(e[0]-e[1])/(t+1);nw++}}
+  return 3*cs+ts+2*(nw?ws/nw:0)+bonus;
+}
+function totalVotos(){return todos.reduce((n,j)=>n+(voto(j)?1:0),0)}
+function gustos(){
+  const m=modelo(),cats={};
+  for(const j of todos){if(j.c===NEGRO)continue;const e=m.get("c:"+j.c);if(e&&e[0]+e[1])cats[j.c]=(e[0]-e[1])/(e[0]+e[1]+2)}
+  return Object.entries(cats).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);
+}
+function recomendar(){
+  let cand=lista.filter(j=>!voto(j)&&!vistosSes.has(clave(j)));
+  if(!cand.length){vistosSes.clear();cand=lista.filter(j=>!voto(j));if(!cand.length)cand=lista}
+  const m=modelo(),n=totalVotos();
+  const pts=cand.map(j=>puntuar(j,m));
+  // pocos votos: más exploración (temperatura alta); con más votos, se afina
+  const T=n<8?5:n<25?0.9:0.5;
+  const mx=Math.max(...pts),w=pts.map(p=>Math.exp((p-mx)/T));
+  let r=Math.random()*w.reduce((a,b)=>a+b,0);
+  for(let i=0;i<cand.length;i++){r-=w[i];if(r<=0)return cand[i]}
+  return cand[cand.length-1];
+}
+function pintarPerfil(){
+  const pf=$("perfil"),b=$("borrar");
+  if(filtro!==PARATI){pf.textContent="";b.style.display="none";return}
+  const n=totalVotos(),g=gustos();
+  pf.textContent=n<8?"Aprendiendo tu gusto… "+n+"/8 votos":(g.length?"Te gustan: "+g.join(" · "):"Sigue votando para afinar");
+  b.style.display=n?"inline":"none";b.textContent="borrar mis gustos";
+}
 const guardarFavs=()=>localStorage.setItem("favs",JSON.stringify([...favs]));
 function toast(m){const t=$("toast");t.textContent=m;t.classList.add("v");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("v"),1400)}
 
 function aplicarFiltro(){
-  lista=filtro==="Todos"?todos.filter(j=>j.c!==NEGRO):filtro==="★ Favoritos"?todos.filter(j=>favs.has(clave(j))):todos.filter(j=>j.c===filtro);
-  hist=[];pos=-1;
+  lista=(filtro==="Todos"||filtro===PARATI)?todos.filter(j=>j.c!==NEGRO):filtro==="★ Favoritos"?todos.filter(j=>favs.has(clave(j))):todos.filter(j=>j.c===filtro);
+  hist=[];pos=-1;vistosSes=new Set();
   $("cuenta").textContent=lista.length+" chistes"+(filtro==="Todos"?"":" · "+filtro)+(filtro===NEGRO?" · +18":"");
+  pintarPerfil();
   document.querySelectorAll("#cats button").forEach(b=>b.classList.toggle("on",b.dataset.c===filtro));
   siguiente();
 }
 function mostrar(j){
   const t=$("txt");t.textContent="";
-  if(!j){$("cat").textContent="";t.innerHTML='<p id="vacio">Aún no hay chistes aquí.<br>Toca ♡ en uno que te guste.</p>';$("fav").classList.remove("on");$("fav").textContent="♡";return}
+  if(!j){$("cat").textContent="";t.innerHTML='<p id="vacio">Aún no hay chistes aquí.<br>Toca ♡ en uno que te guste.</p>';$("fav").classList.remove("on");$("fav").textContent="♡";$("si").classList.remove("on");$("no").classList.remove("on");return}
   $("cat").textContent=j.c;
   j.t.forEach((p,i)=>{const e=document.createElement("p");e.className="p"+(j.t.length>1&&i===j.t.length-1?" r":"");e.textContent=p;t.appendChild(e)});
+  $("si").classList.toggle("on",voto(j)>0);$("no").classList.toggle("on",voto(j)<0);
   const f=favs.has(clave(j));$("fav").classList.toggle("on",f);$("fav").textContent=f?"♥":"♡";
 }
 function siguiente(){
   if(pos<hist.length-1){pos++;mostrar(hist[pos]);return}
   if(!lista.length){mostrar(null);return}
   let j,n=0;
-  do{j=lista[Math.floor(Math.random()*lista.length)];n++}while(hist.length&&clave(j)===clave(hist[hist.length-1])&&n<10);
+  if(filtro===PARATI)j=recomendar();
+  else do{j=lista[Math.floor(Math.random()*lista.length)];n++}while(hist.length&&clave(j)===clave(hist[hist.length-1])&&n<10);
+  vistosSes.add(clave(j));
   hist.push(j);if(hist.length>200)hist.shift();pos=hist.length-1;mostrar(j);
 }
 function anterior(){if(pos>0){pos--;mostrar(hist[pos])}else toast("Es el primero")}
 function actual(){return hist[pos]}
+function votar(v){
+  const j=actual();if(!j)return;const k=clave(j);
+  if(votos[k]===v){delete votos[k];toast("Voto quitado");guardarVotos();mostrar(j);pintarPerfil();return}
+  votos[k]=v;guardarVotos();
+  toast(v>0?"¡Anotado! Buscaré más como este":"Anotado, te enseñaré menos así");
+  pintarPerfil();
+  setTimeout(siguiente,350);
+}
+$("si").onclick=()=>votar(1);$("no").onclick=()=>votar(-1);
+let seguro=false;
+$("borrar").onclick=()=>{if(!seguro){seguro=true;$("borrar").textContent="¿Seguro? toca otra vez";setTimeout(()=>{seguro=false;pintarPerfil()},3000);return}
+  seguro=false;votos={};guardarVotos();vistosSes=new Set();toast("Gustos borrados");pintarPerfil();mostrar(actual())};
 $("sig").onclick=siguiente;$("ant").onclick=anterior;
-$("fav").onclick=()=>{const j=actual();if(!j)return;const k=clave(j);favs.has(k)?favs.delete(k):favs.add(k);guardarFavs();mostrar(j);toast(favs.has(k)?"Guardado en favoritos":"Quitado de favoritos")};
+$("fav").onclick=()=>{const j=actual();if(!j)return;const k=clave(j);favs.has(k)?favs.delete(k):favs.add(k);guardarFavs();mostrar(j);pintarPerfil();toast(favs.has(k)?"Guardado en favoritos":"Quitado de favoritos")};
 $("cmp").onclick=()=>{const j=actual();if(!j)return;const txt=j.t.join("\n")+"\n\n(El libro de chistes)";
   if(window.Android)Android.compartir(txt);else if(navigator.share)navigator.share({text:txt});else navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>toast("Copiado"))};
 let x0=null;
@@ -88,7 +168,7 @@ fetch("chistes.json").then(r=>r.json()).then(d=>{
   todos=d;
   const n=c=>d.filter(j=>j.c===c).length;
   const otras=[...new Set(d.map(j=>j.c))].filter(c=>c!==NEGRO).sort((a,b)=>n(b)-n(a));
-  const cats=["Todos","★ Favoritos",NEGRO,...otras];
+  const cats=["Todos",PARATI,"★ Favoritos",NEGRO,...otras];
   cats.forEach(c=>{const b=document.createElement("button");b.textContent=c===NEGRO?"🖤 Humor negro (+18)":c;b.dataset.c=c;b.onclick=()=>{filtro=c;aplicarFiltro()};$("cats").appendChild(b)});
   aplicarFiltro();
 }).catch(()=>{$("txt").textContent="No se pudieron cargar los chistes."});
