@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import java.util.Locale;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -17,6 +18,7 @@ import androidx.webkit.WebViewAssetLoader;
 /** App de chistes: la interfaz y los 1000+ chistes van dentro del APK (assets), sin internet. */
 public class MainActivity extends Activity {
     private WebView web;
+    private static final String MOTOR_GOOGLE = "com.google.android.tts";
     private TextToSpeech tts;
     private boolean ttsListo = false;
     private String pendiente = null;
@@ -42,24 +44,50 @@ public class MainActivity extends Activity {
                 return loader.shouldInterceptRequest(r.getUrl());
             }
         });
-        tts = new TextToSpeech(this, status -> {
-            if (status == TextToSpeech.SUCCESS) {
-                int r = tts.setLanguage(new Locale("es", "ES"));
-                if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(new Locale("es"));
-                tts.setPitch(1.05f);
-                tts.setSpeechRate(0.95f);
-                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override public void onStart(String id) { }
-                    @Override public void onDone(String id) { if ("fin".equals(id)) avisar("finHabla(true)"); }
-                    @Override public void onError(String id) { avisar("finHabla(false)"); }
-                });
-                ttsListo = true;
-                if (pendiente != null) { String t = pendiente; pendiente = null; hablarYa(t); }
-            } else {
-                avisar("finHabla(false)");
-            }
-        });
+        iniciarTts(MOTOR_GOOGLE);
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    }
+
+    /** Arranca la voz de Google; si ese motor no está en el móvil, usa la voz predeterminada. */
+    private void iniciarTts(final String motor) {
+        tts = new TextToSpeech(this, status -> {
+            if (status != TextToSpeech.SUCCESS) {
+                if (motor != null) { iniciarTts(null); return; }
+                avisar("finHabla(false)");
+                return;
+            }
+            Locale es = new Locale("es", "ES");
+            int r = tts.setLanguage(es);
+            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                es = new Locale("es");
+                tts.setLanguage(es);
+            }
+            elegirVoz();
+            tts.setPitch(1.0f);
+            tts.setSpeechRate(0.95f);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { if ("fin".equals(id)) avisar("finHabla(true)"); }
+                @Override public void onError(String id) { avisar("finHabla(false)"); }
+            });
+            ttsListo = true;
+            if (pendiente != null) { String t = pendiente; pendiente = null; hablarYa(t); }
+        }, motor);
+    }
+
+    /** Entre las voces en español del motor, elige la de mayor calidad que funcione sin internet. */
+    private void elegirVoz() {
+        try {
+            Voice mejor = null;
+            for (Voice v : tts.getVoices()) {
+                if (!"es".equals(v.getLocale().getLanguage()) || v.getFeatures().contains("notInstalled")) continue;
+                if (v.isNetworkConnectionRequired()) continue;
+                boolean espana = "ES".equals(v.getLocale().getCountry());
+                if (mejor == null || (espana && !"ES".equals(mejor.getLocale().getCountry()))
+                        || (espana == "ES".equals(mejor.getLocale().getCountry()) && v.getQuality() > mejor.getQuality())) mejor = v;
+            }
+            if (mejor != null) tts.setVoice(mejor);
+        } catch (Exception ignorada) { }
     }
 
     private void avisar(final String js) {
