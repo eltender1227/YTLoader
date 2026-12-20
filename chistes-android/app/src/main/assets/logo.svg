@@ -1,28 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="96" fill="#ffb300"/>
-  <circle cx="256" cy="256" r="230" fill="#ffca28" opacity=".55"/>
-  <!-- pelo -->
-  <circle cx="108" cy="250" r="62" fill="#e53935"/><circle cx="130" cy="188" r="48" fill="#e53935"/><circle cx="104" cy="318" r="46" fill="#e53935"/>
-  <circle cx="404" cy="250" r="62" fill="#e53935"/><circle cx="382" cy="188" r="48" fill="#e53935"/><circle cx="408" cy="318" r="46" fill="#e53935"/>
-  <!-- cara -->
-  <ellipse cx="256" cy="278" rx="146" ry="158" fill="#fffdf7" stroke="#3b2a12" stroke-width="10"/>
-  <!-- sombrero -->
-  <path d="M170 150 L256 28 L342 150 Z" fill="#7e57c2" stroke="#3b2a12" stroke-width="10" stroke-linejoin="round"/>
-  <circle cx="256" cy="26" r="20" fill="#26a69a" stroke="#3b2a12" stroke-width="8"/>
-  <circle cx="232" cy="100" r="9" fill="#ffca28"/><circle cx="268" cy="118" r="9" fill="#ff7043"/><circle cx="256" cy="72" r="7" fill="#fffdf7"/>
-  <rect x="165" y="140" width="182" height="22" rx="11" fill="#26a69a" stroke="#3b2a12" stroke-width="8"/>
-  <!-- ojos -->
-  <path d="M186 232 L206 192 L226 232 L206 262 Z" fill="#1e88e5"/>
-  <path d="M286 232 L306 192 L326 232 L306 262 Z" fill="#1e88e5"/>
-  <circle cx="206" cy="238" r="14" fill="#3b2a12"/><circle cx="306" cy="238" r="14" fill="#3b2a12"/>
-  <circle cx="211" cy="233" r="4.5" fill="#fff"/><circle cx="311" cy="233" r="4.5" fill="#fff"/>
-  <path d="M172 182 Q206 160 236 182" fill="none" stroke="#3b2a12" stroke-width="9" stroke-linecap="round"/>
-  <path d="M276 182 Q306 160 340 182" fill="none" stroke="#3b2a12" stroke-width="9" stroke-linecap="round"/>
-  <!-- nariz -->
-  <circle cx="256" cy="298" r="34" fill="#e53935" stroke="#3b2a12" stroke-width="8"/>
-  <ellipse cx="245" cy="287" rx="10" ry="7" fill="#fff" opacity=".6"/>
-  <!-- sonrisa -->
-  <path d="M164 346 Q256 470 348 346 Q256 392 164 346 Z" fill="#e53935" stroke="#3b2a12" stroke-width="9" stroke-linejoin="round"/>
-  <path d="M190 372 Q256 410 322 372 Q256 392 190 372Z" fill="#fffdf7"/>
-  <circle cx="154" cy="336" r="14" fill="#ff8a80" opacity=".7"/><circle cx="358" cy="336" r="14" fill="#ff8a80" opacity=".7"/>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#ffe74c"/><stop offset="1" stop-color="#ff9f1c"/></radialGradient>
+    <clipPath id="r"><rect width="512" height="512" rx="100"/></clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <!-- rayos de dibujo animado -->
+    <g fill="#fff" opacity=".22">
+      <path d="M256 256 L-20 80 L-20 150Z"/><path d="M256 256 L120 -20 L190 -20Z"/><path d="M256 256 L330 -20 L400 -20Z"/><path d="M256 256 L532 60 L532 130Z"/>
+      <path d="M256 256 L532 330 L532 400Z"/><path d="M256 256 L400 532 L330 532Z"/><path d="M256 256 L190 532 L120 532Z"/><path d="M256 256 L-20 380 L-20 450Z"/>
+    </g>
+  </g>
+  <g stroke="#2a1a3a" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <!-- pelo -->
+    <g fill="#ff3d57">
+      <circle cx="96" cy="236" r="66"/><circle cx="112" cy="160" r="50"/><circle cx="92" cy="312" r="50"/>
+      <circle cx="416" cy="236" r="66"/><circle cx="400" cy="160" r="50"/><circle cx="420" cy="312" r="50"/>
+    </g>
+    <!-- lazo -->
+    <g fill="#2ec4ff"><path d="M256 452 L170 410 L170 492 Z"/><path d="M256 452 L342 410 L342 492 Z"/></g>
+    <circle cx="256" cy="452" r="22" fill="#ffd23f"/>
+    <!-- cara -->
+    <ellipse cx="256" cy="268" rx="150" ry="158" fill="#fff"/>
+    <!-- sombrero -->
+    <path d="M160 156 Q256 -70 352 156 Q256 184 160 156Z" fill="#8e44ff"/>
+    <path d="M150 150 Q256 188 362 150" fill="none" stroke="#2a1a3a"/>
+    <circle cx="256" cy="46" r="28" fill="#2ee6a6"/>
+  </g>
+  <!-- brillos y topos -->
+  <g fill="#ffd23f"><circle cx="226" cy="112" r="11"/><circle cx="284" cy="128" r="9"/></g>
+  <g fill="#fff"><circle cx="256" cy="92" r="8"/><circle cx="246" cy="38" r="7"/></g>
+  <g stroke="#2a1a3a" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <!-- cejas -->
+    <path d="M160 190 Q196 150 236 184" fill="none" stroke-width="16"/>
+    <path d="M276 184 Q316 150 352 190" fill="none" stroke-width="16"/>
+    <!-- ojos -->
+    <ellipse cx="204" cy="232" rx="34" ry="42" fill="#fff"/>
+    <ellipse cx="308" cy="232" rx="34" ry="42" fill="#fff"/>
+    <circle cx="212" cy="238" r="17" fill="#2a1a3a" stroke="none"/><circle cx="300" cy="238" r="17" fill="#2a1a3a" stroke="none"/>
+    <circle cx="218" cy="231" r="6" fill="#fff" stroke="none"/><circle cx="306" cy="231" r="6" fill="#fff" stroke="none"/>
+    <!-- nariz -->
+    <circle cx="256" cy="298" r="40" fill="#ff3d57"/>
+    <!-- boca -->
+    <path d="M150 340 Q256 520 362 340 Q256 380 150 340Z" fill="#7a1230"/>
+  </g>
+  <!-- lengua y dientes -->
+  <path d="M206 408 Q256 372 306 408 Q256 450 206 408Z" fill="#ff7a93"/>
+  <path d="M176 352 Q256 376 336 352 L328 378 Q256 396 184 378Z" fill="#fff" stroke="#2a1a3a" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M150 340 Q256 520 362 340 Q256 380 150 340Z" fill="none" stroke="#2a1a3a" stroke-width="14" stroke-linejoin="round"/>
+  <!-- mejillas y brillos -->
+  <ellipse cx="138" cy="324" rx="24" ry="16" fill="#ff8fa3" opacity=".85"/><ellipse cx="374" cy="324" rx="24" ry="16" fill="#ff8fa3" opacity=".85"/>
+  <ellipse cx="240" cy="284" rx="13" ry="9" fill="#fff" opacity=".75"/>
+  <path d="M130 214 Q122 250 138 282" fill="none" stroke="#e8e0f5" stroke-width="12" stroke-linecap="round"/>
 </svg>
