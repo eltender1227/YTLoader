@@ -6,10 +6,12 @@
 <title>El libro de chistes</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <style>
+@font-face{font-family:"Comic Neue";font-weight:700;src:url(fonts/ComicNeue-Bold.woff2) format("woff2")}
 :root{--bg:#fff8e1;--card:#fff;--tx:#2b2113;--mut:#8a7a5c;--ac:#ff9800;--ac2:#e65100;--bd:#f0e0b0}
 @media(prefers-color-scheme:dark){:root{--bg:#1c1a14;--card:#2a2619;--tx:#f5ecd5;--mut:#a89c80;--ac:#ffb74d;--ac2:#ffcc80;--bd:#3d3624}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex;flex-direction:column}
+*{font-family:'Comic Sans MS','Comic Sans','Comic Neue',cursive !important;font-weight:700 !important}
+body{margin:0;background:var(--bg);color:var(--tx);min-height:100vh;display:flex;flex-direction:column}
 header{padding:calc(14px + env(safe-area-inset-top)) 16px 8px;text-align:center}
 h1{margin:0;font-size:22px}
 #cuenta{color:var(--mut);font-size:13px;margin-top:2px}
