@@ -8,6 +8,9 @@ on:
       - 'chistes-android/**'
       - '.github/workflows/chistes-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -31,3 +34,11 @@ jobs:
         with:
           name: Chistes-apk
           path: chistes-android/Chistes.apk
+      - name: Guardar el APK en un borrador de release (privado)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete chistes-apk-borrador --yes --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create chistes-apk-borrador Chistes.apk --draft --title "El libro de chistes (APK)" \
+            --notes "APK compilado por GitHub Actions (borrador, solo visible para quien tiene acceso de escritura)." \
+            --repo "$GITHUB_REPOSITORY"
