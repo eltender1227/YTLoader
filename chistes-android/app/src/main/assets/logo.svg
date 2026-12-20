@@ -30,13 +30,11 @@
   <path d="M320 442 L320 482 L338 468 L356 482 L356 442Z" fill="#ff3d57" stroke="#1b0b36" stroke-width="10" stroke-linejoin="round"/>
   <!-- detalles dorados lomo -->
   <g fill="url(#or)" stroke="#1b0b36" stroke-width="6"><rect x="134" y="270" width="34" height="14" rx="5"/><rect x="134" y="394" width="34" height="14" rx="5"/></g>
-  <!-- adorno dorado en la tapa -->
+  <!-- portada: CHISTES en dorado -->
   <rect x="196" y="262" width="150" height="156" rx="12" fill="none" stroke="url(#or)" stroke-width="7"/>
-  <g stroke="#1b0b36" stroke-width="8" stroke-linejoin="round">
-    <circle cx="271" cy="318" r="34" fill="url(#or)"/>
-  </g>
-  <path d="M271 296 l7 15 16 2 -12 11 3 16 -14 -8 -14 8 3 -16 -12 -11 16 -2z" fill="#6a2dd1"/>
-  <g stroke="url(#or)" stroke-width="10" stroke-linecap="round"><path d="M226 372 L316 372"/><path d="M240 394 L302 394"/></g>
+  <path d="M271 280 l8 17 18 2 -13 12 4 18 -17 -9 -17 9 4 -18 -13 -12 18 -2z" fill="url(#or)" stroke="#1b0b36" stroke-width="6" stroke-linejoin="round"/>
+  <text x="271" y="374" text-anchor="middle" textLength="132" lengthAdjust="spacingAndGlyphs" font-family="'Arial Black','Segoe UI Black',Impact,sans-serif" font-weight="900" font-size="31" fill="url(#or)" stroke="#1b0b36" stroke-width="5" paint-order="stroke">CHISTES</text>
+  <path d="M222 396 L320 396" stroke="url(#or)" stroke-width="7" stroke-linecap="round"/>
   <!-- globo dorado -->
   <g stroke="#1b0b36" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
     <path d="M118 62 Q118 28 152 28 L360 28 Q394 28 394 62 L394 130 Q394 164 360 164 L300 164 L262 206 L246 164 L152 164 Q118 164 118 130Z" fill="url(#or)"/>
