@@ -1,0 +1,23 @@
+name: Clawd 3D inútil (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'clawd3d-windows/**'
+      - '.github/workflows/clawd3d-windows.yml'
+
+jobs:
+  exe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar MinGW-w64 y las cabeceras de Vulkan
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix libvulkan-dev
+      - name: Compilar
+        working-directory: clawd3d-windows
+        run: make -j4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Clawd3D-Windows
+          path: clawd3d-windows/build/Clawd3D-Windows.exe
