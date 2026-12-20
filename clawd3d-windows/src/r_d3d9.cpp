@@ -53,7 +53,9 @@ struct D9 : Renderer {
         dev->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, D3DCOLOR_COLORVALUE(0.122f, 0.118f, 0.114f, 1.f), 1.f, 0);
         if (FAILED(dev->BeginScene())) return true;
         float aspect = (float) w / h;
-        Mat P = perspective(PROJ_D3D, 45.f, aspect, 0.1f, 300.f);
+        float zn, zf;
+        clipPlanes(s, aspect, zn, zf);
+        Mat P = perspective(PROJ_D3D, 45.f, aspect, zn, zf);
         Mat V = viewMat(s, aspect);
         dev->SetTransform(D3DTS_PROJECTION, (const D3DMATRIX*) P.m);
         dev->SetTransform(D3DTS_VIEW, (const D3DMATRIX*) V.m);

@@ -7,6 +7,7 @@
 #define _UNICODE
 #endif
 #include <windows.h>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -103,32 +104,59 @@ inline float camZ(int n, float aspect) {
 inline Mat viewMat(const Scene& s, float aspect) { return translate(0, 0, -camZ(s.count, aspect)); }
 inline Mat rotMat(const Scene& s) { return mul(rotX(s.rx), rotY(s.ry)); }
 
+// matriz local (traslacion * escala) de cada caja, calculada una sola vez
+inline const std::vector<Mat>& boxMats() {
+    static std::vector<Mat> v = [] {
+        std::vector<Mat> r;
+        for (auto& b : boxes()) r.push_back(mul(translate(b[0], b[1], b[2]), scale(b[3], b[4], b[5])));
+        return r;
+    }();
+    return v;
+}
+
+// planos cercano y lejano ajustados a la distancia de camara (con 100.000 Clawds la camara queda muy lejos)
+inline void clipPlanes(const Scene& s, float aspect, float& zn, float& zf) {
+    float cz = camZ(s.count, aspect);
+    zn = std::max(0.1f, cz * 0.5f);
+    zf = cz * 1.5f + 10.f;
+}
+
 // recorre todas las cajas de todos los Clawds: fn(world, caja)
 template <class F> void forEachWorld(const Scene& s, F&& fn) {
     Mat R = rotMat(s);
+    const auto& bm = boxMats();
     for (int i = 0; i < s.count; i++) {
         float gx, gy;
         gridPos(i, s.count, gx, gy);
         Mat W = mul(translate(gx, gy, 0), R);
-        for (auto& b : boxes()) fn(mul(W, mul(translate(b[0], b[1], b[2]), scale(b[3], b[4], b[5]))), b);
+        for (size_t k = 0; k < bm.size(); k++) fn(mul(W, bm[k]), boxes()[k]);
     }
 }
 
 // datos por caja para los shaders: mvp + rotacion (3 columnas) + color = 32 floats
 struct DrawData { float mvp[16]; float r0[4], r1[4], r2[4]; float col[4]; };
 template <class F> void forEachDraw(const Scene& s, float aspect, Proj pj, F&& fn) {
-    Mat vp = mul(perspective(pj, 45.f, aspect, 0.1f, 300.f), viewMat(s, aspect));
+    float zn, zf;
+    clipPlanes(s, aspect, zn, zf);
+    Mat vp = mul(perspective(pj, 45.f, aspect, zn, zf), viewMat(s, aspect));
     Mat R = rotMat(s);
+    const auto& bm = boxMats();
     DrawData d;
     d.r0[0] = R.m[0]; d.r0[1] = R.m[1]; d.r0[2] = R.m[2]; d.r0[3] = 0;
     d.r1[0] = R.m[4]; d.r1[1] = R.m[5]; d.r1[2] = R.m[6]; d.r1[3] = 0;
     d.r2[0] = R.m[8]; d.r2[1] = R.m[9]; d.r2[2] = R.m[10]; d.r2[3] = 0;
-    forEachWorld(s, [&](const Mat& w, const std::array<float, 9>& b) {
-        Mat mvp = mul(vp, w);
-        std::memcpy(d.mvp, mvp.m, 64);
-        d.col[0] = b[6]; d.col[1] = b[7]; d.col[2] = b[8]; d.col[3] = 1;
-        fn(d);
-    });
+    for (int i = 0; i < s.count; i++) {
+        float gx, gy;
+        gridPos(i, s.count, gx, gy);
+        Mat vpw = mul(vp, mul(translate(gx, gy, 0), R));
+        for (size_t k = 0; k < bm.size(); k++) {
+            Mat mvp = mul(vpw, bm[k]);
+            std::memcpy(d.mvp, mvp.m, 64);
+            const auto& b = boxes()[k];
+            d.col[0] = b[6]; d.col[1] = b[7]; d.col[2] = b[8]; d.col[3] = 1;
+            fn(d);
+        }
+    }
 }
 
 // ---- caras proyectadas para los motores por software (GDI y rasterizador propio)
@@ -138,6 +166,7 @@ void projectFaces(const Scene& s, int w, int h, std::vector<Face>& out);
 // ---- interfaz de motor
 struct Renderer {
     std::wstring gpu;                      // nombre de la GPU / motor real
+    virtual int limit() const { return 0x7fffffff; }   // maximo de Clawds que este motor puede dibujar con fluidez
     virtual bool init(HWND wnd, int w, int h, std::wstring& err) = 0;
     virtual void resize(int, int) {}
     virtual bool frame(const Scene& s) = 0;   // dibuja y presenta; false = error fatal

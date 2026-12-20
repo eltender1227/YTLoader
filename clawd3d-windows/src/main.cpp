@@ -25,7 +25,7 @@ static const Eng ENGINES[] = {
     {L"Metal", [] { return makeUnavailable(L"Metal es la API grafica de Apple (iPhone y Mac). No existe en Windows."); }},
 };
 static const int NE = (int) (sizeof(ENGINES) / sizeof(ENGINES[0]));
-static const int COUNTS[] = {1, 10, 50, 100, 300, 1000};
+static const int COUNTS[] = {1, 10, 100, 1000, 10000, 100000};
 static const int NC = 6;
 
 // ---------------------------------------------------------------- medidor (datos reales)
@@ -119,6 +119,7 @@ static int engine = 1, countIdx = 0;
 static std::wstring stageMsg, gpuName;
 static bool dragging = false, benching = false;
 static int lastX, lastY;
+static int drawnCount = 1;
 static std::vector<std::wstring> rankLines;
 
 struct Res { int idx; bool ok; double fps, cpu; };
@@ -318,7 +319,9 @@ static void paintSide(HDC dc, int W, int H) {
     swprintf(t, 128, L"%.2f ms", s.ms); row(L"Frametime", t, RGB(0xF2, 0xF2, 0xF2));
     swprintf(t, 128, L"%.0f", s.low); row(L"1% low", t, RGB(0xF2, 0xF2, 0xF2));
     swprintf(t, 128, L"%.0f%%", s.cpu); row(L"CPU", t, RGB(0xF2, 0xF2, 0xF2));
-    swprintf(t, 128, L"%d", scene.count); row(L"Clawds", t, RGB(0xF2, 0xF2, 0xF2));
+    if (drawnCount < scene.count) swprintf(t, 128, L"%d (dibujo %d)", scene.count, drawnCount);
+    else swprintf(t, 128, L"%d", scene.count);
+    row(L"Clawds", t, drawnCount < scene.count ? RGB(0xFF, 0xD2, 0x3F) : RGB(0xF2, 0xF2, 0xF2));
     // grafica
     int gy = y + 4, gh = 40;
     RECT gr = {box.left + 10, gy, box.right - 10, gy + gh};
@@ -453,7 +456,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
         t0 = t1;
         if (!dragging && dt < 0.25f) scene.ry += dt * 25.f;
         if (renderer) {
-            if (renderer->frame(scene)) meter.frame();
+            Scene sc = scene;
+            sc.count = std::min(scene.count, renderer->limit());
+            drawnCount = sc.count;
+            if (renderer->frame(sc)) meter.frame();
             else {
                 stageMsg = std::wstring(ENGINES[engine].name) + L" dejó de responder.";
                 renderer.reset();

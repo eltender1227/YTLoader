@@ -58,7 +58,9 @@ struct GlR : Renderer {
         glClearColor(0.122f, 0.118f, 0.114f, 1.f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         float aspect = (float) w / (float) h;
-        Mat P = perspective(PROJ_GL, 45.f, aspect, 0.1f, 300.f);
+        float zn, zf;
+        clipPlanes(s, aspect, zn, zf);
+        Mat P = perspective(PROJ_GL, 45.f, aspect, zn, zf);
         Mat V = viewMat(s, aspect);
         glMatrixMode(GL_PROJECTION);
         glLoadMatrixf(P.m);

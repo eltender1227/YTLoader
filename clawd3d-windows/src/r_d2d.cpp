@@ -14,6 +14,7 @@ struct D2 : Renderer {
     std::vector<Face> faces;
     int w = 1, h = 1;
 
+    int limit() const override { return 400; }
     bool init(HWND wnd, int ww, int hh, std::wstring& err) override {
         w = std::max(1, ww); h = std::max(1, hh);
         HRESULT hr = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), nullptr, (void**) &fac);

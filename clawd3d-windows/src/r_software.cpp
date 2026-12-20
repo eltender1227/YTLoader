@@ -84,6 +84,7 @@ struct SoftR : Renderer {
         if (bmp) DeleteObject(bmp);
         mem = nullptr; bmp = nullptr; px = nullptr;
     }
+    int limit() const override { return 3000; }
     bool init(HWND wd, int ww, int hh, std::wstring& err) override {
         wnd = wd; dc = GetDC(wnd);
         make(ww, hh);
@@ -152,6 +153,7 @@ struct GdiR : Renderer {
         if (bmp) DeleteObject(bmp);
         mem = nullptr; bmp = nullptr;
     }
+    int limit() const override { return 1500; }
     bool init(HWND wd, int ww, int hh, std::wstring& err) override {
         wnd = wd; dc = GetDC(wnd);
         make(ww, hh);
