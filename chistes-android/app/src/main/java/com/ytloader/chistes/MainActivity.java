@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
                 avisar("finHabla(false)");
                 return;
             }
-            Locale es = new Locale("es", "ES");
+            Locale es = new Locale("es", "MX");
             int r = tts.setLanguage(es);
             if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
                 es = new Locale("es");
@@ -76,15 +76,19 @@ public class MainActivity extends Activity {
     }
 
     /** Entre las voces en español del motor, elige la de mayor calidad que funcione sin internet. */
+    private static boolean esLatino(String pais) {
+        return pais != null && !pais.isEmpty() && !"ES".equals(pais);
+    }
+
     private void elegirVoz() {
         try {
             Voice mejor = null;
             for (Voice v : tts.getVoices()) {
                 if (!"es".equals(v.getLocale().getLanguage()) || v.getFeatures().contains("notInstalled")) continue;
                 if (v.isNetworkConnectionRequired()) continue;
-                boolean espana = "ES".equals(v.getLocale().getCountry());
-                if (mejor == null || (espana && !"ES".equals(mejor.getLocale().getCountry()))
-                        || (espana == "ES".equals(mejor.getLocale().getCountry()) && v.getQuality() > mejor.getQuality())) mejor = v;
+                boolean espana = esLatino(v.getLocale().getCountry());
+                if (mejor == null || (espana && !esLatino(mejor.getLocale().getCountry()))
+                        || (espana == esLatino(mejor.getLocale().getCountry()) && v.getQuality() > mejor.getQuality())) mejor = v;
             }
             if (mejor != null) tts.setVoice(mejor);
         } catch (Exception ignorada) { }

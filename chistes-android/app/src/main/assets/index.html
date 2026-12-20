@@ -182,11 +182,11 @@ function narrar(j){
   const id=++hablando,partes=textoParaVoz(j);
   if(window.Android&&Android.hablar){Android.hablar(partes.join("\n"));return}
   if(!window.speechSynthesis){toast("Tu navegador no tiene voz");return}
-  const voces=speechSynthesis.getVoices().filter(x=>/^es/i.test(x.lang)),v=voces.find(x=>/google/i.test(x.name)&&/es[-_]ES/i.test(x.lang))||voces.find(x=>/google/i.test(x.name))||voces.find(x=>/es[-_]ES/i.test(x.lang))||voces[0];
+  const voces=speechSynthesis.getVoices().filter(x=>/^es/i.test(x.lang)),v=voces.find(x=>/google/i.test(x.name)&&/es[-_](MX|US|419|AR|CO)/i.test(x.lang))||voces.find(x=>/google/i.test(x.name)&&!/es[-_]ES/i.test(x.lang))||voces.find(x=>/google/i.test(x.name))||voces.find(x=>/es[-_](MX|US|419|AR|CO)/i.test(x.lang))||voces[0];
   const decir=i=>{
     if(id!==hablando)return;
     if(i>=partes.length){risas();return}
-    const u=new SpeechSynthesisUtterance(partes[i]);u.lang=v?v.lang:"es-ES";if(v)u.voice=v;u.rate=.95;
+    const u=new SpeechSynthesisUtterance(partes[i]);u.lang=v?v.lang:"es-MX";if(v)u.voice=v;u.rate=.95;
     u.onend=()=>{tNarr=setTimeout(()=>decir(i+1),i===partes.length-2?700:450)};
     u.onerror=()=>{};
     speechSynthesis.speak(u)};

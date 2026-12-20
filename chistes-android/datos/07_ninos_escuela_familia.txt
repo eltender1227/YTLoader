@@ -1,6 +1,6 @@
 Jaimito|—Jaimito, ¿por qué has copiado en el examen? // —Porque Pepito también copió. // —Pero si tenéis las mismas respuestas... // —Claro, es que él copió de mí.
 Jaimito|—Jaimito, si en una mano tengo cuatro manzanas y en la otra seis, ¿qué tengo? // —Unas manos enormes.
-Jaimito|—Jaimito, ¿qué te ha traído el ratoncito Pérez? // —Un euro. // —¡Qué generoso! // —Sí, pero le pedí un diente de oro.
+Jaimito|—Jaimito, ¿qué te ha traído el ratoncito Pérez? // —Un peso. // —¡Qué generoso! // —Sí, pero le pedí un diente de oro.
 Jaimito|—Jaimito, ¿por qué hay un pájaro en tu mochila? // —Porque usted dijo que hoy íbamos a hacer una redacción libre.
 Jaimito|—Jaimito, ¿cuál es el futuro de «yo duermo»? // —Yo roncaré.
 Jaimito|—Jaimito, conjuga el verbo «correr». // —Yo corro, tú corres, él corre... // —Más rápido. // —Yo corro, tú corres, él corre, nosotros corremos...
@@ -80,7 +80,7 @@ Familia|—Cariño, ¿qué le pasa a nuestro hijo? Lleva horas encerrado en su c
 Familia|—Mamá, ¿cuándo será Navidad? // —En diciembre. // —¿Y cuándo es diciembre? // —Después de noviembre. // —¿Y noviembre? // —Después de octubre. // —Mamá, mejor pregúntale a papá, que es el que tiene el calendario.
 Familia|—Mamá, el abuelo dice que está en la flor de la vida. // —Será una flor muy seca.
 Familia|—Hijo, ¿por qué llevas la camiseta del revés? // —Porque quiero saber qué hay detrás de la moda.
-Familia|—Mamá, ¿me puedes hacer un bocadillo? // —Claro. // —Con jamón. // —Vale. // —Sin pan.
+Familia|—Mamá, ¿me puedes hacer un sándwich? // —Claro. // —Con jamón. // —Listo. // —Sin pan.
 Familia|—Hijo, ¿a qué hora llegaste anoche? // —A la hora que dijiste. // —Yo dije a las once. // —Pues entonces a la hora que dijiste... en voz baja.
 Familia|—Papá, ¿cuántos años necesito para conducir? // —Dieciocho. // —¿Y cuántos para casarme? // —Los mismos, pero con más cuidado.
 Familia|—Mamá, ¿por qué tienes el pelo blanco? // —Por tu culpa. // —Entonces el abuelo tiene un hijo muy travieso.
@@ -88,8 +88,8 @@ Familia|—Papá, ¿por qué tienes siempre las llaves en la mano? // —Para no
 Familia|—Abuela, ¿por qué tienes arrugas? // —Por la sabiduría, hijo. // —¿Y por qué tienes tantas? // —Porque soy muy sabia. // —Pues debes de saberlo todo.
 Familia|—Mamá, ¿puedo ver la tele? // —Cuando termines los deberes. // —¿Y si no los termino? // —Entonces, el próximo año también.
 Familia|—Mi abuelo me dijo que cuando era pequeño caminaba diez kilómetros hasta el colegio. // —¿Y qué le dijiste? // —Que hoy tengo que caminar diez metros hasta el sofá y ya me quejo.
-Familia|—Papá, ¿dónde está mi móvil? // —¿Dónde lo dejaste? // —Si lo supiera, lo tendría. // —Pues llámalo. // —Es que lo llamo con el móvil.
-Familia|—Mamá, ¿cuándo me vas a comprar un móvil? // —Cuando sepas dónde están tus zapatillas. // —Entonces, ¿nunca?
+Familia|—Papá, ¿dónde está mi celular? // —¿Dónde lo dejaste? // —Si lo supiera, lo tendría. // —Pues llámalo. // —Es que lo llamo con el celular.
+Familia|—Mamá, ¿cuándo me vas a comprar un celular? // —Cuando sepas dónde están tus tenis. // —Entonces, ¿nunca?
 Familia|—Papá, ¿qué hay detrás del sol? // —El otro lado. // —¿Y detrás del otro lado? // —Tu madre, que te va a mandar a la cama.
 Familia|—Abuela, ¿por qué tienes tantas fotos de cuando eras joven? // —Para que no se me olvide qué cara tenía.
 Familia|—Hijo, ¿qué quieres ser de mayor? // —Dinosaurio. // —Eso no existe. // —Y entonces, ¿por qué me hacéis estudiar?
@@ -107,7 +107,7 @@ Familia|—Mi madre siempre dice: «Cuando yo era joven...» y después se pone 
 Familia|—Mi padre es tan lento conduciendo que lo adelantan las tortugas, pero no se enfada: dice que el paisaje se disfruta mejor.
 Familia|—Mi hermano pequeño es tan travieso que cuando duerme, hasta el sueño se porta mal.
 Familia|—Mi madre dice que soy su tesoro, pero luego me manda a lavar los platos: eso sí es explotación infantil.
-Familia|—Mi tío es tan despistado que una vez se perdió en su propio coche.
+Familia|—Mi tío es tan despistado que una vez se perdió en su propio carro.
 Familia|—Mi abuelo es tan bueno que, cuando se enfada, solo dice «¡Caramba!» y se va a la cocina a comer un bizcocho.
 Familia|—Mi padre es tan fanático del fútbol que, cuando nació mi hermana, la llamó Penalti.
 Familia|—Mi primo es tan fuerte que levanta cien kilos con una mano... y ni así puede levantarse del sofá los domingos.

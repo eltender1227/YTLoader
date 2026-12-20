@@ -1,0 +1,110 @@
+Médicos|—Doctor, tengo un dolor muy fuerte en el pecho. // —¿Desde cuándo? // —Desde que me llegó el recibo de la luz.
+Médicos|—Doctor, vengo porque me duele todo. // —¿Qué comió ayer? // —Pozole, tamales, tacos, pastel y refresco. // —Eso no es dolor, es felicidad con consecuencias.
+Médicos|—Doctor, ¿cree que voy a mejorar? // —Claro. // —¿En cuánto tiempo? // —Depende de cuánto tarde en llegar la factura.
+Médicos|—Doctor, tengo que adelgazar. // —Deje de comer. // —¿Y para qué es el tratamiento? // —Para que lo deje.
+Médicos|—Doctor, me siento mal después de comer. // —Entonces coma después de sentirse bien.
+Médicos|—Doctor, me siento un perro. // —¿Desde cuándo? // —Desde que era cachorro. // —Súbase al sillón. // —No puedo: no me dejan.
+Médicos|—Doctor, todos me ignoran. // —¿Quién? // —¿Qué?
+Médicos|—Doctor, ¿qué me recomienda para el insomnio? // —Cuente ovejas. // —Ya conté las ovejas y las llamas... pero ahora tengo desvelo y problemas con la lana.
+Médicos|—Doctor, doctor, siento que soy una campana. // —Tómese esto y, si no se le quita, me llama.
+Médicos|—Doctor, ¿qué tengo? // —Una enfermedad muy rara. // —¿Cuál? // —Que se levante todos los días y trabaje tanto. // —¿Y eso tiene cura? // —Sí: el fin de semana.
+Médicos|—Doctor, me duele el brazo cuando lo levanto. // —Pues no lo levante.
+Médicos|—Doctor, mi esposo cree que es un taco. // —Tráigalo. // —No puedo: lo estamos enrollando.
+Médicos|—Doctor, cuando me tomo una cerveza me veo borroso. // —Entonces deje de tomar cerveza. // —No, doctor: me veo mejor.
+Médicos|—Doctor, necesito una receta para la gripa. // —Tome té caliente, limón y miel. // —Doctor, es que también tengo tos. // —Tome tequila. // —¿Y con eso se me quita? // —No, pero ya no le importará.
+Médicos|—Doctor, ¿qué debo hacer para vivir cien años? // —Dejar de fumar, de beber y de comer cosas ricas. // —¿Y así viviré cien años? // —No, pero parecerán cien años.
+Médicos|—Doctor, me dijeron que usted es el mejor médico de la ciudad. // —Eso dicen. // —Y que cobra barato. // —Eso no lo dicen.
+Médicos|—Doctor, sufro de mala memoria. // —¿Desde cuándo? // —¿Desde cuándo qué?
+Médicos|—Doctor, tengo la presión alta. // —¿Cuánto es? // —Pues cuando me llega la cuenta del hospital, mucho.
+Médicos|—Doctor, siempre estoy cansado. // —¿Duerme bien? // —Sí, pero me despierto cada dos horas. // —¿Por qué? // —Porque mi esposa ronca.
+Médicos|—Doctor, ¿puedo tomar vino con las pastillas? // —No. // —¿Y con las empanadas? // —Tampoco. // —¿Entonces qué puedo hacer? // —Quedarse en su casa y respirar con cuidado.
+Cantina|—Mesero, ¿qué hay de comer? // —Tacos al pastor, tacos de bistec, tacos de canasta... // —¿Y para beber? // —Agua, refresco o cerveza. // —Entonces tráigame tacos y agua... y un secreto: ¿qué lleva la salsa? // —Lágrimas.
+Cantina|—Mesero, ¿esto qué es? // —Un ceviche, señor. // —Pero está crudo. // —Es que así se hace. // —Pues lléveselo y hágalo bien: que yo no ceno en el hospital.
+Cantina|—Mesero, ¿qué tiene de postre? // —Flan, gelatina y pastel de tres leches. // —¿Tres leches? // —Sí. // —¿Y de dónde saca tantas vacas?
+Cantina|—Mesero, ¿puede traerme una empanada? // —¿De carne o de queso? // —De la que no esté fría.
+Cantina|—Mesero, esta sopa está fría. // —Es que es gazpacho. // —Ah, entonces la quiero caliente.
+Cantina|—Mesero, ¿cuánto es todo? // —Quinientos pesos. // —¿Y si pago en dólares? // —Entonces son mil. // —¿Y si pago en abrazos? // —Entonces son dos mil.
+Cantina|—Mesero, ¿de qué es el chile relleno? // —De queso. // —¿Y el queso de qué es? // —De vaca. // —¿Y la vaca de qué es? // —De la hacienda de mi tío.
+Cantina|—Mesero, ¿esto es arroz con pollo? // —Sí. // —Pues no veo el pollo. // —Es que está a dieta.
+Cantina|—Mesero, tiene un pelo en mi sopa. // —Sí, señor, pero ya está en remojo.
+Cantina|—Mesero, ¿puedo pagar con tarjeta? // —Claro. // —¿Y con cheque? // —También. // —¿Y con un «gracias»? // —Eso se lo cobramos aparte.
+Cantina|—Mesero, ¿cuál es la sopa del día? // —La que está en el menú. // —¿Y la del mes? // —La que está en el menú, pero más cara.
+Cantina|—Mesero, ¿qué lleva el mole? // —Veinte ingredientes. // —¿Y cuál es el secreto? // —Que ya le tomé cariño y no lo comparto.
+Cantina|—Mesero, ¿hay mesa para dos? // —Sí. // —Entonces pónganos una para tres que hoy viene mi hambre.
+Cantina|—Mesero, ¿esta carne es de res? // —De res no, de resistencia: está durísima.
+Cantina|—Mesero, ¿el café es de aquí? // —Sí, de Colombia. // —¿Y está bueno? // —Está muy bueno: lo único que no cruza la frontera es el precio.
+Trabajo|—Jefe, hoy llegué temprano. // —¿Qué hora es? // —Las diez. // —¿Y a qué hora entra usted? // —A las ocho, pero estaba lloviendo.
+Trabajo|—Jefe, ¿me puede adelantar la quincena? // —¿Para qué? // —Para pagar lo que gasté en la anterior.
+Trabajo|—Mi jefe me dijo: «Estás despedido». Y yo le contesté: «¿Y el aguinaldo?». Y me dijo: «También».
+Trabajo|—¿Cuánto cobra usted por mes? // —Lo suficiente para vivir. // —¿Cuánto es eso? // —El primer día.
+Trabajo|—Jefe, me cambié de oficina. // —¿A cuál? // —A la que tiene aire acondicionado.
+Trabajo|—Mi jefe dice que soy irreemplazable, pero lo que quiere decir es que no hay nadie más que acepte este sueldo.
+Trabajo|—Mi trabajo es tan estresante que ya me dan mareos al leer el correo de «Buenos días».
+Trabajo|—¿Qué es lo primero que hace un empleado cuando llega a la oficina? // —Mirar la hora para ver cuánto falta para irse.
+Trabajo|—Jefe, quiero renunciar. // —¿Por qué? // —Porque me pagan en pesos y gasto en dólares.
+Trabajo|—Mi empresa tiene un sistema de incentivos: cada vez que te vas a casa, te incentivan a volver mañana.
+Trabajo|—Mi jefe me dijo que trabajara con pasión. // —¿Y cómo va? // —Con pasión, pero sin el pago.
+Trabajo|—Jefe, ya terminé el reporte. // —Perfecto. Ahora haga otro. // —¿Y el primero? // —Ese ya está hecho. // —Entonces, ¿para qué me felicita?
+Trabajo|—La mayor mentira que dice un empleado es «ahorita lo mando». // —¿Y la del jefe? // —«Es solo un minuto».
+Trabajo|—Mi oficina es tan pequeña que cuando estornudo, mi compañero dice «salud» antes de que yo termine.
+Trabajo|—Mi jefe me preguntó: «¿Tú tienes algún defecto?». Y le respondí: «Sí: trabajo aquí».
+Trabajo|—¿Para qué sirve un jefe? // —Para que alguien tenga la culpa.
+Trabajo|—Mi sueldo es como mi café: me dura poco y me deja temblando.
+Trabajo|—Jefe, ¿cuántas veces tengo que decirle que no me alcanza? // —Las que quiera: yo tampoco la oigo.
+Calle|—Oye, ¿tú sabes cuál es el trayecto más largo de la ciudad? // —No. // —El que va de tu casa al trabajo con tráfico.
+Calle|—Taxista, ¿cuánto falta para llegar? // —Dos cuadras. // —¿Y cuánto cuesta? // —Lo que usted tarde en decidirse.
+Calle|—Señor, ¿este camión va al centro? // —Sí. // —¿Y cuándo sale? // —Ahorita. // —¿Y cuándo es ahorita? // —Cuando se llene.
+Calle|—Oiga, ¿este autobús para en mi casa? // —Si usted vive en la parada, sí.
+Calle|—Policía, ¿puede ayudarme? // —Claro. // —Perdí mi cartera. // —¿Cuánto llevaba? // —Nada. // —Entonces no la perdió, la liberó.
+Calle|—Doña Lupe, ¿cómo le va con su carro nuevo? // —Muy bien. Se me descompone menos que el viejo... porque no sale del garaje.
+Calle|—Oiga, ¿me da raite? // —¿A dónde va? // —Al aeropuerto. // —¿Y cuándo sale su vuelo? // —Ayer.
+Calle|—Chófer, ¿esta ruta pasa por el hospital? // —Sí, si no le pasa nada antes.
+Calle|—En mi ciudad el tráfico es tan lento que los peatones nos adelantan... y nos saludan.
+Calle|—En mi barrio hay un perro que ladra tan fuerte que los ladrones ya le pagan una cuota.
+Calle|—Mi vecina tiene un auto tan viejo que, cuando arranca, el humo llega a su casa antes que ella.
+Calle|—El metro está tan lleno que ya no sé si voy parado o soy parte del vagón.
+Calle|—Hoy el camión iba tan lleno que me bajé sin querer y por una ventana.
+Calle|—En el pueblo hay un letrero que dice: «Despacio, niños jugando». Pero los niños dicen: «Despacio, no, que nos aburrimos».
+Calle|—En el estacionamiento: —¿Cuánto cuesta una hora? // —Cincuenta pesos. // —¿Y media hora? // —Cincuenta. // —¿Y diez minutos? // —Cincuenta. // —Entonces, me quedo todo el día.
+Dinero|—¿Cuál es el colmo de un banquero? // —Que su hijo se llame Interés.
+Dinero|—¿Cuál es el colmo de un contador? // —Que le cuadren las cuentas pero no el sueldo.
+Dinero|—¿Cuál es el colmo de un prestamista? // —Que le pidan prestado dinero y diga: «Ahorita no tengo».
+Dinero|—Papá, ¿qué es la inflación? // —Es cuando una cosa que cuesta diez pesos pasa a costar veinte... y tu sueldo se queda en diez.
+Dinero|—¿Qué hacen los ricos con su dinero? // —Lo guardan. // —¿Y los pobres? // —Lo buscan.
+Dinero|—Quiero cambiar mi dinero. // —¿Qué tipo de cambio? // —El que me deje con más de lo que traigo.
+Dinero|—¿Sabes qué es lo mejor de ser pobre? // —¿Qué? // —Que no tienes que preocuparte por cuándo te van a robar.
+Dinero|—Estoy ahorrando para un viaje. // —¿A dónde? // —A fin de mes.
+Dinero|—Mi cuenta bancaria es como mi dieta: no veo resultados.
+Dinero|—Dicen que el dinero no da la felicidad. Pero uno que lo tiene sonríe con más ganas.
+Dinero|—Los ricos van a fiestas en yates; los pobres van a fiestas de los ricos... a lavar los platos.
+Dinero|—¿Cuál es la diferencia entre un político y un ladrón? // —El ladrón, al menos, no pide que lo votes.
+Dinero|—El otro día me encontré cien pesos en la calle. Miré a todos lados y dije: «Gracias, jefe».
+Dinero|—Mi papá me dijo: «Ahorra para tu futuro». Y le dije: «Entonces no me pidas dinero para el presente».
+Pareja|—Mi esposa y yo discutimos todos los días por quién es más terco. // —¿Y quién gana? // —Ella, pero yo no lo reconozco.
+Pareja|—Mi esposa me dice que no la escucho. O algo así.
+Pareja|—Cariño, ¿qué prefieres: una novia bonita o una novia inteligente? // —Prefiero la que sea las dos. // —Qué ternura. // —Pues sí, pero no sé dónde la encuentro.
+Pareja|—Mi esposa dice que no tiene nada que ponerse. Pero el clóset mide diez metros.
+Pareja|—Mi esposo es tan romántico que me regaló flores... las que estaban en el jardín de mi vecina.
+Pareja|—Mi novia me dijo que estoy gordo. Le dije que no, que son los pantalones que se encogen.
+Pareja|—Mi esposa me preguntó: «¿Me quieres?». Y yo le respondí: «Claro, siempre te lo digo». Y ella: «Dímelo otra vez». Y yo: «Ya te lo dije».
+Pareja|—Cariño, no encuentro mi cartera. // —Debe estar en la mesa. // —No está. // —Entonces en la sala. // —Tampoco. // —Pregunta a tu mamá, que ella sabe dónde la dejaste.
+Pareja|—Mi esposo ronca tan fuerte que los vecinos ya piensan que tenemos un tractor.
+Pareja|—Mi esposa y yo tenemos un trato: yo no me meto en sus compras y ella no me mira en la báscula.
+Pareja|—El amor es como el wifi: se siente cuando lo tienes y se vuelve loco cuando lo pierdes.
+Pareja|—Mi novia es tan impuntual que, cuando llega, ya terminó la película y empezó otra.
+Pareja|—Le dije a mi esposa que quería el divorcio. Me contestó: «Con gusto». Y le dije: «¿Con quién?». Y ella: «No sé, pero ya habrá algún valiente».
+Pareja|—Mi mujer dice que no me importa nada. Pero cuando me lo dice, me importa mucho.
+Tecnología|—Abuela, ¿para qué sirve el WhatsApp? // —Para mandar mensajes. // —Sí. // —Entonces, ¿para qué mando «buenos días» a la una de la tarde?
+Tecnología|—Hijo, ¿por qué siempre estás con el celular? // —Es que tiene mi vida. // —¿Y la batería? // —Ahí está la tragedia.
+Tecnología|—Mi celular es tan viejo que, cuando suena, el que contesta es mi abuelo.
+Tecnología|—Mi mamá aprendió a usar el micrófono del celular. Desde entonces, me manda audios de siete minutos para decirme «ya llegué».
+Tecnología|—¿Cuál es el colmo de un celular? // —Que se le acabe la batería justo cuando está cargando.
+Tecnología|—¿Por qué no te contestas el celular? // —Porque la batería tiene un 1% y es más importante que tú.
+Tecnología|—Mi hijo me dijo que me iba a enseñar a usar Netflix. Llevamos dos horas y ya sé dónde está el botón de «apagar».
+Tecnología|—Mi tía me envió un mensaje que decía: «¡Feliz cumpleaños!». Ya pasó un mes de mi cumpleaños, pero se agradece.
+Tecnología|—Mi hijo me dijo: «Papá, estás en mute». Y yo: «No puedo, estoy en la reunión». Y él: «Por eso».
+Tecnología|—Mi Wi-Fi es tan lento que ya es un deporte olímpico: «carga de mensajes a distancia».
+Tecnología|—En las reuniones virtuales siempre hay tres cosas: alguien que habla en mute, alguien que no tiene cámara y alguien que dice «¿me escuchan?».
+Tecnología|—Mi abuela tiene tantos grupos de WhatsApp que ya organiza el cumpleaños de gente que no conoce.
+Tecnología|—Mi computadora es tan lenta que cuando le doy «enter», me da tiempo de preparar café.
+Tecnología|—La contraseña de mi correo es «123456». Pero mi correo es tan aburrido que nadie quiere robarlo.

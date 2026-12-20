@@ -14,7 +14,7 @@ Colmos|¿Cuál es el colmo de un loco? // Que lo tomen por cuerdo.
 Colmos|¿Cuál es el colmo de un sordo? // Que le digan «oiga» y no oiga.
 Colmos|¿Cuál es el colmo de la mala suerte? // Que te toque la lotería y no tengas el boleto.
 Colmos|¿Cuál es el colmo de un rico? // Que no tenga dinero para comprarse la salud.
-Colmos|¿Cuál es el colmo de un ladrón? // Que le roben el coche cuando va a robar.
+Colmos|¿Cuál es el colmo de un ladrón? // Que le roben el carro cuando va a robar.
 Colmos|¿Cuál es el colmo de un buzo? // Que se ahogue en un vaso de agua.
 Colmos|¿Cuál es el colmo de un afinador? // Que su esposa le diga que desafina.
 Médicos|—Doctor, doctor, me siento transparente. // —Ya lo veo.
@@ -45,9 +45,9 @@ Médicos|—Doctor, doctor, que no soy yo mismo. // —Pues siéntese, que serem
 Médicos|—Doctor, me siento solo. // —Siguiente.
 Médicos|—Doctor, ¿qué significa «la dieta mediterránea»? // —Que debe comer solo lo que no le guste.
 Médicos|—Doctor, vengo porque oigo voces. // —¿Y qué le dicen? // —Que no venga.
-Bar|Entra un tío en un bar y dice: —¡Ay! // Y es que era de hierro.
+Bar|Entra un tipo en un bar y dice: —¡Ay! // Y es que era de hierro.
 Bar|Entra un caballo en un bar. // —¿Por qué esa cara tan larga? // —Es que es mi cara.
-Bar|Entra un señor en el bar con un loro en el hombro. // —¿Cuánto cuesta ese loro? // —Mil euros. // —¿Por qué tan caro? // —Porque habla cinco idiomas. // —¿Y el que está al lado? // —Dos mil. // —¿Y ese por qué? // —Porque el otro le enseña.
+Bar|Entra un señor en el bar con un loro en el hombro. // —¿Cuánto cuesta ese loro? // —Mil dólares. // —¿Por qué tan caro? // —Porque habla cinco idiomas. // —¿Y el que está al lado? // —Dos mil. // —¿Y ese por qué? // —Porque el otro le enseña.
 Bar|Entran tres tíos en un bar. El primero pide una cerveza. El segundo pide una cerveza. El tercero dice: —Mis amigos y yo queremos tres cervezas.
 Bar|Entra un perro a un bar y pide un whisky. El camarero: —No puede ser, ¡un perro hablando! // —Ya, pero el que paga es mi amo.
 Bar|Entra un hombre a una tienda de animales: —Quiero un loro que hable. // —Este habla cinco idiomas. // —¿Y cuánto cuesta? // —Mil. // —Me lo llevo. // —¿Quiere que se lo envuelva? // —No, que me lo explique en voz alta.
@@ -72,7 +72,7 @@ Matrimonio|—Mi mujer es tan puntual que llega tarde con anticipación.
 Matrimonio|—Amor, ¿me comprarías un abrigo de visón? // —¿Y para qué? // —Para el frío. // —Ponte dos suéteres.
 Matrimonio|—Mi mujer me ha dejado una nota: «Te dejé la cena en la nevera». Y en la nevera: «Te dejé».
 Matrimonio|—Mi marido me llama «mi cielo». Porque está lejos y a veces llueve.
-Matrimonio|—Mi suegra me dijo que no se metía en nuestros asuntos. Se metió en el coche con nosotros.
+Matrimonio|—Mi suegra me dijo que no se metía en nuestros asuntos. Se metió en el carro con nosotros.
 Matrimonio|—Mi marido es tan cariñoso que me dice «cielo» y «bombón». // —¿Y tú? // —Yo le digo «pasa la sal».
 Matrimonio|—Mi mujer es una santa. // —¿Y eso? // —Siempre está en la iglesia... esperando a que yo la lleve.
 Trabajo|—Jefe, he venido a pedirle un aumento. // —Hoy no me va bien. // —¿Y mañana? // —Tampoco. // —¿Y pasado? // —Tampoco. // —Pues entonces me quedo con lo que tengo, pero con rabia.

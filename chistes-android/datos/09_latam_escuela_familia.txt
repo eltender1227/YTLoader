@@ -1,0 +1,94 @@
+Pepito|—Pepito, ¿cuál es la capital de México? // —Ciudad de México. // —Muy bien. ¿Y la de Colombia? // —Bogotá. // —¿Y la de Argentina? // —Buenos Aires. // —¿Y la de Chile? // —Esa me la sé: Santiago... pero se la pasa lloviendo en mi cuaderno de apuntes.
+Pepito|—Pepito, ¿qué hay que hacer para ser presidente? // —Prometer mucho y llegar tarde a todo.
+Pepito|—Pepito, ¿por qué no trajiste la tarea? // —Es que mi perro se la comió. // —¿Y desde cuándo tienes perro? // —Desde que usted me pidió la tarea.
+Pepito|—Pepito, ¿cuánto es 100 entre 4? // —Veinticinco. // —¿Y 100 entre 5? // —Veinte. // —¿Y 100 entre 10? // —Diez. // —¿Y 100 entre 0? // —Eso no se puede, maestra: la calculadora de mi papá explotó.
+Pepito|—Pepito, ¿cuántos días tiene un mes? // —Treinta, maestra. // —¿Y febrero? // —Veintiocho... pero se siente como treinta y cinco cuando hay que pagar la renta.
+Pepito|—Pepito, ¿qué es un desierto? // —Un lugar donde no hay tarea. // —¿Y eso por qué? // —Porque no hay lápices, maestra.
+Pepito|—Mamá, ¿por qué la maestra dice que soy un pez fuera del agua? // —Porque no puedes quedarte quieto. // —Entonces ella es un pescador.
+Pepito|—Pepito, ¿qué quieres ser de grande? // —Quiero ser maestro. // —¡Qué bonito! ¿Por qué? // —Para poder mandar tarea, y que otro la haga.
+Pepito|—Pepito, ¿qué día es hoy? // —Quince. // —¿De qué mes? // —De los que no alcanzan hasta fin de mes.
+Pepito|—Pepito, ¿cómo vas en la escuela? // —Voy bien: mi boleta tiene mucho rojo. // —¿Eso es bueno? // —Es la mejor decoración de la casa.
+Pepito|—Pepito, ¿por qué traes un casco a la escuela? // —Porque mi mamá dijo que hoy me iban a dar la boleta y que me iba a caer una chancla.
+Pepito|—Pepito, ¿por qué traes el uniforme al revés? // —Porque dijo mi mamá que hoy me iban a ver «de adentro hacia afuera».
+Pepito|—Pepito, ¿quién descubrió América? // —Colón. // —¿Y qué hizo cuando llegó? // —Preguntó si había señal de celular.
+Pepito|—Pepito, dime un ejemplo de pretérito. // —Ayer fue sábado. // —Muy bien. Otro. // —Ayer fue domingo. // —¿Otro? // —Ayer no hice tarea.
+Pepito|—Pepito, ¿por qué siempre te quedas dormido en clase? // —Porque es el único lugar donde nadie me manda a barrer.
+Pepito|—Pepito, ¿para qué quieres una lupa? // —Para encontrar mis calificaciones: se me perdieron entre tanto cero.
+Pepito|—Pepito, ¿qué opinas de la tarea? // —Que si de verdad sirviera, nos la dejarían los doctores.
+Pepito|—Pepito, ¿qué es un termómetro? // —Un aparato que sirve para que mi mamá me crea cuando digo que no tengo fiebre.
+Pepito|—Pepito, ¿en qué mes se come más? // —En diciembre, maestra: hay tamales, pavo, ponche y todo lo que trae la abuela.
+Pepito|—Pepito, ¿cuántos años tienes? // —Ocho. // —¿Y tu hermano? // —También ocho. // —¿Son gemelos? // —No: él repitió el año.
+Jaimito|—Jaimito, ¿qué quieres para tu cumpleaños? // —Una moto. // —No. // —¿Y una bici? // —Tampoco. // —Entonces un perro. // —¿Y si me lo dan en forma de moto?
+Jaimito|—Jaimito, ¿qué haces con la tele a oscuras? // —Es que quiero ver una película de terror.
+Jaimito|—Jaimito, ¿qué estás dibujando? // —A Dios. // —Pero nadie sabe cómo es. // —Ahorita lo sabrán.
+Jaimito|—Jaimito, ¿por qué traes tu comida en la mochila? // —Porque mi mamá dijo que en la escuela me iban a dar de comer, pero no dijo qué.
+Jaimito|—Jaimito, ¿qué es lo que más te gusta de la escuela? // —La hora de salida y la de entrada... a mi casa.
+Jaimito|—Jaimito, ¿sabes cuál es la capital de Honduras? // —Tegucigalpa. // —¿Y la de Guatemala? // —Guatemala. // —¿Y la de Nicaragua? // —Eso mejor que lo escriba Rubén Darío, que yo no me acuerdo.
+Jaimito|—Jaimito, ¿cuánto es 7 por 8? // —56. // —Muy bien. ¿Y 8 por 7? // —65. // —¿Por qué 65? // —Porque ya no me acuerdo qué me dijo antes.
+Jaimito|—Jaimito, si te doy 50 pesos y le pides 50 a tu papá, ¿cuánto tienes? // —Cien, maestra. // —Eso es matemáticas. // —No: es puro ingenio.
+Jaimito|—Jaimito, ¿qué comiste hoy? // —Un tamal. // —¿Y qué más? // —Otro tamal. // —¿Y qué más? // —El tercero lo guardé para la cena.
+Jaimito|—Jaimito, ¿qué haces con la ventana abierta? // —Es que la maestra dijo que había que dejar entrar las buenas ideas.
+Jaimito|—Jaimito, si cada día lavas los platos, ¿cuánto ganas? // —Cansancio.
+Jaimito|—Jaimito, ¿por qué te quedaste dormido en la clase de historia? // —Porque todo lo que cuenta ya pasó.
+Colegio|—Maestra, ¿me puede cambiar la calificación? // —¿Por qué? // —Porque me da vergüenza enseñarla en mi casa.
+Colegio|—Maestro, ¿qué hace usted con tantos cuadernos? // —Calificarlos. // —¿Y para qué? // —Para saber que ustedes no estudian.
+Colegio|—Maestra, ¿qué le pasó al examen? // —Se lo llevó el viento. // —¿Y a mi nota? // —Fue con él.
+Colegio|—Maestra, ¿puedo salir a tomar aire? // —Claro. // —¿Y si no regreso? // —Entonces tomaste demasiado.
+Colegio|—Maestro, ¿qué es una raíz cuadrada? // —Un número que multiplicado por sí mismo da otro. // —Entonces, ¿para qué lo hace? // —Porque se aburre.
+Colegio|—Maestra, ¿el examen puede ser en equipo? // —No. // —¿Y si en el equipo estoy yo y mi calculadora?
+Colegio|—Maestro, ¿qué debo hacer para aprobar? // —Estudiar, hijo. // —Pero maestro, estudio y no me sale. // —Entonces estudia más. // —Es que ya estudié todo lo que no entró.
+Colegio|—Maestra, ¿qué se hace con un libro que no se entiende? // —Se lee otra vez. // —¿Y si sigo sin entender? // —Se lee con más ganas. // —¿Y si el libro es el de matemáticas? // —Entonces se reza.
+Colegio|—Maestro, ¿por qué me puso un cero? // —Porque no hay nota más baja. // —Entonces es un récord.
+Colegio|—En la clase de inglés: —¿Cómo se dice «gracias» en inglés? // —Thank you. // —¿Y «de nada»? // —You're welcome. // —¿Y «tarea»? // —Homework... pero yo no lo he visto nunca.
+Colegio|—Maestra, ¿cuántos años tiene usted? // —Esa pregunta no se hace. // —Es que mi mamá dice que usted fue su maestra, y mi abuela dice que fue la suya.
+Colegio|—Maestro, ¿cómo se escribe «ahorita»? // —Con hache: «ahorita». // —¿Y cuánto tarda en llegar? // —Depende de quién lo diga.
+Colegio|—Maestra, ¿puede repetir la pregunta? // —Claro. // —¿Y la respuesta?
+Colegio|El maestro le pregunta a Luisito: —¿Cuántos años tiene tu abuelo? // —No sé, maestro, pero cuando estudió historia, todavía no había imprenta.
+Colegio|—Maestro, ¿qué es un adverbio? // —Una palabra que modifica al verbo. // —¿Y una palabra que modifica al maestro? // —Silencio. // —Eso: «silencio» es un adverbio.
+Colegio|—Maestra, ¿puedo pasar al baño? // —Todavía no. // —Pero ya se me pasó el tiempo de aguantar. // —Entonces pasa, pero no tardes. // —Ahorita vengo.
+Colegio|—Maestra, ¿cuándo van a regalarnos las vacaciones? // —Cuando termine el año escolar. // —¿Y si no lo termino? // —Pues te quedas en la escuela de verano.
+Colegio|En la feria de ciencias: —¿Qué inventaste? // —Un aparato para dormir en clase sin que se note. // —¿Y funciona? // —Pues estoy haciendo la demostración ahorita.
+Colegio|—Maestro, mis papás dicen que usted es el mejor maestro del colegio. // —Gracias. // —Es que no conocen a los demás.
+Colegio|—Maestra, ¿qué significa «ilustre»? // —Famoso. // —Entonces mi abuelo es un «ilustre»: lo conoce todo el barrio por no pagar la renta.
+Colegio|—Maestra, ¿qué es la inteligencia artificial? // —Una máquina que piensa como una persona. // —Entonces ya hay alguien que hace mi tarea.
+Colegio|—Maestra, ¿cuál es el animal más rápido? // —El guepardo. // —No, es el que se escapa cuando suena la campana de salida.
+Colegio|—Maestro, ¿quién inventó los exámenes? // —No sé. // —Qué suerte, porque si lo supiera, ya me habría vengado.
+Colegio|—Mamá, hoy me felicitaron en la escuela. // —¿Por qué? // —Por ser el único que se quedó dormido en el examen sin roncar.
+Familia|—Hijo, ¿ya hiciste la tarea? // —Sí, mamá. // —¿Y por qué no me la enseñas? // —Porque es secreto de Estado.
+Familia|—Hijo, ¿por qué llegaste tan tarde? // —Porque había un cartel que decía «Cuidado, niños». // —¿Y? // —Y me quedé a cuidar a los niños.
+Familia|—Mamá, ¿dónde está mi celular? // —Donde lo dejaste. // —Si supiera dónde lo dejé, ya lo tendría. // —Pues pregúntale a quien lo dejó.
+Familia|—Mamá, ¿me das permiso para ir a la fiesta? // —No. // —¿Aunque te lo pida de rodillas? // —Aunque me lo pidas de cabeza.
+Familia|—Hijo, ¿qué haces con esa sábana en la cabeza? // —Es que mi hermano me dijo que hoy no hay clases porque hay fantasmas.
+Familia|—Mi mamá dice que cuando sea grande voy a ser como mi papá. // —¿Y eso es bueno? // —No sé: él se pasa el día diciendo que va a hacer ejercicio.
+Familia|—Mi abuela dice que antes los jóvenes eran más educados. Pero yo le dije que no conocí a ninguno.
+Familia|—Mamá, ¿por qué me dices que me levante si todavía es de noche? // —Porque es de mañana. // —Entonces no sé qué hora es en mi cuarto.
+Familia|—Abuela, ¿por qué usas chancla para todo? // —Para pegar, para llamar, para matar bichos y para educar. // —¿Y para caminar? // —Eso, a veces.
+Familia|—Mamá, ¿puedo ir a casa de mi amigo? // —¿Cuántos años tiene? // —Siete. // —Entonces, sí. // —¿Y si cumple ocho en el camino?
+Familia|—Papá, ¿qué haces? // —Estoy buscando mis lentes. // —Los tienes en la cabeza. // —Menos mal que tengo un hijo tan observador.
+Familia|—Papá, ¿cuál es la diferencia entre el domingo y el lunes? // —Que el domingo ya nada me importa y el lunes ya nada me alcanza.
+Familia|—Mamá, ¿cuándo me vas a dar mi mesada? // —Cuando recojas el cuarto. // —¿Y si lo recojo? // —Cuando lo limpies. // —¿Y si lo limpio? // —Cuando termines la escuela.
+Familia|—Papá, ¿por qué no tengo un hermano? // —Porque ya con uno que me da lata tengo suficiente. // —Pero yo soy el único. // —Por eso, hijo.
+Familia|—Mi abuelo me dijo que cuando era niño caminaba 20 kilómetros a la escuela. // —¿Y tú qué le dijiste? // —Que yo también: de la cama a la mesa y de la mesa al sillón.
+Familia|—Mamá, ¿me das veinte pesos? // —¿Para qué? // —Para comprar una paleta. // —Toma diez: no creo que necesites más. // —Es que la paleta es de diez, pero la bolsa es de veinte.
+Familia|—Papá, ¿qué te regaló mamá para el Día del Padre? // —Una corbata. // —¿Y tú? // —Le regalé un Día de la Madre.
+Familia|—Abuela, ¿por qué siempre guardas todo? // —Porque no sé cuándo lo voy a necesitar. // —¿Y esa bolsa de bolsas? // —Para guardar más bolsas.
+Familia|—Hijo, ¿ya te bañaste? // —Sí. // —¿Con agua? // —Con la imaginación.
+Familia|—Mamá, ¿qué hay de comer? // —Lo que dijo tu papá. // —¿Y qué dijo? // —Que no hay.
+Familia|—Hija, ¿por qué estás llorando? // —Porque se murió mi pez. // —Pobrecita. ¿Cómo se llamaba? // —Sopa. // —¿Y por qué lo llamaste así? // —Porque mi papá dijo que era lo único que le gustaba de él.
+Familia|—Mamá, el abuelo se quedó dormido en la tele. // —¿Y por qué lo dices? // —Porque salió en la tele del vecino.
+Familia|—Mamá, ¿quién ganó la guerra? // —¿Cuál guerra? // —La del control remoto.
+Familia|—Papá, ¿qué es una crisis? // —Cuando el dinero se acaba antes que el mes. // —¿Y siempre? // —Casi siempre.
+Familia|—Mamá, ¿por qué hay tanta gente en el mercado? // —Porque es sábado. // —¿Y qué hace la gente? // —Pelear por el mejor aguacate.
+Familia|—Abuela, ¿cómo era la vida antes? // —Teníamos que esperar a que llegara el cartero. // —Como ahora con el repartidor.
+Familia|—Hijo, ¿qué quieres ser cuando seas grande? // —Youtuber. // —¿Y para eso se estudia? // —No: se graba.
+Familia|—Papá, ¿cuánto falta para llegar? // —Poquito. // —¿Cuánto es poquito? // —Lo que sea necesario para que te calles.
+Familia|—Mi mamá es tan cuidadosa que, antes de salir, revisa si dejó la puerta cerrada, la estufa apagada y el pasado en orden.
+Familia|—Mi abuela tiene tantos años que cuando era niña el Zócalo era un potrero.
+Familia|—Mi papá es tan ahorrativo que apaga la luz para ver la tele más barata.
+Familia|—Mi hermano es tan flojo que, cuando se cae, espera a que alguien lo levante... y luego se vuelve a caer.
+Familia|—Mi tío es tan generoso que invitó a toda la familia a su cumpleaños y pidió que cada quien trajera su comida.
+Familia|—Mi hermana es tan lista que cuando le dicen que se va a quedar sin trabajo, responde: «No hay problema: nunca lo tuve».
+Familia|—Mi mamá es tan buena cocinera que hasta el perro dice «gracias» al terminar.
+Familia|—Mi primo es tan fanático del fútbol que, cuando nació su hija, le puso Gol.
+Familia|—Mi vecino es tan puntual que llega a la hora que dice... pero de la semana siguiente.
+Familia|—Mi suegra es tan buena que me regaló un reloj: «Para que no llegues tarde... a irte».

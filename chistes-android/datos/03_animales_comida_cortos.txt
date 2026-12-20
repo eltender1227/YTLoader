@@ -9,30 +9,30 @@ Animales|¿Por qué los pájaros vuelan hacia el sur? // Porque caminando tardar
 Animales|¿Qué hace un caballo en la peluquería? // Se hace la crin.
 Animales|¿Por qué los loros hablan tanto? // Porque nunca les mandan callar.
 Animales|¿Cuál es el colmo de un loro? // Que le digan «cállate» y conteste «cállate».
-Animales|¿Por qué los elefantes no usan ordenador? // Porque temen al ratón.
+Animales|¿Por qué los elefantes no usan computadora? // Porque temen al ratón.
 Animales|¿Qué hace una oveja en el gimnasio? // Lana-ntrenar.
 Animales|¿Qué hace un tiburón sin dientes? // Chupa.
 Animales|¿Cuál es el colmo de una cebra? // Que la confundan con un código de barras.
 Animales|¿Qué hace un perro mirando la tele? // Ve el «can-al».
 Animales|¿Qué hacen dos cerdos jugando al fútbol? // Una cerdolada.
-Animales|¿Qué hace una araña en el ordenador? // Una página web.
+Animales|¿Qué hace una araña en el computadora? // Una página web.
 Animales|¿Dónde guardan los dinosaurios el dinero? // En el banco... de piedra.
 Animales|¿Por qué el pollo cruzó la carretera? // Para demostrar que no era gallina.
-Animales|¿Por qué el gato se sentó sobre el ordenador? // Para estar cerca del ratón.
+Animales|¿Por qué el gato se sentó sobre el computadora? // Para estar cerca del ratón.
 Animales|¿Por qué las gallinas no pueden volar? // Porque tienen mucho que poner.
 Animales|¿Por qué los pájaros no usan Facebook? // Porque ya tienen Twitter.
 Animales|¿Cómo se llama el perro de Batman? // Bat-guau.
 Animales|¿Cómo se llama el gato de Superman? // Super-miau.
-Informática|¿Por qué el ordenador fue al médico? // Porque tenía un virus.
+Informática|¿Por qué el computadora fue al médico? // Porque tenía un virus.
 Informática|¿Qué le dice un bit a otro bit? // Nos vemos en el bus.
 Informática|¿Por qué el programador se fue de la fiesta? // Porque no tenía clase.
 Informática|¿Cuál es el colmo de un informático? // Que le digan «cambia de contraseña» y la ponga «contraseña».
 Informática|¿Por qué los programadores confunden Halloween con Navidad? // Porque OCT 31 = DEC 25.
 Informática|¿Cuántos programadores hacen falta para cambiar una bombilla? // Ninguno: es un problema de hardware.
 Informática|¿Qué es un algoritmo? // Lo que usa un programador cuando no quiere explicar lo que ha hecho.
-Informática|¿Cuál es el colmo de un ordenador? // Que le digan «apágate» y diga «¿seguro?».
-Informática|¿Por qué el ordenador tiene frío? // Porque tiene Windows abiertas.
-Informática|¿Qué dijo el ordenador cuando se cayó? // «Error 404: equilibrio no encontrado».
+Informática|¿Cuál es el colmo de un computadora? // Que le digan «apágate» y diga «¿seguro?».
+Informática|¿Por qué el computadora tiene frío? // Porque tiene Windows abiertas.
+Informática|¿Qué dijo el computadora cuando se cayó? // «Error 404: equilibrio no encontrado».
 Informática|¿Por qué los programadores odian la naturaleza? // Porque tiene demasiados bugs.
 Informática|¿Cuál es el lugar favorito de un virus? // La carpeta de descargas.
 Informática|¿Por qué la contraseña se puso triste? // Porque nadie la recordaba.
@@ -40,15 +40,15 @@ Informática|¿Cuál es el colmo de un hacker? // Que le roben la identidad y no
 Informática|¿Qué hace un informático en la playa? // Busca un buen punto de acceso.
 Informática|¿Por qué el programador llevaba gafas? // Porque no podía C#.
 Informática|¿Cómo se despide un programador? // «Hasta luego, return 0».
-Informática|¿Qué es un rubio con un ordenador? // Alguien que busca en Google «cómo usar Google».
-Informática|¿Cuál es el sueño de todo ordenador? // Ser una nube.
-Informática|¿Qué hace un ordenador cuando se aburre? // Se pone a hacer scroll.
+Informática|¿Qué es un rubio con un computadora? // Alguien que busca en Google «cómo usar Google».
+Informática|¿Cuál es el sueño de todo computadora? // Ser una nube.
+Informática|¿Qué hace un computadora cuando se aburre? // Se pone a hacer scroll.
 Informática|¿Qué le dijo un bug a otro bug? // ¿Nos vemos en producción?
 Informática|¿Cuál es el colmo de un servidor? // Que se caiga y diga «no es mi culpa, es la red».
 Informática|¿Cuál es el colmo de una impresora? // Que se quede sin tinta justo cuando necesitas imprimir el currículum.
 Informática|¿Por qué el USB se puso a llorar? // Porque nunca lo conectan a la primera.
-Informática|¿Por qué el ordenador llegó tarde? // Porque estaba actualizando.
-Informática|¿Qué hace un ordenador cuando se estresa? // Se reinicia.
+Informática|¿Por qué el computadora llegó tarde? // Porque estaba actualizando.
+Informática|¿Qué hace un computadora cuando se estresa? // Se reinicia.
 Informática|¿Cómo llaman los informáticos a un amigo que no contesta? // «Time out».
 Informática|¿Qué le dijo la hoja de cálculo al gráfico? // Tienes buenas barras.
 Informática|¿Qué le dijo el 1 al 0? // Sin ti no soy nada.
@@ -64,7 +64,7 @@ Comida|¿Qué hace una uva cuando la pisan? // Da un pequeño vino.
 Comida|¿Cuál es el postre más optimista? // El flan, siempre con un «plan» por delante.
 Comida|¿Por qué el chocolate se fue al banco? // Porque quería tablet-as.
 Comida|¿Qué le dice una lata de atún a otra? // Estamos en conserva.
-Comida|¿Qué hace una galleta en el ordenador? // Guarda las cookies.
+Comida|¿Qué hace una galleta en el computadora? // Guarda las cookies.
 Comida|¿Qué hace un plátano para no tener frío? // Se pone la piel.
 Comida|¿Qué le dice una cebolla a un cuchillo? // Me haces llorar.
 Comida|¿Cuál es el postre de los matemáticos? // El pi... pastel de manzana.
@@ -72,7 +72,7 @@ Comida|¿Qué hace un queso en la playa? // Se pone a «curar» al sol.
 Comida|¿Por qué las zanahorias tienen buena vista? // Porque lo dicen los conejos.
 Cortos|No tengo prisa, tengo trabajo atrasado.
 Cortos|El médico me ha dicho que tengo que hacer más ejercicio. Le dije que le apretaba el botón del mando a distancia mucho.
-Cortos|Dicen que el dinero no da la felicidad. Pero yo prefiero llorar en un coche de lujo.
+Cortos|Dicen que el dinero no da la felicidad. Pero yo prefiero llorar en un carro de lujo.
 Cortos|Mi cama es tan cómoda que a veces ni me levanto... a veces ni me acuesto.
 Cortos|Me gusta mi trabajo. Es lo único que hago sentado.
 Cortos|Si el tiempo es oro, ¿por qué siempre me falta?

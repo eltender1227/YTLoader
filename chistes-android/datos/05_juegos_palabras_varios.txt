@@ -50,12 +50,12 @@ Policías|—Oficial, ¿puede decirme dónde está la calle Mayor? // —Claro. 
 Policías|—Señor, ¿sabe a cuánto iba? // —No. // —A noventa. // —Pues es la mitad de mi edad.
 Policías|—¿A dónde va con tanta prisa? // —A mi casa. // —¿Y por qué tanta prisa? // —Porque mi mujer me espera. // —Entonces vaya despacio.
 Policías|—Señor, ¿ha bebido? // —Sí, agente, pero soy educado: solo cuando me ofrecen.
-Policías|—Agente, me han robado el coche. // —¿Dónde lo dejó? // —Aquí. // —¿Y cómo lo sabe? // —Por la mancha de aceite que dejó.
+Policías|—Agente, me han robado el carro. // —¿Dónde lo dejó? // —Aquí. // —¿Y cómo lo sabe? // —Por la mancha de aceite que dejó.
 Policías|—Agente, me han robado la cartera. // —¿Cuánto llevaba? // —Solo una foto de mi mujer. // —¿Y para qué la quiere? // —Para pegarle un tiro al ladrón.
 Policías|—¿Dónde estaba usted a las diez? // —En la cama. // —¿Alguien puede confirmarlo? // —Sí, mi mujer, y no es agradable.
-Policías|—Señor agente, ¿puedo pasar? // —No. // —¿Y si le doy cien euros? // —Pase.
+Policías|—Señor agente, ¿puedo pasar? // —No. // —¿Y si le doy cien pesos? // —Pase.
 Policías|—Señor, usted ha cruzado en rojo. // —Pero es que yo veo en color.
-Policías|—Agente, ¿cuánto cuesta una multa? // —Cien euros. // —Pues cobre cinco y póngame dos: es por varios.
+Policías|—Agente, ¿cuánto cuesta una multa? // —Cien pesos. // —Pues cobre cinco y póngame dos: es por varios.
 Policías|—¿Me puede dar su carnet? // —Claro. // —Pero este es de socio de un club de golf. // —Es que no sé jugar al otro.
 Policías|—¡Tengo derecho a guardar silencio! // —Entonces cállese.
 Policías|—¿Dónde está el ladrón? // —Hace cinco minutos estaba aquí. // —¿Y cómo lo sabe? // —Porque es mi cartera la que no está.
@@ -84,7 +84,7 @@ Deportes|—¿Quién ganó el partido? // —Ellos. // —¿Y nosotros? // —No
 Viajes|—Perdone, ¿para ir al aeropuerto? // —¿En avión? // —No, en taxi. // —Entonces para ir en avión tiene que tomar el taxi.
 Viajes|—Piloto, ¿cuándo aterrizamos? // —Cuando lleguemos. // —¿Y cuándo llegamos? // —Cuando aterricemos.
 Viajes|—Guía, ¿cuántos años tiene este castillo? // —Mil años. // —¿Y cuándo fue construido? // —Hace mil años.
-Viajes|—¿A qué hora sale el tren a Madrid? // —A las ocho. // —¿Y a qué hora llega? // —Eso no lo sé: nunca ha llegado.
+Viajes|—¿A qué hora sale el autobús a Guadalajara? // —A las ocho. // —¿Y a qué hora llega? // —Eso no lo sé: nunca ha llegado.
 Viajes|—¿Qué le pareció la ciudad? // —Estupenda: tuve que pedir un préstamo para visitarla.
 Viajes|—¿Qué tal las vacaciones? // —Muy bien: descansé tanto que necesito unas vacaciones.
 Viajes|—¿Cómo fue el viaje? // —Genial: perdí la maleta, el pasaporte y la paciencia.
@@ -110,7 +110,7 @@ Amigos|—Mi amigo es tan rápido que cuando va a por tabaco, vuelve antes de ha
 Amigos|—Mi amigo es tan generoso que da consejos... pero no los sigue.
 Amigos|—Mi amigo es tan gracioso que se ríe de sus propios chistes antes de contarlos.
 Amigos|—Mi amigo es tan distraído que ayer se saludó a sí mismo en el espejo.
-Despiste|Un hombre llega a su casa y le dice a su mujer: —Cariño, ¡qué día he tenido! // —¿Qué ha pasado? // —He encontrado una cartera. // —¿Y cuánto tenía? // —Cien euros. // —¿Y la has devuelto? // —No, pero es que no sabía de quién era... ¡es la tuya!
+Despiste|Un hombre llega a su casa y le dice a su mujer: —Cariño, ¡qué día he tenido! // —¿Qué ha pasado? // —He encontrado una cartera. // —¿Y cuánto tenía? // —Cien pesos. // —¿Y la has devuelto? // —No, pero es que no sabía de quién era... ¡es la tuya!
 Despiste|Un hombre está buscando algo debajo de una farola. // —¿Qué busca? // —Mis llaves. // —¿Dónde las perdió? // —En aquel callejón. // —¿Y por qué busca aquí? // —Porque aquí hay luz.
 Despiste|—¿Qué hora es? // —Las tres. // —¿Y qué hora era hace tres horas? // —Las cero. // —Gracias.
 Despiste|—Camarero, un café, por favor. // —¿Solo o con leche? // —Con leche... pero sin leche.

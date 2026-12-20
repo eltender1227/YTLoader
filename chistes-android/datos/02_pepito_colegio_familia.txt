@@ -38,7 +38,7 @@ Jaimito|—Jaimito, ¿cómo se dice «gracias» en francés? // —Merci. // —
 Jaimito|—Jaimito, ¿por qué traes un extintor a clase? // —Porque ayer dijo usted que íbamos a tener una prueba de fuego.
 Jaimito|—Jaimito, ¿quién fue Cleopatra? // —Una reina egipcia. // —¿Y cómo murió? // —De una mordedura de áspid. // —¿Y si no la hubiera mordido? // —Habría muerto igual, pero de aburrimiento.
 Jaimito|—Jaimito, ¿cómo vas en matemáticas? // —Voy dividido. // —¿Dividido? // —Sí, mitad bien, mitad mal.
-Jaimito|—Jaimito, dime una ciudad con aeropuerto. // —Madrid. // —Ahora una con puerto. // —Barcelona. // —Ahora una con aeropuerto y puerto. // —Londres, que tiene el Puerto-Bello.
+Jaimito|—Jaimito, dime una ciudad con aeropuerto. // —Lima. // —Ahora una con puerto. // —Cartagena. // —Ahora una con aeropuerto y puerto. // —Londres, que tiene el Puerto-Bello.
 Jaimito|—Jaimito, ¿qué hay detrás de un cuadro? // —Un clavo, señorita. // —Y detrás de un clavo, ¿qué hay? // —Una pared. // —¿Y detrás de la pared? // —El vecino, que me debe dinero.
 Colegio|—Profesora, ¿puedo salir al baño? // —No, que acabas de volver. // —Pues entonces déjeme entrar otra vez.
 Colegio|—Profe, ¿me puede castigar por algo que no hice? // —No. // —Menos mal, porque no hice los deberes.
@@ -82,7 +82,7 @@ Familia|—Mamá, ¿puedo salir con mis amigos? // —Sí, pero a las nueve en c
 Familia|—Mamá, ¿cuándo vamos a llegar? // —Dentro de diez minutos. // —Mamá, ya han pasado diez minutos. // —Ahora quedan nueve.
 Familia|—Papá, ¿por qué eres tan gruñón? // —Porque tengo que mantener a una familia. // —Pues despídelos.
 Familia|—Abuelo, ¿tú sabes cantar? // —Sí, pero solo en la ducha. // —¿Y por qué? // —Porque ahí no me oye nadie.
-Familia|—Mamá, ¿tú quieres más a papá o a mí? // —Os quiero igual. // —Pues a mí me prestas el móvil y a él no.
+Familia|—Mamá, ¿tú quieres más a papá o a mí? // —Os quiero igual. // —Pues a mí me prestas el celular y a él no.
 Familia|—Mi abuelo tiene tantos años que cuando era pequeño los dinosaurios eran vecinos.
 Familia|—Mi suegra es tan buena que no me habla.
 Familia|—Mi padre es tan tacaño que, cuando se le cae una moneda, va a buscar la luz para encontrarla.

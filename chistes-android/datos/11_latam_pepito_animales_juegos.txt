@@ -1,0 +1,105 @@
+Pepito|—Pepito, ¿cuántos días tiene un año? // —Trescientos sesenta y cinco. // —¿Y un año bisiesto? // —Trescientos sesenta y cinco... y un día de regalo.
+Pepito|—Pepito, dime una palabra con «ito». // —Pepito. // —Otra. // —Pepitito.
+Pepito|—Pepito, ¿qué quieres ser de grande? // —Pobre, maestra. // —¿Pobre? // —Sí, porque mi papá dice que los pobres son más felices.
+Pepito|—Pepito, ¿por qué llegas tarde? // —Porque había un letrero que decía «Escuela, despacio».
+Pepito|—Pepito, ¿cuál es el animal más veloz? // —El que me quita la torta en el recreo.
+Pepito|—Pepito, si tienes cinco mangos y te quito tres, ¿cuántos tienes? // —Ninguno, porque se los dije a mi mamá.
+Pepito|—Pepito, ¿qué es un adjetivo? // —Es una palabra que acompaña al sustantivo. // —Ponga un ejemplo. // —Maestra regañona.
+Pepito|—Pepito, ¿por qué traes la mochila al revés? // —Porque hoy es el día de «pensar al revés».
+Pepito|—Pepito, ¿qué hiciste con la tarea? // —Se la di a mi perro. // —¿Y se la comió? // —No, la tarea es tan mala que ni él la quiere.
+Pepito|—Pepito, ¿tu papá cuánto gana? // —Lo mismo que yo. // —¿Cuánto? // —Nada, pero él se queja más.
+Pepito|—Pepito, ¿por qué llorás? // —Porque mi hermano se cayó. // —¿Y eso por qué te da pena? // —Porque me tocó pagar la pizza que ya se había caído con él.
+Pepito|—Pepito, ¿cuáles son los países de Sudamérica? // —Colombia, Perú, Chile... // —¿Y el último? // —Mi tía, que siempre dice que ahí hay más futbol.
+Pepito|—Maestra, ¿puedo ir al baño? // —Pregunta bien. // —¿Puedo ir al baño, por favor? // —Está bien. // —Es que ya no puedo aguantar... las ganas de que se acabe esta clase.
+Pepito|—Pepito, ¿para qué sirve la tarea? // —Para que mi mamá me regañe.
+Pepito|—Pepito, ¿qué hace tu papá? // —Cuando se enoja, grita. // —Pero, ¿en qué trabaja? // —En eso.
+Pepito|—Pepito, ¿cuántos pies tiene un ciempiés? // —Ninguno: es un cuento que me dijo mi hermano para no ayudarme.
+Pepito|—Pepito, ¿por qué copias del compañero? // —Porque él copia del otro y yo quiero llegar a la fuente.
+Pepito|—Pepito, ¿cuál es la capital de México? // —La Ciudad de México. // —¿Y la de Colombia? // —Bogotá. // —¿Y la de Argentina? // —Buenos Aires. // —¿Y la del planeta? // —La que tenga más wifi.
+Pepito|—Pepito, ¿qué es el eco? // —Es la voz de la montaña que repite lo que le digo. // —¿Y qué le dijiste? // —Que dejara de copiarme y ya.
+Pepito|—Mamá, ¿puedo salir a jugar? // —Terminaste la tarea? // —No. // —Entonces no. // —Ay, mamá, todos mis amigos tienen mamás más buenas. // —Pues vete a vivir con ellos. // —Ya voy, pero con las galletas.
+Jaimito|—Jaimito, ¿cuántas horas duermes? // —Ocho. // —¿Y cuántas horas estudias? // —Ocho. // —¿Y cuántas horas juegas? // —Ocho. // —Pero eso son veinticuatro. // —Es que juego mientras duermo.
+Jaimito|—Jaimito, ¿para qué quieres una calculadora? // —Para cuando se me acaben los dedos de las manos y los pies.
+Jaimito|—Jaimito, ¿por qué traes un ladrillo en la mochila? // —Porque mi mamá dice que debo cargar el peso de mis decisiones.
+Jaimito|—Jaimito, ¿qué es un triángulo? // —Un cuadrado al que le quitaron una esquina por no pagar la renta.
+Jaimito|—Jaimito, ¿cuál es el colmo de un profesor? // —Que sus alumnos aprendan a copiar.
+Jaimito|—Jaimito, ¿cuántos años tienes? // —Siete. // —¿Y tu hermano? // —Tiene cinco. // —¿Y cuándo será tu cumpleaños? // —Cuando sea mayor de edad.
+Jaimito|—Jaimito, ¿qué quieres para tu cumpleaños? // —Un hermano. // —Pero ya tienes uno. // —Lo sé: quiero que se lo lleven.
+Jaimito|—Jaimito, ¿por qué le pusiste pegamento a la silla del maestro? // —Porque quería que se sintiera parte del salón.
+Jaimito|—Jaimito, ¿quién descubrió América? // —Colón. // —Muy bien. // —Pero los de aquí ya sabían dónde estaba.
+Jaimito|—Jaimito, ¿qué es un mapa? // —Un papel donde los países nunca se pelean.
+Jaimito|—Jaimito, ¿cuántos meses tienen 28 días? // —Todos.
+Jaimito|—Jaimito, ¿qué sale de la leche? // —Mi hermano, cuando la ve en el refrigerador.
+Jaimito|—Jaimito, ¿en qué trabaja tu mamá? // —En la oficina. // —¿Y tu papá? // —En la misma, pero de jefe: por eso mi mamá siempre llega tarde.
+Jaimito|—Jaimito, si tu papá te da diez pesos y tu mamá te da otros diez, ¿cuánto tienes? // —Veinte, y problemas.
+Animales|—¿Qué le dice un perro a otro? // —Estás ladrando a mal árbol.
+Animales|—¿Qué hace un perro con un taladro? // —Taladrando.
+Animales|—¿Qué le dice una iguana a su hermana gemela? // —Iguanita tú.
+Animales|—¿Qué le dice un jaguar a otro jaguar? // —Jaguar you?
+Animales|—¿Cuál es el animal más antiguo? // —La cebra, porque está en blanco y negro.
+Animales|—¿Qué hace una abeja en el gimnasio? // —Zumba.
+Animales|—¿Cuál es el animal que come con la cola? // —Todos: ninguno se la quita para comer.
+Animales|—¿Qué le dice un gato a otro gato? // —Te veo en la azotea.
+Animales|—¿Cómo se llama el campeón de buceo japonés? // —Tokofondo.
+Animales|—¿Cuál es el colmo de una vaca? // —Que le dé leche a una vaca menor.
+Animales|—¿Qué hace una gallina en un concierto? // —Un coro.
+Animales|—¿Qué le dice una gallina a un gallo? // —¡Cocorico, no te creo!
+Animales|—¿Cómo se despiden los caballos? // —Adiós, amigo, te veo en el trote.
+Animales|—¿Qué le dice un tucán a otro? // —Tu cán, mi cán.
+Animales|—¿Qué le dice una vaca a otra? // —Tengo ganas de dar leche... ¿y tú?
+Animales|—¿Cuál es el animal que siempre está en la luna? // —El conejo, según los mexicanos.
+Animales|—¿Qué hace un chivo en una disco? // —Se pone a bailar el «chivo-te».
+Animales|—¿Cómo ladra un pez? // —No ladra: lo hace en burbujas.
+Animales|—¿Qué hace un pez en el cine? // —Ver una pez-lícula.
+Animales|—¿Qué le dice un oso hormiguero a una hormiga? // —No me tengas miedo, que hoy vengo a dieta.
+Animales|—¿Por qué los pájaros vuelan hacia el sur en invierno? // —Porque caminando sería muy largo.
+Animales|—¿Qué hace un caracol en una carretera? // —Un embotellamiento de uno solo.
+Animales|—¿Qué le dice una tortuga a otra? // —Ya voy, ya voy.
+Animales|—¿Cómo se llama el perro que nunca para de ladrar? // —Sin cuenta.
+Animales|—¿Cuál es el animal que usa lentes? // —El búho: así ve mejor la noche.
+Animales|—¿Qué le pasa a una llama cuando sale al sol? // —Que se convierte en llama de fuego.
+Animales|—¿Qué es peor que un gato en una cocina? // —Dos gatos y un pescado.
+Animales|—¿Cómo se llama el hijo del ratón? // —Roedorcito.
+Animales|—¿Qué hace una oveja en una fiesta? // —Se queda en la esquina «mee».
+Animales|—¿Por qué no se pueden contar chistes en la selva? // —Porque el guepardo es un tramposo.
+Animales|—¿Qué hace un cocodrilo en un banco? // —Pide préstamos de lágrimas.
+Animales|—¿Qué le dice una cabra a otra? // —¡Qué «me-me» tan gracioso!
+Animales|—¿Cuál es el animal que come más? // —La polilla: se come la ropa y luego se la lleva puesta.
+Juegos de palabras|—¿Qué le dice una taza a otra taza? // —¿Qué «tazando»?
+Juegos de palabras|—¿Qué le dice un zapato a otro? // —Estamos juntos de pie.
+Juegos de palabras|—¿Cómo se llama el hermano de Mario? // —Mario-neta.
+Juegos de palabras|—¿Por qué el libro de matemáticas está triste? // —Porque tiene muchos problemas.
+Juegos de palabras|—¿Qué es verde, grande y huele a pescado? // —Un cocodrilo con bigote.
+Juegos de palabras|—¿Qué es un punto verde en el campo? // —Una arveja con pecas.
+Juegos de palabras|—¿Cuál es el colmo de un electricista? // —Que su esposa se llame Luz y lo deje sin corriente.
+Juegos de palabras|—¿Cuál es el colmo de un mecánico? // —Que su hijo se llame Tuerca.
+Juegos de palabras|—¿Cuál es el colmo de un jardinero? // —Que lo dejen plantado.
+Juegos de palabras|—¿Cuál es el colmo de un cocinero? // —Que lo tengan en banda... de pollos.
+Juegos de palabras|—¿Cuál es el colmo de un carpintero? // —Que le dé la tabla por todo.
+Juegos de palabras|—¿Cuál es el colmo de un panadero? // —Que su hijo salga «pan comido».
+Juegos de palabras|—¿Cuál es el colmo de un pintor? // —Que se quede sin color.
+Juegos de palabras|—¿Qué le dice un semáforo a otro? // —No me mires, que me estoy cambiando.
+Juegos de palabras|—¿Qué le dice el número 3 al 30? // —Para ser como yo, tienes que ser sincero.
+Juegos de palabras|—¿Qué le dice la luna al sol? // —¡Qué bueno que no nos vemos mucho!
+Juegos de palabras|—¿Qué hace una abeja con una pistola? // —Una abeja-sina.
+Juegos de palabras|—¿Por qué los esqueletos no pelean? // —Porque no tienen agallas.
+Juegos de palabras|—¿Qué le dice un cable a otro? // —Somos la corriente.
+Juegos de palabras|—¿Qué le dice una pared a otra pared? // —Nos vemos en la esquina.
+Juegos de palabras|—¿Qué hace un lápiz en un cumpleaños? // —Dibuja una sonrisa.
+Juegos de palabras|—¿Qué le dice el tomate a la lechuga? // —No te sientas mal, estoy rojo de vergüenza.
+Juegos de palabras|—¿Qué le dice un huevo a una sartén? // —Me tienes frito.
+Juegos de palabras|—¿Qué le dice la nieve al sol? // —Cuando vienes, me derrito.
+Juegos de palabras|—¿Qué le dice el pan a la mantequilla? // —Contigo me siento untado.
+Juegos de palabras|—¿Qué le dice una escoba a otra? // —¡Nos veremos barriendo!
+Juegos de palabras|—¿Cuál es el café más peligroso? // —El ex-preso.
+Juegos de palabras|—¿Cuál es el pez más caro? // —El pescado, porque nadie lo regala.
+Juegos de palabras|—¿Qué hace un globo en la fiesta? // —Se infla de orgullo.
+Juegos de palabras|—¿Qué le dice una pala a un martillo? // —Qué golpe de suerte.
+Juegos de palabras|—¿Por qué el tomate no puede dormir? // —Porque la ensalada lo tiene aliñado.
+Juegos de palabras|—¿Cómo se llama un boomerang que no vuelve? // —Un palo.
+Juegos de palabras|—¿Por qué los pájaros no usan Facebook? // —Porque ya tienen Twitter.
+Juegos de palabras|—¿Qué hace un mudo bailando? // —Mímica.
+Juegos de palabras|—¿Cómo se despiden los químicos? // —Ácido un placer.
+Juegos de palabras|—¿Cuál es el número que nunca se queda sin amigos? // —El 1, porque siempre está en primer lugar.
+Juegos de palabras|—¿Qué hace una uva verde en el desierto? // —Pasa.
+Juegos de palabras|—¿Cómo se llama el vecino de un volcán? // —Ceniza-do.

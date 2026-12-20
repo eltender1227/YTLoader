@@ -1,0 +1,117 @@
+Bar|—Cantinero, ponme un tequila. // —¿Con limón y sal? // —No, con otro tequila.
+Bar|—Un hombre entra a una cantina y pide diez cervezas. Se las toma en fila y el cantinero le dice: «¿Está celebrando algo?». —No, es que mi esposa me dijo que hoy no me iba a dejar en paz.
+Bar|—Mesero, ¿esto es una cerveza helada? // —Sí. // —Pues no sé qué le pasó, porque está más caliente que mi suegra.
+Bar|—¿Qué hace un borracho en un taller mecánico? // —Pide que le revisen el nivel.
+Bar|—Cantinero, ¿me fía una chela? // —No. // —Pero si le pago mañana. // —Mañana también le dije que no.
+Bar|—Un tipo entra a un bar con un loro en el hombro. El cantinero pregunta: «¿De dónde lo sacó?». Y el loro responde: «De Panamá. Hay miles allá».
+Bar|—Mesero, tráigame la cuenta. // —Aquí está. // —¡Es carísima! // —Sí, pero fue usted quien dijo «sírvame lo mejor».
+Bar|—Un hombre le dice al cantinero: «Sírveme otra». —Ya van quince. —¿Y cuántas llevo? —Quince. —Entonces, sírveme otra para completar.
+Bar|—Cantinero, ¿cuánto cuesta una copa? // —Cincuenta pesos. // —¿Y media? // —Cincuenta también. // —Entonces deme una y media.
+Bar|—Cantinero, ponga una música más alegre. // —¿Cuál? // —La de la cuenta pagada.
+Familia|—Mi abuela es tan fuerte que carga la despensa del mes de una sola vez... y aún le sobra aire para regañarme.
+Familia|—Mi mamá dice que cuando era niña caminaba diez kilómetros para llegar a la escuela. Y yo tardo diez minutos en llegar al refrigerador.
+Familia|—Mi papá se enoja tanto cuando maneja que el semáforo se pone en verde para que se calle.
+Familia|—Mi hermano mayor me dijo: «Cuando seas grande lo entenderás». Y ahora que soy grande, sigo sin entenderlo.
+Familia|—Mi abuelo cuenta historias tan largas que, cuando termina, ya cambiaron las estaciones.
+Familia|—Mi mamá tiene un sistema de organización: todo está en su lugar... menos lo que yo necesito.
+Familia|—En mi casa hay un solo baño y seis personas. Es el único lugar donde nos ponemos de acuerdo: a las seis de la mañana, todos queremos entrar.
+Familia|—Mi tía siempre me pregunta: «¿Y tú, cuándo te casas?». En la boda me preguntó: «¿Y tú, cuándo tienes hijos?».
+Familia|—Mi primo es tan flojo que sueña con trabajar y se despierta cansado.
+Familia|—Mi abuela guarda las bolsas de plástico dentro de otras bolsas de plástico. Dice que es su fondo de inversión.
+Familia|—Mi papá tiene una regla: «Si lo vas a decir, dilo bien. Si no, dilo después de cenar».
+Familia|—Mi suegra me dijo: «No te preocupes, yo no me meto». Y llevamos tres horas en que me explica cómo hacerlo.
+Familia|—Mi sobrino me preguntó: «Tío, ¿tú qué eres?». Le dije: «Tu tío». Y él: «No, de profesión». —Tu tío... ¡también!
+Familia|—Mi papá me dijo: «Tú eres mi orgullo». Y mi hermano: «¿Y yo?». —Tú eres su experiencia.
+Familia|—Mi mamá dice que me parezco a mi papá. Mi papá dice que me parezco a mi mamá. Y yo me parezco a un joven con mucho sueño.
+Escuela|—Maestro, ¿me puede poner un cero? // —No se puede. // —¿Por qué? // —Porque no sacó ni eso.
+Escuela|—Maestra, ¿me puede dar un «diez»? // —Le doy un «ocho». // —Pues entonces, un «ocho» pero con ganas.
+Escuela|—Maestro, no hice la tarea porque se me quemó. // —¿Cómo se le quemó? // —Con el sol de mi cuaderno.
+Escuela|—Maestra, me duele la cabeza. // —¿Desde cuándo? // —Desde que usted empezó a hablar de fracciones.
+Escuela|—Maestro, ¿por qué siempre nos pone tarea el viernes? // —Porque ustedes tienen todo el fin de semana. // —Pero yo quería hacer nada.
+Escuela|—Profesor, ¿me castiga por algo que no hice? // —No. // —Qué bueno, porque no hice la tarea.
+Escuela|—En el examen puse: «Si lo sé, lo escribo». Y el maestro me puso: «Si lo leo, lo califico». Y me quedé sin calificación.
+Escuela|—Maestra, ¿cuándo termina la clase? // —Cuando suene el timbre. // —¿Y cuándo suena? // —Cuando termine la clase.
+Escuela|—Mi maestra dice que hay que leer más. Yo leo todos los días... los mensajes del grupo de WhatsApp.
+Escuela|—Al maestro de historia le gusta tanto el pasado que todavía nos cobra las faltas del año anterior.
+Escuela|—Maestro, ¿qué pasa si no estudio? // —Que reprueba. // —¿Y si estudio y repruebo? // —Que tiene mala suerte. // —Entonces no estudio y le echo la culpa a la suerte.
+Escuela|—Mi maestro dice que mi letra parece de médico. Pero mi nota parece de albañil: puro muro.
+Escuela|—Maestro, ¿puedo salir? // —¿Por qué? // —Porque ya terminé el examen. // —Pero apenas empezó. // —Por eso: terminé mi parte.
+Colegio|—El maestro dijo: «Cierren los libros». Y yo pensé: «Qué bien, por fin me entienden».
+Colegio|—En el colegio hay tres tipos de estudiantes: los que estudian, los que copian y los que dicen «copio, pero con estilo».
+Colegio|—El director dijo: «La disciplina empieza en casa». Y yo dije: «Entonces yo no tengo la culpa».
+Colegio|—La escuela me enseñó dos cosas: a sumar... y a restarme de las clases.
+Colegio|—Mi hijo me dijo que en la escuela le enseñan a pensar. Pues no se nota en las calificaciones.
+Colegio|—El examen de matemáticas tenía tres preguntas: la primera no la entendí, la segunda tampoco y la tercera... qué lástima, también.
+Colegio|—En el recreo la fila de la tienda es tan larga que el maestro llega a cobrar asistencia.
+Colegio|—Mi compañero es tan listo que sacó un diez... y además le sobró tiempo para copiarse a sí mismo.
+Colegio|—Mi cuaderno de matemáticas tiene más manchas que respuestas.
+Colegio|—El maestro dijo que seremos «el futuro del país». Y yo pensé: «Entonces hay que revisar el presupuesto».
+Viajes|—Señor, ¿su vuelo viene de Panamá? // —No, de mal humor.
+Viajes|—Piloto, ¿cuánto falta para llegar? // —Ya casi. // —¿Cuánto es «ya casi»? // —Lo que tarde la turbulencia en dejarnos hablar.
+Viajes|—Turista, ¿qué le pareció Cartagena? // —Preciosa, pero me hicieron pagar por la sombra.
+Viajes|—Turista, ¿le gustó Cancún? // —Sí. Lo único que no me gustó fue regresar.
+Viajes|—Turista, ¿qué piensa de Machu Picchu? // —Que si llego arriba, ya no bajo.
+Viajes|—Mi vuelo salió con tres horas de retraso. Pero a nadie le importó, porque ya estábamos en la sala viendo cómo se atrasaba.
+Viajes|—Cuando viajo al extranjero, siempre me pasa lo mismo: sé decir «gracias» en diez idiomas, pero no sé pedir el baño en ninguno.
+Viajes|—Mi maleta pesa tanto que ya me pidieron pagar por exceso de equipaje... y por exceso de ilusión.
+Viajes|—Turista, ¿cuánto cuesta el hotel? // —Cien dólares la noche. // —¿Y sin cama? // —Noventa y nueve.
+Viajes|—En el desierto de Atacama no llueve nunca. Pero un turista dijo: «Qué raro, tampoco hay paraguas».
+Deportes|—¿Cuál es el colmo de un futbolista? // —Que le saquen tarjeta roja en su propia casa.
+Deportes|—¿Cuál es el colmo de un portero? // —Que se le escape el sueño.
+Deportes|—Mi equipo es tan malo que cuando mete un gol, el árbitro pide que lo repitan para ver si es verdad.
+Deportes|—¿Cuál es el deporte favorito de los flojos? // —El sillón-ball.
+Deportes|—Mi papá dice que juega al fútbol «por salud». Pero la única parte de su cuerpo que corre es la lengua.
+Deportes|—El entrenador dijo: «Hoy trabajaremos la resistencia». Y mi equipo la tiene: resiste los goles en contra.
+Deportes|—Mi primo es tan lento que el árbitro le pidió que pagara el estacionamiento de la cancha.
+Deportes|—¿Cuál es el colmo de un nadador? // —Que lo dejen hundido.
+Deportes|—¿Cuál es el colmo de un boxeador? // —Que lo dejen en el cuadrilátero sin cuadrilátero.
+Deportes|—Jugué tenis una vez: la pelota me pegó tantas veces que pensé que me quería.
+Cortos|—¿Cuál es el colmo de un sastre? // —Que su vida sea un hilo.
+Cortos|—¿Cuál es el colmo de un arquitecto? // —Que su casa no tenga cimientos.
+Cortos|—¿Cuál es el colmo de un librero? // —Que lo dejen en la página.
+Cortos|—Doctor, ¿qué hago con mi esposa? // —Cuéntele hasta diez. // —¿Y si sigue enojada? // —Hasta veinte.
+Cortos|—El que ríe último... no entendió el chiste.
+Cortos|—Si la vida te da limones, pídele sal y tequila.
+Cortos|—El dinero no compra la felicidad, pero ayuda a escoger el tipo de tristeza.
+Cortos|—Mi gato es tan listo que ya me sabe leer: cuando abro el refrigerador, él ya sabe qué voy a comer.
+Cortos|—Mi perro es tan fiel que me espera en la puerta... a que le dé de comer.
+Cortos|—El tiempo todo lo cura, menos el tráfico.
+Cortos|—Hoy me levanté con tanto sueño que desayuné con los ojos cerrados y no sé qué comí.
+Cortos|—Dormir: la única actividad que me sale perfecto.
+Cortos|—La vida es como una taquería: te dan más salsa si sonríes.
+Cortos|—Hay dos tipos de personas: las que dicen «ahorita» y las que sí van a llegar.
+Cortos|—Mi vecino toca la guitarra tan mal que los perros lo acompañan... gritando.
+Verdades|—La verdad es como el mole: tiene muchos ingredientes y nadie sabe cuáles.
+Verdades|—Lo malo de comprar barato es que sale caro. Lo malo de comprar caro es que también.
+Verdades|—Nada une más a la familia que un buen plato de comida y un mal chisme.
+Verdades|—Si crees que nadie se preocupa por ti, deja de pagar una factura.
+Verdades|—La paciencia es amarga, pero sus frutos son dulces. Nadie ha comprobado lo de los frutos.
+Verdades|—Cuando uno es joven, quiere cambiar el mundo. Cuando es adulto, quiere cambiar de trabajo.
+Verdades|—Nunca discutas con un tonto: te lleva a su nivel y te gana por experiencia.
+Verdades|—Siempre hay que ser uno mismo, porque los demás ya están ocupados.
+Policías|—Señor, ¿sabe a qué velocidad iba? // —No. // —A ciento veinte. // —Entonces estoy ganando: mi carro llega hasta noventa.
+Policías|—Su licencia, por favor. // —No la tengo. // —¿Por qué? // —Porque me la quitaron ayer. // —Entonces, ¿quién le dio el carro? // —El mismo que me quitó la licencia.
+Policías|—Oficial, me robaron el carro. // —¿Quién fue? // —No sé, pero se llevó todo, hasta la multa que tenía sin pagar.
+Policías|—Señor, ¿por qué se pasó el alto? // —Porque no vi el letrero. // —Pero era enorme. // —Por eso: pensé que era publicidad.
+Policías|—Detective, ¿cómo encontró al culpable? // —Fue fácil: dejó su cartera en la escena del crimen... con la identificación.
+Abogados|—Licenciado, ¿cuánto cobra? // —Mil pesos la consulta. // —¿Y si le hago una pregunta? // —Mil pesos. // —¿Y si me callo? // —Dos mil.
+Abogados|—Abogado, ¿cree que me van a absolver? // —Seguro. // —¿Por qué? // —Porque el juez es mi cuñado y tú pagas.
+Amigos|—Mi amigo es tan generoso que me prestó mil pesos. Me dijo: «Págamelos cuando puedas». Llevo tres años sin poder.
+Amigos|—Un buen amigo te ayuda a mudarte. Un mejor amigo te ayuda a mover el sillón de nuevo.
+Amigos|—Mis amigos son como las llaves: siempre desaparecen cuando más los necesito.
+Amigos|—Mi amigo me dijo que era puntual. Llegó tres horas tarde y me dijo: «¿Ves? Nunca dije cuál día».
+Amigos|—Amigo es aquel que te dice «te lo dije» solo una vez.
+Amigos|—Un amigo de verdad te ayuda a esconder el cuerpo. Un amigo mejor ni pregunta de quién es.
+Informática|—Mi computadora tiene tantos archivos que cuando le doy «buscar», me pide vacaciones.
+Informática|—Mi internet es tan lento que ya me llegan los mensajes en el correo postal.
+Informática|—¿Cuál es el colmo de un programador? // —Que su vida tenga demasiados errores y ningún respaldo.
+Informática|—Programador: persona que resuelve un problema que no sabías que tenías de una manera que no entiendes.
+Informática|—¿Cuál es el colmo de una impresora? // —Que se quede sin tinta justo cuando tiene algo que decir.
+Informática|—Mi computadora se congela más que un helado en Alaska.
+Informática|—Mi hijo me dice que «borre la caché». Yo ya no sé si borro la caché o a mi hijo.
+Navidad|—¿Qué le dice un árbol de Navidad a otro? // —Estamos adornados.
+Navidad|—Mi mamá hizo tamales para la Navidad: salieron cuarenta... y quedaron dos para los invitados.
+Navidad|—Papá Noel entró en una chimenea y salió negro. Su esposa dijo: «¡Esta vez ni los renos te reconocen!».
+Navidad|—En mi casa la Navidad se celebra con tres cosas: tamales, ponche y pelea por el control de la tele.
+Despiste|—Mi tío es tan despistado que llamó a su celular desde otro celular para saber dónde estaba el celular.
+Despiste|—Mi abuela buscó sus lentes durante una hora. Estaban en su cabeza... y los lentes con los que los buscaba estaban en su nariz.

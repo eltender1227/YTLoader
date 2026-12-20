@@ -20,7 +20,7 @@ Psicólogo|—Doctor, a veces me pongo a hablar con el espejo. // —¿Y qué le
 Bar|Un tipo entra en una librería: —¿Tienen libros sobre cómo ser feliz? // —Sí, en el pasillo cuatro. // —Pues deme uno para mi suegra, que lo necesita más.
 Bar|Entra un hombre al bar y le dice al camarero: —Ponme lo mismo que a ese señor. // —Ese señor ha pedido que le traigan la cuenta.
 Bar|Entra un tipo en una sastrería: —Quiero un traje a medida. // —¿Cuánto? // —Lo que cueste. // —Entonces ya no es a medida.
-Abogados|—Abogado, ¿cuánto cobra por consulta? // —Cien euros. // —¿Y por hacer tres preguntas? // —Trescientos. // —¿Y si me las contesta? // —Ya se verá.
+Abogados|—Abogado, ¿cuánto cobra por consulta? // —Cien pesos. // —¿Y por hacer tres preguntas? // —Trescientos. // —¿Y si me las contesta? // —Ya se verá.
 Abogados|—¿Cuántos abogados hacen falta para cambiar una bombilla? // —Tres: uno que la cambie y dos que se opongan.
 Trabajo|—Jefe, ¿puedo faltar mañana? // —¿Por qué? // —Porque quiero demostrar que la oficina no se hunde sin mí. // —Pues no faltes: me temo que se hunde.
 Trabajo|—Jefe, he terminado mi trabajo. // —¿Y qué hace aquí? // —Esperando a que me den otro.
