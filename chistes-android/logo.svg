@@ -32,10 +32,11 @@
   <path d="M320 442 L320 482 L338 468 L356 482 L356 442Z" fill="#ff3d57" stroke="#1b0b36" stroke-width="10" stroke-linejoin="round"/>
   <!-- detalles dorados lomo -->
   <g fill="url(#or)" stroke="#1b0b36" stroke-width="6"><rect x="134" y="270" width="34" height="14" rx="5"/><rect x="134" y="394" width="34" height="14" rx="5"/></g>
-  <!-- portada: CHISTES en dorado -->
+  <!-- portada: El libro de chistes -->
   <rect x="196" y="262" width="150" height="156" rx="12" fill="none" stroke="url(#or)" stroke-width="7"/>
-  <path d="M271 280 l8 17 18 2 -13 12 4 18 -17 -9 -17 9 4 -18 -13 -12 18 -2z" fill="url(#or)" stroke="#1b0b36" stroke-width="6" stroke-linejoin="round"/>
-  <text x="271" y="374" text-anchor="middle" textLength="132" lengthAdjust="spacingAndGlyphs" font-family="Comic Neue,Comic Sans MS,cursive" font-weight="700" font-size="34" fill="url(#or)" stroke="#1b0b36" stroke-width="5" paint-order="stroke">CHISTES</text>
-  <path d="M222 396 L320 396" stroke="url(#or)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M271 272 l6 13 14 2 -10 9 3 14 -13 -7 -13 7 3 -14 -10 -9 14 -2z" fill="url(#or)" stroke="#1b0b36" stroke-width="5" stroke-linejoin="round"/>
+  <text x="271" y="336" textLength="118" lengthAdjust="spacingAndGlyphs" font-size="32" font-family="Comic Neue,Comic Sans MS,cursive" font-weight="700" fill="url(#or)" stroke="#1b0b36" stroke-width="5" paint-order="stroke" text-anchor="middle">EL LIBRO</text>
+  <text x="271" y="362" font-size="22" font-family="Comic Neue,Comic Sans MS,cursive" font-weight="700" fill="url(#or)" stroke="#1b0b36" stroke-width="5" paint-order="stroke" text-anchor="middle">DE</text>
+  <text x="271" y="398" textLength="132" lengthAdjust="spacingAndGlyphs" font-size="36" font-family="Comic Neue,Comic Sans MS,cursive" font-weight="700" fill="url(#or)" stroke="#1b0b36" stroke-width="5" paint-order="stroke" text-anchor="middle">CHISTES</text>
     </g>
 </svg>
