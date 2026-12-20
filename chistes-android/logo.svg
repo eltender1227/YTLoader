@@ -1,55 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#ffe74c"/><stop offset="1" stop-color="#ff9f1c"/></radialGradient>
+    <radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#5b2fa8"/><stop offset="1" stop-color="#2a1252"/></radialGradient>
+    <linearGradient id="or" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#ffd23f"/><stop offset="1" stop-color="#e5a100"/></linearGradient>
     <clipPath id="r"><rect width="512" height="512" rx="100"/></clipPath>
   </defs>
   <g clip-path="url(#r)">
     <rect width="512" height="512" fill="url(#bg)"/>
-    <!-- rayos de dibujo animado -->
-    <g fill="#fff" opacity=".22">
-      <path d="M256 256 L-20 80 L-20 150Z"/><path d="M256 256 L120 -20 L190 -20Z"/><path d="M256 256 L330 -20 L400 -20Z"/><path d="M256 256 L532 60 L532 130Z"/>
-      <path d="M256 256 L532 330 L532 400Z"/><path d="M256 256 L400 532 L330 532Z"/><path d="M256 256 L190 532 L120 532Z"/><path d="M256 256 L-20 380 L-20 450Z"/>
+    <g fill="#fff" opacity=".1">
+      <path d="M256 300 L-20 100 L-20 170Z"/><path d="M256 300 L110 -20 L180 -20Z"/><path d="M256 300 L330 -20 L400 -20Z"/><path d="M256 300 L532 80 L532 150Z"/>
+      <path d="M256 300 L532 350 L532 420Z"/><path d="M256 300 L-20 400 L-20 470Z"/>
     </g>
+    <!-- destellos dorados -->
+    <g fill="url(#or)"><path d="M70 120 l8 22 22 8 -22 8 -8 22 -8 -22 -22 -8 22 -8z"/><path d="M450 230 l7 18 18 7 -18 7 -7 18 -7 -18 -18 -7 18 -7z"/><path d="M430 90 l5 14 14 5 -14 5 -5 14 -5 -14 -14 -5 14 -5z"/></g>
   </g>
-  <g stroke="#2a1a3a" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
-    <!-- pelo -->
-    <g fill="#ff3d57">
-      <circle cx="96" cy="236" r="66"/><circle cx="112" cy="160" r="50"/><circle cx="92" cy="312" r="50"/>
-      <circle cx="416" cy="236" r="66"/><circle cx="400" cy="160" r="50"/><circle cx="420" cy="312" r="50"/>
-    </g>
-    <!-- lazo -->
-    <g fill="#2ec4ff"><path d="M256 452 L170 410 L170 492 Z"/><path d="M256 452 L342 410 L342 492 Z"/></g>
-    <circle cx="256" cy="452" r="22" fill="#ffd23f"/>
-    <!-- cara -->
-    <ellipse cx="256" cy="268" rx="150" ry="158" fill="#fff"/>
-    <!-- sombrero -->
-    <path d="M160 156 Q256 -70 352 156 Q256 184 160 156Z" fill="#8e44ff"/>
-    <path d="M150 150 Q256 188 362 150" fill="none" stroke="#2a1a3a"/>
-    <circle cx="256" cy="46" r="28" fill="#2ee6a6"/>
+  <g stroke="#1b0b36" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <!-- sombra -->
+    <ellipse cx="256" cy="474" rx="150" ry="16" fill="#000" opacity=".28" stroke="none"/>
+    <!-- páginas -->
+    <path d="M140 256 L392 256 L392 460 L140 460Z" fill="#fff6dc"/>
+    <path d="M366 270 L366 446 M378 266 L378 452" stroke="#d9c79a" stroke-width="6" fill="none"/>
+    <!-- tapa -->
+    <rect x="124" y="236" width="238" height="206" rx="22" fill="#8e44ff"/>
+    <!-- lomo -->
+    <path d="M124 258 Q124 236 146 236 L176 236 L176 442 L146 442 Q124 442 124 420Z" fill="#6a2dd1"/>
   </g>
-  <!-- brillos y topos -->
-  <g fill="#ffd23f"><circle cx="226" cy="112" r="11"/><circle cx="284" cy="128" r="9"/></g>
-  <g fill="#fff"><circle cx="256" cy="92" r="8"/><circle cx="246" cy="38" r="7"/></g>
-  <g stroke="#2a1a3a" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
-    <!-- cejas -->
-    <path d="M160 190 Q196 150 236 184" fill="none" stroke-width="16"/>
-    <path d="M276 184 Q316 150 352 190" fill="none" stroke-width="16"/>
-    <!-- ojos -->
-    <ellipse cx="204" cy="232" rx="34" ry="42" fill="#fff"/>
-    <ellipse cx="308" cy="232" rx="34" ry="42" fill="#fff"/>
-    <circle cx="212" cy="238" r="17" fill="#2a1a3a" stroke="none"/><circle cx="300" cy="238" r="17" fill="#2a1a3a" stroke="none"/>
-    <circle cx="218" cy="231" r="6" fill="#fff" stroke="none"/><circle cx="306" cy="231" r="6" fill="#fff" stroke="none"/>
-    <!-- nariz -->
-    <circle cx="256" cy="298" r="40" fill="#ff3d57"/>
-    <!-- boca -->
-    <path d="M150 340 Q256 520 362 340 Q256 380 150 340Z" fill="#7a1230"/>
+  <!-- brillo tapa -->
+  <path d="M196 256 L330 256" stroke="#c9a2ff" stroke-width="10" stroke-linecap="round" opacity=".7"/>
+  <!-- marcapáginas -->
+  <path d="M320 442 L320 482 L338 468 L356 482 L356 442Z" fill="#ff3d57" stroke="#1b0b36" stroke-width="10" stroke-linejoin="round"/>
+  <!-- detalles dorados lomo -->
+  <g fill="url(#or)" stroke="#1b0b36" stroke-width="6"><rect x="134" y="270" width="34" height="14" rx="5"/><rect x="134" y="394" width="34" height="14" rx="5"/></g>
+  <!-- cara dorada -->
+  <g stroke="#1b0b36" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="228" cy="326" rx="19" ry="25" fill="#fff"/><ellipse cx="316" cy="326" rx="19" ry="25" fill="#fff"/>
+    <circle cx="232" cy="331" r="10" fill="#1b0b36" stroke="none"/><circle cx="312" cy="331" r="10" fill="#1b0b36" stroke="none"/>
+    <circle cx="236" cy="326" r="3.5" fill="#fff" stroke="none"/><circle cx="316" cy="326" r="3.5" fill="#fff" stroke="none"/>
+    <path d="M204 292 Q226 276 250 292" fill="none" stroke="url(#or)" stroke-width="12"/><path d="M294 292 Q318 276 340 292" fill="none" stroke="url(#or)" stroke-width="12"/>
+    <path d="M206 370 Q272 448 338 370 Q272 394 206 370Z" fill="#fff" stroke-width="10"/>
+    <path d="M232 388 Q272 412 312 388 Q272 400 232 388Z" fill="#ff7a93" stroke="none"/>
   </g>
-  <!-- lengua y dientes -->
-  <path d="M206 408 Q256 372 306 408 Q256 450 206 408Z" fill="#ff7a93"/>
-  <path d="M176 352 Q256 376 336 352 L328 378 Q256 396 184 378Z" fill="#fff" stroke="#2a1a3a" stroke-width="8" stroke-linejoin="round"/>
-  <path d="M150 340 Q256 520 362 340 Q256 380 150 340Z" fill="none" stroke="#2a1a3a" stroke-width="14" stroke-linejoin="round"/>
-  <!-- mejillas y brillos -->
-  <ellipse cx="138" cy="324" rx="24" ry="16" fill="#ff8fa3" opacity=".85"/><ellipse cx="374" cy="324" rx="24" ry="16" fill="#ff8fa3" opacity=".85"/>
-  <ellipse cx="240" cy="284" rx="13" ry="9" fill="#fff" opacity=".75"/>
-  <path d="M130 214 Q122 250 138 282" fill="none" stroke="#e8e0f5" stroke-width="12" stroke-linecap="round"/>
+  <ellipse cx="190" cy="372" rx="14" ry="9" fill="#ff8fa3" opacity=".8"/><ellipse cx="354" cy="372" rx="14" ry="9" fill="#ff8fa3" opacity=".8"/>
+  <!-- globo dorado -->
+  <g stroke="#1b0b36" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M118 62 Q118 28 152 28 L360 28 Q394 28 394 62 L394 130 Q394 164 360 164 L300 164 L262 206 L246 164 L152 164 Q118 164 118 130Z" fill="url(#or)"/>
+  </g>
+  <text x="256" y="116" text-anchor="middle" font-family="'Arial Black','Segoe UI Black',Impact,sans-serif" font-weight="900" font-size="70" fill="#4a1d96" stroke="#4a1d96" stroke-width="2">¡JA JA!</text>
+  <path d="M140 52 Q170 40 220 44" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".75"/>
 </svg>
