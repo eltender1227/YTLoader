@@ -15,6 +15,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -22,7 +23,8 @@ import java.util.Locale;
 
 /** Clawd 3D inútil: mismo modelo dibujado con la GPU (OpenGL ES) y con el procesador (software). */
 public class MainActivity extends Activity {
-    private static final String[] NAMES = { "OpenGL ES (GPU)", "Software (CPU)" };
+    private static final String[] NAMES = { "Vulkan (GPU)", "OpenGL ES (GPU)", "Software (CPU)" };
+    private static final int E = 3;
     private static final int[] COUNTS = { 1, 10, 30, 60 };
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -32,7 +34,7 @@ public class MainActivity extends Activity {
     private View current;
     private OsdView osd;
     private TextView result;
-    private Button[] engineBtn = new Button[2];
+    private Button[] engineBtn = new Button[E];
     private Button countBtn, compareBtn;
     private int engine = 0, countIdx = 0;
     private boolean benching = false;
@@ -40,7 +42,7 @@ public class MainActivity extends Activity {
     private float d;
     private float lastX, lastY;
 
-    private static final class Res { String name; float fps, cpu; }
+    private static final class Res { String name; float fps, cpu; boolean ok = true; }
     private final ArrayList<Res> results = new ArrayList<>();
 
     private final Runnable tick = new Runnable() {
@@ -79,7 +81,7 @@ public class MainActivity extends Activity {
         panel.addView(result, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout row1 = new LinearLayout(this);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < E; i++) {
             final int e = i;
             engineBtn[i] = button(NAMES[i]);
             engineBtn[i].setOnClickListener(v -> { if (!benching) setEngine(e); });
@@ -119,7 +121,7 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         hideSystemUi();
-        setEngine(0);
+        setEngine(1);
     }
 
     private LinearLayout.LayoutParams rowLp() {
@@ -139,7 +141,7 @@ public class MainActivity extends Activity {
         Button bt = new Button(this);
         bt.setAllCaps(false);
         bt.setText(text);
-        bt.setTextSize(14);
+        bt.setTextSize(12.5f);
         bt.setTypeface(Typeface.DEFAULT_BOLD);
         style(bt, 0xFF2B2A28, 0xFFFAF9F5, 0xFF4A4844);
         return bt;
@@ -152,19 +154,32 @@ public class MainActivity extends Activity {
         bt.setTextColor(fg);
     }
 
+    private void stopCurrent() {
+        if (current == null) return;
+        if (current instanceof GlStage) ((GlStage) current).onPause();
+        if (current instanceof CpuStage) ((CpuStage) current).pause();
+        if (current instanceof VulkanStage) ((VulkanStage) current).pause();
+        stage.removeView(current);
+        current = null;
+    }
+
     private void setEngine(int e) {
         engine = e;
-        if (current != null) {
-            if (current instanceof GlStage) ((GlStage) current).onPause();
-            if (current instanceof CpuStage) ((CpuStage) current).pause();
-            stage.removeView(current);
-        }
+        stopCurrent();
         meter.reset();
         meter.engine = NAMES[e];
-        if (e == 0) current = new GlStage(this, shared, meter);
+        if (e == 0) {
+            current = new VulkanStage(this, shared, meter, () -> {
+                if (!benching && engine == 0) {
+                    String m = current instanceof VulkanStage ? ((VulkanStage) current).error : "";
+                    Toast.makeText(this, "Vulkan no está disponible: " + m, Toast.LENGTH_LONG).show();
+                    setEngine(1);
+                }
+            });
+        } else if (e == 1) current = new GlStage(this, shared, meter);
         else current = new CpuStage(this, shared, meter);
         stage.addView(current, new FrameLayout.LayoutParams(-1, -1));
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < E; i++) {
             if (i == e) style(engineBtn[i], 0xFFD97757, 0xFF141413, 0xFFD97757);
             else style(engineBtn[i], 0xFF2B2A28, 0xFFFAF9F5, 0xFF4A4844);
         }
@@ -182,10 +197,17 @@ public class MainActivity extends Activity {
     }
 
     private void step(final int i) {
-        if (i >= 2) { finishBench(); return; }
+        if (i >= E) { finishBench(); return; }
         setEngine(i);
-        result.setText("Probando " + NAMES[i] + " con 30 Clawds…\n(" + (i + 1) + " de 2)");
+        result.setText("Probando " + NAMES[i] + " con 30 Clawds…\n(" + (i + 1) + " de " + E + ")");
         handler.postDelayed(() -> {
+            if (current instanceof VulkanStage && ((VulkanStage) current).failed) {
+                Res x = new Res();
+                x.name = NAMES[i]; x.ok = false; x.fps = -1;
+                results.add(x);
+                step(i + 1);
+                return;
+            }
             meter.beginBench();
             handler.postDelayed(() -> {
                 float[] r = meter.endBench();
@@ -200,19 +222,23 @@ public class MainActivity extends Activity {
     private void finishBench() {
         Collections.sort(results, new Comparator<Res>() {
             @Override public int compare(Res a, Res b) {
+                if (a.ok != b.ok) return a.ok ? -1 : 1;
                 int c = Float.compare(Math.round(b.fps * 10), Math.round(a.fps * 10));
                 return c != 0 ? c : Float.compare(a.cpu, b.cpu);
             }
         });
         StringBuilder sb = new StringBuilder("Mejor motor para Clawd: " + results.get(0).name + "\n(30 Clawds, 4 s por motor)\n");
         for (Res r : results) {
-            sb.append(String.format(Locale.US, "\n%-17s %5.1f FPS  CPU %2.0f%%", r.name, r.fps, r.cpu));
+            if (r.ok) sb.append(String.format(Locale.US, "\n%-16s %5.1f FPS  CPU %2.0f%%", r.name, r.fps, r.cpu));
+            else sb.append(String.format(Locale.US, "\n%-16s no disponible", r.name));
         }
         result.setText(sb.toString());
         shared.count = savedCount;
         benching = false;
         compareBtn.setEnabled(true);
-        setEngine(results.get(0).name.equals(NAMES[0]) ? 0 : 1);
+        int best = 1;
+        for (int i = 0; i < E; i++) if (NAMES[i].equals(results.get(0).name)) best = i;
+        setEngine(best);
     }
 
     private void hideSystemUi() {
@@ -231,6 +257,7 @@ public class MainActivity extends Activity {
         super.onResume();
         if (current instanceof GlStage) ((GlStage) current).onResume();
         if (current instanceof CpuStage) ((CpuStage) current).resume();
+        if (current instanceof VulkanStage) ((VulkanStage) current).resume();
         handler.post(tick);
     }
 
@@ -238,6 +265,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(tick);
         if (current instanceof GlStage) ((GlStage) current).onPause();
         if (current instanceof CpuStage) ((CpuStage) current).pause();
+        if (current instanceof VulkanStage) ((VulkanStage) current).pause();
         super.onPause();
     }
 }
