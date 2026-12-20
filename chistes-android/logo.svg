@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#ffb300"/>
+  <circle cx="256" cy="256" r="230" fill="#ffca28" opacity=".55"/>
+  <!-- pelo -->
+  <circle cx="108" cy="250" r="62" fill="#e53935"/><circle cx="130" cy="188" r="48" fill="#e53935"/><circle cx="104" cy="318" r="46" fill="#e53935"/>
+  <circle cx="404" cy="250" r="62" fill="#e53935"/><circle cx="382" cy="188" r="48" fill="#e53935"/><circle cx="408" cy="318" r="46" fill="#e53935"/>
+  <!-- cara -->
+  <ellipse cx="256" cy="278" rx="146" ry="158" fill="#fffdf7" stroke="#3b2a12" stroke-width="10"/>
+  <!-- sombrero -->
+  <path d="M170 150 L256 28 L342 150 Z" fill="#7e57c2" stroke="#3b2a12" stroke-width="10" stroke-linejoin="round"/>
+  <circle cx="256" cy="26" r="20" fill="#26a69a" stroke="#3b2a12" stroke-width="8"/>
+  <circle cx="232" cy="100" r="9" fill="#ffca28"/><circle cx="268" cy="118" r="9" fill="#ff7043"/><circle cx="256" cy="72" r="7" fill="#fffdf7"/>
+  <rect x="165" y="140" width="182" height="22" rx="11" fill="#26a69a" stroke="#3b2a12" stroke-width="8"/>
+  <!-- ojos -->
+  <path d="M186 232 L206 192 L226 232 L206 262 Z" fill="#1e88e5"/>
+  <path d="M286 232 L306 192 L326 232 L306 262 Z" fill="#1e88e5"/>
+  <circle cx="206" cy="238" r="14" fill="#3b2a12"/><circle cx="306" cy="238" r="14" fill="#3b2a12"/>
+  <circle cx="211" cy="233" r="4.5" fill="#fff"/><circle cx="311" cy="233" r="4.5" fill="#fff"/>
+  <path d="M172 182 Q206 160 236 182" fill="none" stroke="#3b2a12" stroke-width="9" stroke-linecap="round"/>
+  <path d="M276 182 Q306 160 340 182" fill="none" stroke="#3b2a12" stroke-width="9" stroke-linecap="round"/>
+  <!-- nariz -->
+  <circle cx="256" cy="298" r="34" fill="#e53935" stroke="#3b2a12" stroke-width="8"/>
+  <ellipse cx="245" cy="287" rx="10" ry="7" fill="#fff" opacity=".6"/>
+  <!-- sonrisa -->
+  <path d="M164 346 Q256 470 348 346 Q256 392 164 346 Z" fill="#e53935" stroke="#3b2a12" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M190 372 Q256 410 322 372 Q256 392 190 372Z" fill="#fffdf7"/>
+  <circle cx="154" cy="336" r="14" fill="#ff8a80" opacity=".7"/><circle cx="358" cy="336" r="14" fill="#ff8a80" opacity=".7"/>
+</svg>
