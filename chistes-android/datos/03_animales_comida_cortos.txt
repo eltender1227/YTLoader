@@ -1,93 +1,28 @@
 Animales|¿Cuál es el animal más antiguo? // La cebra, porque está en blanco y negro.
 Animales|¿Qué animal es el más puntual? // El gallo: siempre canta a su hora.
-Animales|¿Qué es verde y salta de un lado a otro de la charca? // Una rana de Navidad... con luces.
-Animales|¿Cuál es el colmo de un pez? // Tener escamas y que le pregunten si es un reptil.
 Animales|¿Qué hace una abeja en el gimnasio? // ¡Zum-ba!
 Animales|¿Cuál es el animal más fuerte? // El caracol: lleva la casa a cuestas.
 Animales|¿Qué le pasó a la vaca que miraba el cielo? // Que se volvió «vaca-cionista».
 Animales|¿Cómo se llama el hermano de un hipopótamo? // Hipo-primo.
 Animales|¿Qué hace un perro con un taladro? // ¡Ladra-dro!
 Animales|¿Por qué los pájaros vuelan hacia el sur? // Porque caminando tardarían mucho.
-Animales|¿Cuál es el animal más ocurrente? // El pollito: siempre tiene ideas «pío-neras».
-Animales|¿Qué animal tiene más memoria? // El elefante. Nunca olvida el cacahuete.
-Animales|¿Por qué los peces no usan reloj? // Porque ya tienen la corriente del tiempo.
-Animales|¿Qué le dijo un gusano a una manzana? // Hoy me das la vuelta.
 Animales|¿Qué hace un caballo en la peluquería? // Se hace la crin.
-Animales|¿Qué le dijo una vaca a otra? // Mu, ¿has visto cómo está el pasto?
-Animales|¿Qué animal es el más listo? // El león, porque siempre está en la selva con melena de genio.
-Animales|¿Cómo se despiden los gatos? // Hasta la vista, babe... ¡miau!
-Animales|¿Qué le dice un gato a otro que va a un concierto? // Que se prepare para el «ron-ron-quido».
-Animales|¿Cuál es el animal que siempre llega tarde? // El caracol, porque va con retraso de casa.
-Animales|¿Qué hace un pulpo en la discoteca? // Mueve los ocho brazos al ritmo.
-Animales|¿Qué es un oso con una pistola? // Un oso... ¡armado!
-Animales|¿Qué es un oso sin pelo? // Un oso... ¡de oso!
-Animales|¿Qué animal tiene siete vidas? // El gato. Pero solo en las películas; en realidad tiene dos y un sofá.
 Animales|¿Por qué los loros hablan tanto? // Porque nunca les mandan callar.
 Animales|¿Cuál es el colmo de un loro? // Que le digan «cállate» y conteste «cállate».
-Animales|¿Qué animal es el más rápido? // El guepardo, porque siempre va con prisa.
 Animales|¿Por qué los elefantes no usan ordenador? // Porque temen al ratón.
 Animales|¿Qué hace una oveja en el gimnasio? // Lana-ntrenar.
-Animales|¿Cómo se dice «ola» en el mar? // Hola.
 Animales|¿Qué hace un tiburón sin dientes? // Chupa.
-Animales|¿Cómo se despide una gallina? // Hasta la vista, polluelos.
-Animales|¿Qué le dice un pato a una pata? // ¡Eres una cuac-ción!
-Animales|¿Qué le dice un pato a otro cuando se va? // ¡Cuac-nos vemos!
-Animales|¿Por qué las jirafas tienen el cuello largo? // Porque se lo estiraron para mirar los exámenes del vecino.
-Animales|¿Qué le dice una cebra a otra? // Estamos en la misma raya.
 Animales|¿Cuál es el colmo de una cebra? // Que la confundan con un código de barras.
-Animales|¿Cuál es el colmo de un perro? // Que su dueño le diga «quieto» y él siga ladrando.
 Animales|¿Qué hace un perro mirando la tele? // Ve el «can-al».
 Animales|¿Qué hacen dos cerdos jugando al fútbol? // Una cerdolada.
-Animales|¿Cómo llama un tiburón a su pareja? // Mi vida, mi tiburón-cito.
 Animales|¿Qué hace una araña en el ordenador? // Una página web.
 Animales|¿Dónde guardan los dinosaurios el dinero? // En el banco... de piedra.
 Animales|¿Por qué el pollo cruzó la carretera? // Para demostrar que no era gallina.
-Animales|¿Qué animal es amigo de la limpieza? // La foca, porque siempre está lavada «en foca».
-Animales|¿Qué le dijo un caracol a una babosa? // Qué casa tan pequeña tienes.
-Animales|¿Cuál es el animal que más trabaja? // La abeja, porque siempre está en la colmena... de oficina.
-Animales|¿Qué le dijo un lagarto a otro? // Eres un lagarto-nde.
-Animales|¿Qué es un pez que juega al tenis? // Un pez raqueta.
-Animales|¿Qué hace un pájaro en el cine? // Ve películas «pío-neras».
-Animales|¿Cómo se pone un pollo cuando está de buen humor? // Pollo de fiesta.
-Animales|¿Por qué las ovejas no pueden jugar al fútbol? // Porque se las ve muy «lana-das».
-Animales|¿Cuál es el animal que come con las orejas? // Todos; no hay otro modo de comer sin orejas.
 Animales|¿Por qué el gato se sentó sobre el ordenador? // Para estar cerca del ratón.
-Animales|¿Cuántas vacas necesitas para hacer un batido? // Ninguna; los batidos no se hacen con vacas sino con batidoras.
-Animales|¿Qué le pasa a un caballo cuando se pone nervioso? // Que se pone «en pelo».
-Animales|¿Qué animal tiene más hambre? // La serpiente: siempre tiene un «sssssinsabor».
-Animales|¿Qué hace una gallina en un cine? // Ve «pío-licula».
 Animales|¿Por qué las gallinas no pueden volar? // Porque tienen mucho que poner.
-Animales|¿Cuál es el animal más lento del mundo? // La tortuga... aunque a veces gane las carreras con un conejo.
 Animales|¿Por qué los pájaros no usan Facebook? // Porque ya tienen Twitter.
-Animales|¿Cómo se despide un astronauta? // Hasta la vista, babies... ¡espacial!
-Animales|¿Qué le dijo un pez a otro pez? // Nada, nada.
-Animales|¿Qué hace un elefante en un submarino? // Sostener el periscopio con la trompa.
-Animales|¿Qué hace una tortuga cuando se enfada? // Se mete en su caparazón de rabia.
-Animales|¿Cuál es el animal que siempre tiene sueño? // El oso, que hiberna.
-Animales|¿Qué es un cocodrilo con chaleco? // Un cocodrilo investigador.
-Animales|¿Cómo se llama el campeón de buceo? // El que más aguanta bajo el agua: el pato.
-Animales|¿Qué le dijo un pez a un anzuelo? // Qué cebo más... interesante.
-Animales|¿Por qué los cerdos son buenos en deporte? // Porque siempre están en forma de pelota.
-Animales|¿Qué es un conejo con una linterna? // Un conejo iluminado.
-Animales|¿Qué hace un camello en la oficina? // Se pone al día con la joroba de trabajo.
-Animales|¿Cuántos pelos tiene un gato en la cola? // Los que le hayan dejado.
-Animales|¿Qué es más grande que un elefante, pero no pesa nada? // La sombra de un elefante.
-Animales|¿Qué animal es el peor jugador de cartas? // El guepardo, porque siempre hay un tramposo.
-Animales|¿Qué le dice un huevo a una gallina? // Qué grande eres, mamá.
-Animales|¿Qué le dice una mosca a otra mosca? // Qué «zumbido» es tu vida.
-Animales|¿Qué hace una abeja con un pastel? // Lo convierte en un zumbido de azúcar.
-Animales|¿Por qué la gallina se sentó en el ordenador? // Porque quería ponerse en línea.
-Animales|¿Qué es un grillo con corbata? // Un grillo ejecutivo.
-Animales|¿Qué es un gato con botas? // Un gato que va a trabajar.
-Animales|¿Por qué el ratón no puede ver la tele? // Porque se le va la «señal» con el gato.
-Animales|¿Cuál es el colmo de un conejo? // Que le salga el tiro por la culata... de zanahoria.
-Animales|¿Cuál es el colmo de una gallina? // Que le salgan los huevos duros.
-Animales|¿Qué animal va a la peluquería? // El león, para mantener la melena.
-Animales|¿Por qué las cigarras cantan? // Porque no saben bailar.
-Animales|¿Qué le dijo una hormiga a un elefante? // Cuidado, que me pisas el hormiguero.
 Animales|¿Cómo se llama el perro de Batman? // Bat-guau.
 Animales|¿Cómo se llama el gato de Superman? // Super-miau.
-Animales|¿Qué es un pez en una biblioteca? // Un pez en el estante... y no en el bol.
 Informática|¿Por qué el ordenador fue al médico? // Porque tenía un virus.
 Informática|¿Qué le dice un bit a otro bit? // Nos vemos en el bus.
 Informática|¿Por qué el programador se fue de la fiesta? // Porque no tenía clase.
@@ -97,118 +32,52 @@ Informática|¿Cuántos programadores hacen falta para cambiar una bombilla? // 
 Informática|¿Qué es un algoritmo? // Lo que usa un programador cuando no quiere explicar lo que ha hecho.
 Informática|¿Cuál es el colmo de un ordenador? // Que le digan «apágate» y diga «¿seguro?».
 Informática|¿Por qué el ordenador tiene frío? // Porque tiene Windows abiertas.
-Informática|¿Qué hace un programador antes de dormir? // Hace un «commit» de sus sueños.
 Informática|¿Qué dijo el ordenador cuando se cayó? // «Error 404: equilibrio no encontrado».
-Informática|¿Qué le dice una IP a otra IP? // ¿Y si nos conectamos?
-Informática|¿Cómo llaman los programadores a la comida rápida? // Fast-food.exe.
 Informática|¿Por qué los programadores odian la naturaleza? // Porque tiene demasiados bugs.
-Informática|¿Cuál es el colmo de un wifi? // Que se quede sin conexión justo cuando le pides ayuda.
 Informática|¿Cuál es el lugar favorito de un virus? // La carpeta de descargas.
 Informática|¿Por qué la contraseña se puso triste? // Porque nadie la recordaba.
-Informática|¿Qué le dice un archivo a otro? // ¡Estás comprimido, relájate!
 Informática|¿Cuál es el colmo de un hacker? // Que le roben la identidad y no sepa quién es.
 Informática|¿Qué hace un informático en la playa? // Busca un buen punto de acceso.
 Informática|¿Por qué el programador llevaba gafas? // Porque no podía C#.
 Informática|¿Cómo se despide un programador? // «Hasta luego, return 0».
-Informática|¿Cuál es el colmo de un informático? // Que su perro se llame «Tab».
-Informática|¿Qué le dijo Excel a Word? // Estás hecho un texto.
-Informática|¿Cuál es el colmo de un teclado? // Que se queje de que le dan mucho la lata con la tecla Enter.
-Informática|¿Qué le dijo el hardware al software? // Tú no me tocas.
-Informática|¿Por qué el correo electrónico rompió con su pareja? // Porque había demasiado spam entre ellos.
 Informática|¿Qué es un rubio con un ordenador? // Alguien que busca en Google «cómo usar Google».
 Informática|¿Cuál es el sueño de todo ordenador? // Ser una nube.
-Informática|¿Cómo se saludan dos informáticos? // «¿Qué tal tu CPU?» «Corriendo a 100%».
 Informática|¿Qué hace un ordenador cuando se aburre? // Se pone a hacer scroll.
-Informática|¿Cuánto cuesta un ordenador sin teclas? // Una barbaridad, porque no se puede usar.
-Informática|¿Por qué los programadores tienen frío? // Porque siempre están en el «Windows» abierto.
-Informática|¿Cuál es el colmo de un programador? // Que su jefe le diga que tiene que trabajar en equipo y él responda «prefiero un repositorio».
 Informática|¿Qué le dijo un bug a otro bug? // ¿Nos vemos en producción?
 Informática|¿Cuál es el colmo de un servidor? // Que se caiga y diga «no es mi culpa, es la red».
 Informática|¿Cuál es el colmo de una impresora? // Que se quede sin tinta justo cuando necesitas imprimir el currículum.
 Informática|¿Por qué el USB se puso a llorar? // Porque nunca lo conectan a la primera.
-Informática|¿Cuál es el mejor lugar para esconder algo en un ordenador? // En la segunda página de resultados de Google.
-Informática|¿Qué es un ordenador sin virus? // Un ordenador sin conexión.
 Informática|¿Por qué el ordenador llegó tarde? // Porque estaba actualizando.
-Informática|¿Por qué se suicidó el cronómetro? // Porque ya no tenía tiempo.
 Informática|¿Qué hace un ordenador cuando se estresa? // Se reinicia.
-Informática|¿Cuántos informáticos hacen falta para cambiar una bombilla? // Ninguno, es una cuestión de «hardware»: ¡que llamen al electricista!
 Informática|¿Cómo llaman los informáticos a un amigo que no contesta? // «Time out».
-Informática|¿Qué hace un wifi en el gimnasio? // Mantenerse en forma de señal.
-Informática|¿Cómo se llama la hermana de un bit? // Bytea.
-Informática|¿Cuál es el colmo de un robot? // Que se le acabe la pila en plena discusión.
-Informática|¿Qué le dijo un robot a otro? // Te quiero con todo mi circuito.
 Informática|¿Qué le dijo la hoja de cálculo al gráfico? // Tienes buenas barras.
-Informática|¿Qué le dijo el disco duro a la memoria? // Tú me recuerdas todo.
-Informática|¿Qué es un ratón sin cable? // Un ratón libre y feliz.
-Informática|¿Cómo se llama el hijo del Wi-Fi? // Wi-Fi-to.
-Informática|¿Por qué el cursor parpadea? // Porque está esperando que le des una orden.
-Informática|¿Qué dice un archivo cuando lo borran? // Me voy a la papelera con elegancia.
-Informática|¿Qué hace un bit en el cine? // Ve películas en alta definición.
 Informática|¿Qué le dijo el 1 al 0? // Sin ti no soy nada.
-Informática|¿Por qué el ordenador no tiene amigos? // Porque siempre está en modo avión.
-Informática|¿Por qué la computadora se puso a bailar? // Porque tenía un buen ritmo de procesador.
 Informática|¿Qué es un programador sin café? // Un compilador sin errores: imposible.
-Comida|¿Por qué la sal es tan humilde? // Porque nunca se da importancia.
 Comida|¿Qué le dijo el pan a la mantequilla? // Contigo todo es más suave.
 Comida|¿Por qué los espaguetis son buenos cantantes? // Porque siempre dan buenas notas... en la pasta.
-Comida|¿Cuál es el colmo de un panadero? // Que el negocio le salga «crudo».
-Comida|¿Qué le dijo la sopa al cuchillo? // No me cortes, que me derramo.
-Comida|¿Qué le dijo el tomate a la lechuga? // Eres un poco verde, ¿no?
 Comida|¿Qué hace una taza en una biblioteca? // Té-cnicas de lectura.
-Comida|¿Cuál es el colmo de un cocinero? // Que se le queme la comida y lo llamen «quemado».
-Comida|¿Cuál es el colmo de un pastelero? // Que su vida se vaya al traste.
 Comida|¿Cuál es el postre favorito de un fantasma? // Los «buuu-ñuelos».
-Comida|¿Qué hace un pan en el gimnasio? // Se pone en forma de baguette.
-Comida|¿Qué le dice una pizza a otra? // Me siento un poco redonda.
-Comida|¿Qué le dijo una lenteja a otra lenteja? // Entre nosotras, el cocido.
-Comida|¿Qué hace un huevo cuando se enfada? // Se pone duro.
-Comida|¿Cuál es el colmo de un huevo? // Que su padre sea un gallo y su madre una gallina.
-Comida|¿Qué es amarillo y huele a plátano? // Mono vomitando.
 Comida|¿Por qué el café va al gimnasio? // Para estar más cargado.
 Comida|¿Por qué la galleta fue al médico? // Porque se sentía quebrada.
-Comida|¿Qué le dijo una galleta a una taza de leche? // Qué ganas de mojarme contigo.
 Comida|¿Por qué el pan siempre está contento? // Porque tiene miga.
 Comida|¿Qué hace una uva cuando la pisan? // Da un pequeño vino.
-Comida|¿Qué hace una naranja en la playa? // Se pone de zumo.
-Comida|¿Qué le dijo el vaso a la botella? // Qué vacía estás sin mí.
 Comida|¿Cuál es el postre más optimista? // El flan, siempre con un «plan» por delante.
-Comida|¿Cuál es el postre que nunca falla? // El helado, porque siempre llega frío.
-Comida|¿Qué le dijo un cacahuete a una nuez? // Qué dura eres.
-Comida|¿Cuál es el colmo de un panadero? // Hacer un pan sin ganas.
-Comida|¿Cuál es el colmo de un camarero? // Tener un día de mala racha y que le caiga el menú.
 Comida|¿Por qué el chocolate se fue al banco? // Porque quería tablet-as.
 Comida|¿Qué le dice una lata de atún a otra? // Estamos en conserva.
-Comida|¿Por qué los pimientos son valientes? // Porque se enfrentan al fuego sin quemarse.
-Comida|¿Qué hace un limón en el desierto? // Se pone ácido de rabia.
-Comida|¿Qué le dijo un caramelo a otro? // Me tienes pegado.
 Comida|¿Qué hace una galleta en el ordenador? // Guarda las cookies.
-Comida|¿Cuál es el colmo de una cocinera? // Que su marido sea un pez y no coma la sopa.
-Comida|¿Qué le dijo un fideo a otro? // Dejemos de enredarnos.
-Comida|¿Qué le dice un cuchillo a un tenedor? // Estás en un pinchazo.
-Comida|¿Qué es amarillo, rápido y dulce? // Un plátano en moto.
-Comida|¿Por qué los cocineros nunca pierden? // Porque siempre tienen un plan «B»: caldo.
 Comida|¿Qué hace un plátano para no tener frío? // Se pone la piel.
 Comida|¿Qué le dice una cebolla a un cuchillo? // Me haces llorar.
 Comida|¿Cuál es el postre de los matemáticos? // El pi... pastel de manzana.
-Comida|¿Cuál es el postre de los pescadores? // La tarta de anzuelos.
-Comida|¿Qué le dice un yogur a otro? // Qué buen rollo, estamos en la misma nevera.
 Comida|¿Qué hace un queso en la playa? // Se pone a «curar» al sol.
-Comida|¿Qué es más frío que una sopa? // Una sopa de ayer.
 Comida|¿Por qué las zanahorias tienen buena vista? // Porque lo dicen los conejos.
-Comida|¿Qué le dijo un pastel a otro? // Hoy estamos de cumpleaños.
-Comida|¿Cuál es la fruta más veloz? // La sandía, porque sale corriendo en verano.
-Comida|¿Cuál es el colmo de un pescadero? // Que le entre una espina en la dignidad.
 Cortos|No tengo prisa, tengo trabajo atrasado.
 Cortos|El médico me ha dicho que tengo que hacer más ejercicio. Le dije que le apretaba el botón del mando a distancia mucho.
 Cortos|Dicen que el dinero no da la felicidad. Pero yo prefiero llorar en un coche de lujo.
-Cortos|He decidido ser positivo: ahora doy positivo en todos los gastos.
 Cortos|Mi cama es tan cómoda que a veces ni me levanto... a veces ni me acuesto.
 Cortos|Me gusta mi trabajo. Es lo único que hago sentado.
 Cortos|Si el tiempo es oro, ¿por qué siempre me falta?
 Cortos|El único ejercicio que hago es cambiar de canal.
 Cortos|Dormir es mi deporte favorito: gano todas las noches.
-Cortos|No soy vago, estoy en modo ahorro de energía.
-Cortos|La vida es corta. Sonríe mientras aún tengas dientes.
 Cortos|El lunes es el único día que da pereza aunque no haya hecho nada.
 Cortos|Me dijeron que el amor es ciego. Entonces entiendo por qué me eligió a mí.
 Cortos|El alfabeto empieza con A y termina con Z. Pero mi día empieza con ZZZ.
@@ -216,46 +85,30 @@ Cortos|Dicen que el tiempo cura todo. Debe tener algún problema con mis lunes.
 Cortos|Mi mayor talento es mantener la calma mientras me pongo nervioso.
 Cortos|Ayer me quedé sin batería... y hoy me quedé sin cargador.
 Cortos|No hago dieta, solo paso hambre con estilo.
-Cortos|Estoy tan cansado que ni mi cama me aguanta.
 Cortos|Tengo una memoria excelente: nunca olvido una cara, pero en tu caso haré una excepción.
 Cortos|Al final, lo importante no es ganar ni perder, sino que no se enteren los vecinos.
 Cortos|El que ríe último, no ha entendido el chiste.
-Cortos|La pereza es la madre de todos los vicios, pero yo estoy muy ocupado para hacerle caso.
-Cortos|El sueño es como un jefe: siempre llega justo cuando estás más a gusto.
 Cortos|Mi superpoder es perder las llaves dos segundos después de haberlas guardado.
 Cortos|Solo hay dos cosas infinitas: el universo y mi lista de tareas.
 Cortos|Quien madruga, Dios no le ayuda: se pone a dormir.
 Cortos|No es que me falte motivación, es que me sobra siesta.
 Cortos|Mi cerebro tiene demasiadas pestañas abiertas.
-Cortos|He perdido el hilo... pero tenía una buena aguja.
-Cortos|Si la vida te da limones, pide sal y tequila.
 Cortos|Hoy me he levantado con ganas de hacer ejercicio. Me senté hasta que se me pasó.
 Cortos|Mi rutina matutina: despertar, cerrar los ojos, repetir.
 Cortos|El café no resuelve todos los problemas, pero ayuda a ignorarlos con más energía.
 Cortos|El silencio es oro, pero el wifi es platino.
 Cortos|Soy tan olvidadizo que ayer me olvidé de lo que olvidé.
-Cortos|La lógica me dice que debo dormir. La vida, que debo trabajar. Gana el sueño.
-Cortos|Qué fácil es mover los muebles cuando no los tienes que mover tú.
-Cortos|Ayer vi pasar mi vida ante mis ojos; menos mal que iba en bici.
-Cortos|El sol sale para todos, pero a mí me sale primero el despertador.
 Cortos|Me ofrecieron un trabajo de ensueño, pero no pude aceptarlo: estaba durmiendo.
 Cortos|El único problema de la siesta es que siempre dura poco.
-Cortos|Tengo un amigo tan optimista que llega puntual... a las fiestas del año anterior.
 Cortos|Mi balanza me dijo que no soy gordo; es que mi balanza es muy educada.
 Cortos|La semana tiene siete días: lunes, martes y cinco fines de semana.
 Cortos|Dime con quién andas y te diré quién me debe dinero.
-Cortos|Algunos nacen para brillar. Yo nací para el modo ahorro de batería.
 Cortos|Mi paciencia es como el wifi: se me va cuando más la necesito.
 Cortos|Me gusta mi cama porque no me da órdenes.
 Cortos|El amor es ciego, pero el vecino de al lado ve perfectamente cuando discutimos.
-Cortos|La vida es como una bici: para mantener el equilibrio, hay que seguir dando pedales... o bajar y empujarla.
-Cortos|Las cosas buenas llegan a quienes esperan, pero las mejores llegan a quienes pagan envío urgente.
 Cortos|Mi nevera es como mi cuenta bancaria: abro y no hay nada.
 Cortos|Cuando la vida me cierra una puerta, reviso si tiene empujar o tirar.
 Cortos|Yo no ronco: sueño que soy una moto.
-Cortos|No soy perezoso, solo me he tomado una larga pausa para meditar.
 Cortos|Mi deporte favorito es el salto: saltar de la cama al sofá.
 Cortos|Mi vida social es tan intensa que he hablado con mi gato tres veces hoy.
-Cortos|Si la gente fuera un poco más amable, el mundo sería un lugar más bonito, pero mucho menos divertido.
-Cortos|Salí con un loco, pero me dejó... y volvió cuerdo.
 Cortos|Si el dinero no da la felicidad, ¿por qué los pobres no se alegran de serlo?

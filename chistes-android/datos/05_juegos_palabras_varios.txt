@@ -1,38 +1,29 @@
-Juegos de palabras|¿Qué es un punto verde en el espacio? // Un marciano en bicicleta... bueno, un guisante astronauta.
-Juegos de palabras|¿Qué es blanco por fuera, verde por dentro y salta? // Una rana disfrazada de nevera.
 Juegos de palabras|¿Qué es lo que sube y baja pero no se mueve? // La carretera.
 Juegos de palabras|¿Qué es lo que tiene dientes pero no muerde? // El peine.
 Juegos de palabras|¿Qué es lo que tiene agujas pero no pincha? // El reloj.
 Juegos de palabras|¿Qué es lo que tiene ojos pero no ve? // La aguja.
 Juegos de palabras|¿Qué es lo que tiene cuello pero no cabeza? // La botella.
 Juegos de palabras|¿Qué es lo que tiene boca pero no come? // El río.
-Juegos de palabras|¿Qué es lo que tiene alas pero no vuela? // El estadio... en la tele.
 Juegos de palabras|¿Qué es lo que tiene patas pero no camina? // La mesa.
 Juegos de palabras|¿Qué es lo que tiene hojas pero no es un árbol? // El libro.
 Juegos de palabras|¿Qué es lo que tiene corona pero no es rey? // La muela.
 Juegos de palabras|¿Qué es lo que se moja al secar? // La toalla.
 Juegos de palabras|¿Qué es lo que mientras más grande, menos se ve? // La oscuridad.
-Juegos de palabras|¿Qué es lo que mientras más se seca, más moja? // La toalla.
 Juegos de palabras|¿Qué es lo que se rompe cuando lo nombras? // El silencio.
 Juegos de palabras|¿Qué es lo que viaja por todo el mundo sin moverse? // El sello.
 Juegos de palabras|¿Qué es lo que siempre llega, pero nunca llega? // El mañana.
 Juegos de palabras|¿Qué es lo que corre pero no tiene patas? // El agua.
 Juegos de palabras|¿Qué es lo que tiene cama pero no duerme? // El río.
 Juegos de palabras|¿Qué es lo que tiene un solo pie y no anda? // La cama.
-Juegos de palabras|¿Qué es lo que cuanto más lavas, más sucio es? // El agua.
 Juegos de palabras|¿Qué es lo que pesa más: un kilo de plomo o un kilo de plumas? // Lo mismo: un kilo.
 Juegos de palabras|¿Qué es lo que está en medio del cielo? // La letra «e».
 Juegos de palabras|¿Qué es lo que nunca se ha visto y siempre está delante de ti? // El futuro.
-Juegos de palabras|¿Cuál es el animal que come con las orejas? // Ninguno: todos comen con la boca.
 Juegos de palabras|¿Cuál es la palabra más larga del mundo? // «Kilómetro»: tiene muchos metros.
 Juegos de palabras|¿Qué es lo que tiene muchas llaves pero no abre puertas? // El piano.
 Juegos de palabras|¿Qué es lo que tiene muchas letras pero no habla? // El abecedario.
-Juegos de palabras|¿Qué es lo que se escribe con cuatro letras y se come con ocho? // Una paella... Bueno, un plato lleno.
 Juegos de palabras|¿Cuánto pesa la luna? // Un cuarto.
 Juegos de palabras|¿Cuál es la capital de Francia? // La «F».
 Juegos de palabras|¿Qué es lo que nunca se pierde? // La razón... a quien no la tiene.
-Juegos de palabras|¿Qué es lo que va y viene, pero nunca llega? // La vida de un trabajador de ventanilla.
-Juegos de palabras|¿Cuál es el hueso más inútil? // El hueso de un aguacate, porque no se lo comen.
 Juegos de palabras|¿Qué es lo que nunca se acaba aunque siempre se está acabando? // El día.
 Juegos de palabras|¿Qué le dice un guisante a otro guisante? // «Eres un poco verde».
 Juegos de palabras|¿Qué hay en el centro de París? // La «r».
@@ -42,113 +33,34 @@ Juegos de palabras|¿Qué es más rápido, el calor o el frío? // El calor, por
 Juegos de palabras|¿Cuál es el mes más corto del año? // Mayo, porque tiene solo cuatro letras.
 Juegos de palabras|¿Qué es lo que se necesita para romperlo, antes hay que dárselo? // Una promesa.
 Juegos de palabras|¿Cuál es el único animal que dice su nombre cuando habla? // El cuco.
-Juegos de palabras|¿Cuál es el único animal que da leche pero no es mamífero? // La vaca de plástico.
-Juegos de palabras|¿Cómo se llama el hijo de la luz? // Lucecita.
-Juegos de palabras|¿Qué es lo que está en el medio de la nariz? // La «n» y la «a».
-Juegos de palabras|¿Qué es de color rojo, redondo y está en el cielo? // Un globo mal inflado.
 Juegos de palabras|¿Qué hace una letra en el desierto? // Pasa la «sed» (la «s» y la «d»).
-Juegos de palabras|¿Qué le pasó a la bicicleta? // Que se quedó sin ruedas de prensa.
 Juegos de palabras|¿Qué es lo que tiene dos alas, vuela y no es pájaro? // Un avión.
 Juegos de palabras|¿Qué es lo que tiene cuatro patas y no es animal? // Una silla.
 Juegos de palabras|¿Qué es lo que tiene un sombrero pero no tiene cabeza? // Una seta.
-Juegos de palabras|¿Qué le dijo el ocho al seis? // Qué dura es la vida: siempre dando vueltas.
-Juegos de palabras|¿Qué le dijo un cero a otro? // Estamos igualados.
 Juegos de palabras|¿Por qué el libro de matemáticas está triste? // Porque tiene muchos problemas.
-Juegos de palabras|¿Por qué la escoba está contenta? // Porque barre con todo.
-Juegos de palabras|¿Por qué el esqueleto no fue a la fiesta? // Porque no tenía a nadie con quien bailar... ni cuerpo.
 Juegos de palabras|¿Por qué los fantasmas no mienten? // Porque se les ve a través.
-Juegos de palabras|¿Por qué el sol no va a la universidad? // Porque ya tiene mil grados.
-Juegos de palabras|¿Por qué el mar es salado? // Porque los peces no hacen más que llorar.
-Juegos de palabras|¿Por qué las estrellas no hablan? // Porque ya brillan en silencio.
-Juegos de palabras|¿Por qué la luna no engorda? // Porque siempre está en fases.
 Juegos de palabras|¿Por qué el café siempre llega tarde? // Porque tiene mucho «espresso».
-Juegos de palabras|¿Por qué el espagueti no puede jugar al escondite? // Porque siempre está hecho un lío.
-Juegos de palabras|¿Por qué el policía lleva traje azul? // Porque el verde es para los semáforos.
 Juegos de palabras|¿Por qué las cebollas lloran? // Porque ven cómo las pelan.
-Juegos de palabras|¿Por qué el libro fue al psicólogo? // Porque tenía demasiados capítulos que superar.
 Juegos de palabras|¿Por qué la computadora fue al gimnasio? // Para mejorar su memoria RAM.
-Juegos de palabras|¿Por qué el lápiz es feliz? // Porque siempre tiene punta de lanza... y la perfecciona.
-Juegos de palabras|¿Por qué los pájaros cantan por la mañana? // Porque aún no han leído las noticias.
-Juegos de palabras|¿Por qué los tomates se ponen rojos? // Porque ven el aliño desnudarse.
-Juegos de palabras|¿Por qué las pizzas son tan sociables? // Porque siempre vienen con amigos... de queso.
-Juegos de palabras|¿Por qué la gallina cruzó el parque? // Para llegar al otro cuadro.
-Juegos de palabras|¿Por qué el pato no se atreve a hablar? // Porque tiene miedo de quedar mal... cuac.
-Juegos de palabras|¿Por qué el mago llegó tarde? // Porque se le hizo un truco de tiempo.
-Juegos de palabras|¿Por qué el jardín es tan feliz? // Porque está lleno de flores y no tiene facturas.
-Juegos de palabras|¿Por qué la oveja no usa móvil? // Porque ya tiene lana.
-Juegos de palabras|¿Por qué el cartero siempre llama dos veces? // Porque la primera vez estaba esperando la respuesta.
-Juegos de palabras|¿Por qué el árbol no fue a la fiesta? // Porque no tenía hojas de invitación.
-Juegos de palabras|¿Por qué la pelota fue a la cárcel? // Porque la pillaron rebotando.
-Juegos de palabras|¿Por qué los osos no usan zapatos? // Porque prefieren «oso-lados».
-Juegos de palabras|¿Por qué el río no se pierde? // Porque siempre sigue su cauce.
-Juegos de palabras|¿Por qué el mar no se seca? // Porque está en «alta mar».
-Juegos de palabras|¿Por qué el árbol es buen informático? // Porque siempre está conectado a «la raíz».
-Juegos de palabras|¿Por qué el viento es tan listo? // Porque siempre sabe por dónde sopla.
-Juegos de palabras|¿Por qué el aire es tan sabio? // Porque conoce todo lo que le pasa por encima.
-Juegos de palabras|¿Por qué el fuego no es un buen amigo? // Porque siempre te deja en cenizas.
-Juegos de palabras|¿Por qué el hielo es tan tranquilo? // Porque se lo toma con calma, aunque se derrita.
-Juegos de palabras|¿Por qué la luna es tan romántica? // Porque siempre tiene un lado oculto de ilusión.
-Juegos de palabras|¿Por qué el sol es tan tímido? // Porque se esconde cada noche.
-Juegos de palabras|¿Por qué la nube lloraba? // Porque estaba cargada de problemas.
-Juegos de palabras|¿Por qué el arcoíris es feliz? // Porque tiene muchos colores en la vida.
-Juegos de palabras|¿Por qué la nieve es tan buena amiga? // Porque siempre cubre tus errores.
-Juegos de palabras|¿Qué le dijo un jardinero a otro? // Si no nos vemos en primavera, que nos vean en otoño.
-Juegos de palabras|¿Qué le dijo la sal al agua? // Qué disuelta estás.
 Juegos de palabras|¿Qué le dijo el 3 al 8? // Me gusta tu forma de ser.
-Juegos de palabras|¿Qué le dijo el semáforo al coche? // No me mires que me estoy cambiando.
-Juegos de palabras|¿Qué le dijo una escoba a una aspiradora? // Mi trabajo es más tradicional.
-Juegos de palabras|¿Qué le dijo un calcetín a un zapato? // Estás muy pisado.
-Juegos de palabras|¿Qué le dijo una cuchara a un tenedor? // No me pinches, que soy de sopa.
-Juegos de palabras|¿Qué le dijo un plato a otro plato? // Hoy estamos de vajilla.
-Juegos de palabras|¿Qué le dijo un frutero a otro frutero? // Estás en plena temporada.
-Juegos de palabras|¿Qué le dijo un fantasma a otro fantasma? // ¿Te asusta el eco?
-Juegos de palabras|¿Qué le dijo una bombilla a otra? // Apaga y vámonos.
-Juegos de palabras|¿Qué le dijo un cazador a otro? // Tengo buen tino, pero mal pulso.
 Juegos de palabras|¿Qué le dijo una galleta a otra? // Eres una dura.
-Juegos de palabras|¿Qué le dijo una rueda a otra? // Qué vueltas da la vida.
-Juegos de palabras|¿Qué le dijo un número a otro? // Estás en mi lista.
-Juegos de palabras|¿Qué le dijo el sofá al cojín? // Eres mi apoyo.
-Juegos de palabras|¿Qué le dijo una gafa a otra gafa? // ¡Qué visión!
-Juegos de palabras|¿Qué le dijo un auricular a otro? // Estamos de oído.
-Juegos de palabras|¿Qué le dijo una playa a un barco? // No te acerques tanto, que te quedas varado.
-Juegos de palabras|¿Qué le dijo un barco a otro barco? // Estamos en el mismo barco.
 Juegos de palabras|¿Qué le dijo una moneda a otra? // Qué cara tienes.
-Juegos de palabras|¿Qué le dijo una hoja a un bolígrafo? // Escríbeme algo bonito.
-Juegos de palabras|¿Qué le dijo un tatuaje a otro? // Estamos marcados para siempre.
-Juegos de palabras|¿Qué le dijo la cuchara al plato? // Te llevo a la boca.
-Juegos de palabras|¿Qué le dijo un flan a otro flan? // ¿Quieres que nos tomemos un caramelo?
-Juegos de palabras|¿Qué le dijo un teléfono a otro? // ¡Llámame!
 Policías|—Agente, he perdido a mi mujer. // —¿Cómo es? // —Pelirroja, alta, ojos verdes. // —Mejor que la busque otro.
 Policías|—Oficial, ¿puede decirme dónde está la calle Mayor? // —Claro. Usted está en ella.
 Policías|—Señor, ¿sabe a cuánto iba? // —No. // —A noventa. // —Pues es la mitad de mi edad.
 Policías|—¿A dónde va con tanta prisa? // —A mi casa. // —¿Y por qué tanta prisa? // —Porque mi mujer me espera. // —Entonces vaya despacio.
-Policías|—¿Nombre? // —Pedro. // —¿Apellido? // —Pérez. // —¿Dirección? // —La misma que ayer.
 Policías|—Señor, ¿ha bebido? // —Sí, agente, pero soy educado: solo cuando me ofrecen.
 Policías|—Agente, me han robado el coche. // —¿Dónde lo dejó? // —Aquí. // —¿Y cómo lo sabe? // —Por la mancha de aceite que dejó.
-Policías|—¿Sabe por qué le he parado? // —Porque conduzco muy bien. // —No. // —Porque soy muy guapo. // —Tampoco. // —Entonces no sé.
 Policías|—Agente, me han robado la cartera. // —¿Cuánto llevaba? // —Solo una foto de mi mujer. // —¿Y para qué la quiere? // —Para pegarle un tiro al ladrón.
-Policías|—Señor, ¿puede mostrarme su licencia? // —No. // —¿Por qué? // —Porque no la tengo. // —Entonces, ¿cómo conduce? // —Muy mal.
-Policías|—¡Alto, policía! // —No soy policía. // —¡Alto, no se mueva! // —Es que no me paro: soy el alto.
 Policías|—¿Dónde estaba usted a las diez? // —En la cama. // —¿Alguien puede confirmarlo? // —Sí, mi mujer, y no es agradable.
 Policías|—Señor agente, ¿puedo pasar? // —No. // —¿Y si le doy cien euros? // —Pase.
-Policías|—Agente, un hombre me ha robado las gafas. // —¿Y cómo ha podido ver al ladrón? // —No lo he visto, por eso.
 Policías|—Señor, usted ha cruzado en rojo. // —Pero es que yo veo en color.
-Policías|—Señor, ¿por qué corre? // —Porque me persigue la policía. // —¿Y por qué le persigue? // —Porque corro.
 Policías|—Agente, ¿cuánto cuesta una multa? // —Cien euros. // —Pues cobre cinco y póngame dos: es por varios.
 Policías|—¿Me puede dar su carnet? // —Claro. // —Pero este es de socio de un club de golf. // —Es que no sé jugar al otro.
-Policías|—Señor, soy el inspector Gómez. // —Y yo el inspector Gómez en versión barata.
 Policías|—¡Tengo derecho a guardar silencio! // —Entonces cállese.
 Policías|—¿Dónde está el ladrón? // —Hace cinco minutos estaba aquí. // —¿Y cómo lo sabe? // —Porque es mi cartera la que no está.
-Navidad|¿Qué le dijo un adorno de Navidad a otro? // Qué colgado estás.
-Navidad|¿Qué le dijo un árbol de Navidad a otro? // No me pinches más, que estoy lleno de luces.
 Navidad|¿Qué hace Papá Noel en el gimnasio? // Ho, ho, ho... jercicio.
-Navidad|¿Por qué Papá Noel es tan bueno en tecnología? // Porque siempre llega con el trineo conectado.
-Navidad|¿Qué le dice una vela a otra en Nochebuena? // Qué luz tienes, hermana.
-Navidad|¿Qué le dijo el turrón a la mantequilla? // Estás un poco derretida.
 Navidad|¿Qué es verde, huele a pino y cuelga del techo? // Un árbol de Navidad desesperado.
-Navidad|¿Cómo se llama el reno más listo? // Rudolph... porque siempre tiene luz propia.
-Navidad|¿Cuál es el colmo de Papá Noel? // Que sus regalos le salgan «caros» y su trineo sea de segunda mano.
-Navidad|¿Por qué los renos no usan GPS? // Porque conocen el camino de memoria.
 Navidad|¿Qué hace un mago en Navidad? // Hace desaparecer el turrón.
 Navidad|¿Qué le dijo una uva a otra el 31 de diciembre? // Nos vemos a las doce.
 Navidad|¿Cuál es la canción favorita de los pavos? // «Jingle Bells... Jingle Cells».
@@ -156,46 +68,30 @@ Navidad|¿Por qué los Reyes Magos son sabios? // Porque llegan de lejos y no ha
 Navidad|—Mamá, ¿qué me han traído los Reyes? // —Carbón. // —Pues entonces, ¿cuándo cocinamos?
 Navidad|—Papá Noel, ¿me trae una bici? // —Si te portas bien. // —¿Y si me porto mal? // —Te traigo otra.
 Navidad|—Papá, ¿los Reyes Magos existen? // —Claro. // —Pues entonces, ¿por qué siempre me traen cosas que has comprado tú?
-Navidad|—Mamá, ¿qué hay de cenar en Nochebuena? // —Pavo. // —Otra vez... // —Pues este año es distinto: será pavo con patatas.
 Navidad|—¿Qué le pediste a Papá Noel? // —Un hermano. // —¿Y qué te trajo? // —Una carta de devolución.
 Navidad|—Mamá, ¿puedo abrir un regalo? // —Cuando sea Navidad. // —¿Y cuándo es? // —Cuando dejes de preguntar.
-Deportes|¿Qué le dijo el balón al portero? // Me estás atrapando.
 Deportes|¿Cuál es el colmo de un portero? // Que le metan un gol en la mano.
 Deportes|¿Por qué los futbolistas son buenos músicos? // Porque saben tocar bien la pelota.
 Deportes|¿Por qué el árbitro no tiene amigos? // Porque siempre les pita.
 Deportes|¿Cuál es el colmo de un delantero? // Que lo dejen en fuera de juego en su propia casa.
-Deportes|¿Cuál es el colmo de un corredor? // Perder una carrera por un pelo... de calvo.
-Deportes|¿Por qué la tenista fue al banco? // Porque quería ponerse en «raquetas».
-Deportes|¿Qué le dijo un jugador de baloncesto a otro? // Estás en tu mejor «bote».
-Deportes|¿Qué le dijo el portero al balón? // No pasarás.
 Deportes|¿Qué hace un nadador en el desierto? // Pierde el estilo.
 Deportes|¿Cuál es el deporte más rápido del mundo? // El que se hace en la tele con el mando.
-Deportes|¿Cuál es el colmo de un ciclista? // Que se le caiga el pedal y se ponga a andar.
-Deportes|¿Por qué los jugadores de ajedrez van a la peluquería? // Para que les hagan un buen peón... peinado.
 Deportes|¿Por qué el futbolista llevaba una escalera? // Porque quería subir de categoría.
 Deportes|¿Qué hace un pez jugando al fútbol? // Mete un gol de «pez-calla».
 Deportes|—Entrenador, ¿cuándo me va a poner de titular? // —Cuando lleguen los marcianos. // —¿Y cuándo llegarán? // —Cuando usted juegue bien.
 Deportes|—Árbitro, ¿qué falta ha pitado? // —Ninguna. He pitado porque tengo sed.
-Deportes|—¿Cómo se llama el jugador estrella? // —El que lleva el balón a casa.
 Deportes|—¿Quién ganó el partido? // —Ellos. // —¿Y nosotros? // —Nosotros ganamos en esfuerzo... y perdimos todo lo demás.
-Deportes|—¿Por qué lleva zapatillas para andar por casa? // —Porque dicen que corro mucho.
 Viajes|—Perdone, ¿para ir al aeropuerto? // —¿En avión? // —No, en taxi. // —Entonces para ir en avión tiene que tomar el taxi.
 Viajes|—Piloto, ¿cuándo aterrizamos? // —Cuando lleguemos. // —¿Y cuándo llegamos? // —Cuando aterricemos.
-Viajes|—Azafata, ¿puede traerme un café? // —Aquí lo tiene. // —No está caliente. // —Es que estamos en las nubes.
 Viajes|—Guía, ¿cuántos años tiene este castillo? // —Mil años. // —¿Y cuándo fue construido? // —Hace mil años.
 Viajes|—¿A qué hora sale el tren a Madrid? // —A las ocho. // —¿Y a qué hora llega? // —Eso no lo sé: nunca ha llegado.
-Viajes|—Taxista, ¿cuánto me cobra hasta la estación? // —Diez euros. // —¿Y con maletas? // —Doce. // —¿Y si me bajo y empujo? // —Pues gratis, pero va a ir más despacio.
-Viajes|—Camarero, ¿esto es el menú del día? // —No, señor, es el menú de la semana. // —¿Y por qué? // —Porque lleva ahí desde el lunes.
 Viajes|—¿Qué le pareció la ciudad? // —Estupenda: tuve que pedir un préstamo para visitarla.
 Viajes|—¿Qué tal las vacaciones? // —Muy bien: descansé tanto que necesito unas vacaciones.
 Viajes|—¿Cómo fue el viaje? // —Genial: perdí la maleta, el pasaporte y la paciencia.
 Viajes|—Camarero, ¿qué tal el hotel? // —Muy bien. Tiene vistas al mar. // —¿Y dónde? // —En el cuadro de la habitación.
 Viajes|—Señor, ¿puedo ver su pasaporte? // —Claro. // —Aquí dice que su nombre es Paco. // —Sí. // —Y su foto parece una mujer. // —Es que estoy de vacaciones.
-Viajes|—Perdone, ¿sabe dónde está la parada? // —Sí. // —¿Y dónde? // —Detrás de usted. // —No hay nada. // —Pues se la han llevado.
 Viajes|—Me gusta viajar por todo el mundo. // —¿Por qué? // —Porque en mi casa no hay wifi.
 Viajes|—Voy a viajar en el tiempo. // —¿Cuándo? // —Cuando tenga tiempo.
-Viajes|—Le prometo que llegaremos a tiempo. // —¿Y si no? // —Entonces será porque ha cambiado el tiempo.
-Viajes|—Me gustan los países pequeños. // —¿Por qué? // —Porque se recorren rápido y se pierde menos.
 Viajes|—¿Has estado en París? // —Sí. // —¿Y qué tal? // —Muy bien. No hay quien haga bien un cruasán.
 Viajes|—¿Has viajado en barco alguna vez? // —Sí, pero me mareé. // —¿Y qué hiciste? // —Me tiré al agua. Y me siguió mareando.
 Viajes|—¿Qué tal el camping? // —Muy bien. Dormí como un tronco. // —¿Y qué tal las estrellas? // —No las vi: estaba dormido.
@@ -204,58 +100,29 @@ Amigos|—Mi amigo es tan despistado que se sentó en un banco y se puso a rezar
 Amigos|—Mi amigo es tan perezoso que tiene una alarma para dormir.
 Amigos|—Mi amigo es tan gordo que cuando se sentó en la silla, esta le pidió el divorcio.
 Amigos|—Mi amigo es tan alto que, cuando llueve, se entera antes que los demás.
-Amigos|—Mi amigo es tan listo que cuando le dicen «cállate», se calla... pero dice por qué.
 Amigos|—Mi amigo es tan bajito que le dieron la mano y se la comió.
 Amigos|—Mi amigo es tan optimista que, cuando se cayó de un décimo piso, dijo: «¡Hasta ahora, todo bien!».
 Amigos|—Mi amigo es tan pesimista que, si le ponen un vaso a medio llenar, dice que se acabó el agua.
-Amigos|—Mi amigo es tan honrado que no roba ni cuando no lo miran.
 Amigos|—Mi amigo es tan pobre que solo tiene un diente... y es de un prestamista.
-Amigos|—Mi amigo es tan descuidado que se le cayó el pelo... y no se dio cuenta.
 Amigos|—Mi amigo es tan pelirrojo que cuando se enfada, enciende las luces.
 Amigos|—Mi amigo es tan inteligente que ya se sabe todos los chistes, por eso no se ríe.
-Amigos|—Mi amigo es tan bromista que, cuando estaba en el hospital, fingió que se moría... y se lo creyeron.
 Amigos|—Mi amigo es tan rápido que cuando va a por tabaco, vuelve antes de haber salido.
 Amigos|—Mi amigo es tan generoso que da consejos... pero no los sigue.
-Amigos|—Mi amigo es tan simpático que hasta las paredes lo escuchan.
 Amigos|—Mi amigo es tan gracioso que se ríe de sus propios chistes antes de contarlos.
 Amigos|—Mi amigo es tan distraído que ayer se saludó a sí mismo en el espejo.
-Lepe|—¿Por qué los de Lepe ponen tijeras en el frigorífico? // —Para cortar el frío.
-Lepe|—¿Por qué los de Lepe se llevan una escalera al cine? // —Porque quieren ver la película de «Los últimos de la fila».
-Lepe|—¿Por qué los de Lepe ponen un ordenador en el huerto? // —Para tener tomates en la red.
-Lepe|—Un hombre de Lepe llama a su mujer: —Cariño, ¿qué hora es en casa? // —Las cinco. // —Pues dile al niño que no venga, que llego tarde.
-Lepe|—¿Por qué un hombre de Lepe tiene una pared pintada de blanco y negro? // —Para ver la televisión en casa.
-Lepe|—Un hombre de Lepe se compra un cuchillo sin punta. // —¿Y eso? // —Para no pincharse.
-Lepe|—¿Por qué un lepero se pone una cuchara en la oreja? // —Para oír mejor... la sopa.
-Lepe|—Dos de Lepe están en lo alto de un edificio: // —¿Saltamos? // —Si saltas tú, salto yo. // —Pues salta tú primero. // —No, que me da miedo. // —Pues nos quedamos arriba y listo.
-Lepe|—Un lepero está viendo una película de terror y dice: —¡Qué miedo! // —Pues apágala. // —No, que me quedo sin saber el final.
-Lepe|—¿Por qué los de Lepe llevan una escoba al baile? // —Porque van a barrer la pista.
-Despiste|Un despistado entra en un bar y dice: —¿Me pone un café? // —Claro. // —Y un sándwich de jamón. // —Claro. // —Ah, ¿y esto qué es? // —Su perro. // —¡Ah, claro! Se lo encargué hace un rato.
 Despiste|Un hombre llega a su casa y le dice a su mujer: —Cariño, ¡qué día he tenido! // —¿Qué ha pasado? // —He encontrado una cartera. // —¿Y cuánto tenía? // —Cien euros. // —¿Y la has devuelto? // —No, pero es que no sabía de quién era... ¡es la tuya!
-Despiste|Un señor despistado llega a casa y le pregunta a su vecino: —¿Me deja usar su teléfono? // —Claro. // —Es que mi casa se está quemando y quiero llamar a los bomberos. // —Pero si está en llamas... ¿por qué no corre? // —Es que no quiero molestar.
-Despiste|Un hombre se sube a un autobús y dice: —¿Este autobús va a la plaza? // —No, va a la calle. // —¿Y la plaza? // —La plaza está en la plaza. // —Entonces me bajo aquí, que me quedo cerca.
 Despiste|Un hombre está buscando algo debajo de una farola. // —¿Qué busca? // —Mis llaves. // —¿Dónde las perdió? // —En aquel callejón. // —¿Y por qué busca aquí? // —Porque aquí hay luz.
 Despiste|—¿Qué hora es? // —Las tres. // —¿Y qué hora era hace tres horas? // —Las cero. // —Gracias.
 Despiste|—Camarero, un café, por favor. // —¿Solo o con leche? // —Con leche... pero sin leche.
-Despiste|—Perdone, ¿sabe dónde está la calle de Alcalá? // —Está enfrente. // —¿Enfrente de qué? // —De usted. // —Es que yo no me veo.
-Despiste|—¿Cuántos años tienes? // —Treinta. // —¿Y tu hermano? // —Treinta también. // —¿Sois gemelos? // —No, pero él va un día detrás de mí.
-Despiste|—¿Me puede decir la hora, por favor? // —No tengo reloj. // —¿Y por qué lleva el reloj en la mano? // —Para que me pregunten la hora y yo diga que no tengo.
 Verdades|Una vez me dijeron: «Eres un gran hombre». Dije: «Gracias». Me contestaron: «No, es que ocupas mucho espacio».
 Verdades|Si tu vida fuera una película, ¿quién la vería? Yo, pero con subtítulos.
-Verdades|Siempre dicen que no hay que dejar para mañana lo que puedas hacer hoy. Pero mañana tendré más ganas.
 Verdades|Lo importante no es la meta, sino llegar a casa antes de que cierre el supermercado.
 Verdades|Dicen que el dinero no da la felicidad. Entonces, ¿por qué me siento tan feliz cuando me llega la nómina?
-Verdades|Mi médico me dijo que no tengo suficiente fibra. Y le dije: «Pues tengo wifi».
 Verdades|Mi madre dice que siempre hay algo bueno en las cosas malas. Pero nunca me lo dice.
 Verdades|Nunca discutas con un tonto: te llevará a su nivel y ahí te ganará por experiencia.
-Verdades|Si la vida es un camino, ¿por qué siempre voy en dirección contraria?
 Verdades|Dime qué comes y te diré cuántas veces te has levantado a la nevera.
 Verdades|Algunos días son como los lunes... pero con jueves.
-Verdades|La diferencia entre el genio y el tonto es que el genio tiene límites... o no.
-Verdades|Siempre hay un roto para un descosido; yo solo busco el hilo.
 Verdades|Mi memoria es como un colador: lo importante se queda y lo demás... también.
-Verdades|No sé si soy perezoso o es que tengo mucho sueño atrasado.
-Verdades|Si no sabes qué hacer en la vida, dibuja un círculo y ponte dentro: ya tienes dónde estar.
 Verdades|No soy un completo inútil: siempre sirvo de mal ejemplo.
 Verdades|Después de mucho pensarlo, he decidido no pensar más.
-Verdades|Tienes que ir con calma: la vida es lo que pasa mientras buscas el cargador.
 Verdades|Si algo puede salir mal, saldrá mal. Y si no, es que has mirado mal.

@@ -1,6 +1,6 @@
 # El libro de chistes (Android)
 
-App de chistes en español con **más de 1000 chistes** (más de 1100), organizados por categorías: «¿Qué le dice…?», Pepito, Jaimito, colegio, médicos, colmos, informática, animales, comida, bar, matrimonio, trabajo, Navidad, deportes y más, y una sección aparte de **humor negro (+18)**, que no aparece en «Todos» y solo se ve al elegirla.
+App de chistes en español con **unos 630 chistes** (tras una criba de los más flojos), organizados por categorías: «¿Qué le dice…?», Pepito, Jaimito, colegio, médicos, colmos, informática, animales, comida, bar, matrimonio, trabajo, Navidad, deportes y más, y una sección aparte de **humor negro (+18)**, que no aparece en «Todos» y solo se ve al elegirla.
 
 - Chiste aleatorio, botón «Otro chiste», deslizar para ir al siguiente/anterior, y volver al anterior.
 - **«✨ Para ti»**: aprende qué chistes te gustan (👍/👎, o ♥) y te va enseñando más como ellos. Mira la categoría, el formato (frase, pregunta/respuesta, diálogo) y las palabras; al principio explora varias categorías y luego se afina. Todo queda en el móvil y se puede borrar.
