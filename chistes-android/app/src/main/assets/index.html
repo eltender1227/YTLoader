@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Chistes</title>
+<title>El payaso de los chistes</title>
 <style>
 :root{--bg:#fff8e1;--card:#fff;--tx:#2b2113;--mut:#8a7a5c;--ac:#ff9800;--ac2:#e65100;--bd:#f0e0b0}
 @media(prefers-color-scheme:dark){:root{--bg:#1c1a14;--card:#2a2619;--tx:#f5ecd5;--mut:#a89c80;--ac:#ffb74d;--ac2:#ffcc80;--bd:#3d3624}}
@@ -31,7 +31,7 @@ footer button.g{background:var(--ac);color:#1c1a14;font-weight:700;border-color:
 </style>
 </head>
 <body>
-<header><h1>😂 Chistes</h1><div id="cuenta"></div></header>
+<header><h1>🤡 El payaso de los chistes</h1><div id="cuenta"></div></header>
 <nav id="cats"></nav>
 <main><div id="tarjeta"><div id="cat"></div><div id="txt"></div></div></main>
 <footer>
@@ -75,7 +75,7 @@ function anterior(){if(pos>0){pos--;mostrar(hist[pos])}else toast("Es el primero
 function actual(){return hist[pos]}
 $("sig").onclick=siguiente;$("ant").onclick=anterior;
 $("fav").onclick=()=>{const j=actual();if(!j)return;const k=clave(j);favs.has(k)?favs.delete(k):favs.add(k);guardarFavs();mostrar(j);toast(favs.has(k)?"Guardado en favoritos":"Quitado de favoritos")};
-$("cmp").onclick=()=>{const j=actual();if(!j)return;const txt=j.t.join("\n")+"\n\n(App Chistes)";
+$("cmp").onclick=()=>{const j=actual();if(!j)return;const txt=j.t.join("\n")+"\n\n(El payaso de los chistes)";
   if(window.Android)Android.compartir(txt);else if(navigator.share)navigator.share({text:txt});else navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>toast("Copiado"))};
 let x0=null;
 $("tarjeta").addEventListener("touchstart",e=>x0=e.touches[0].clientX,{passive:true});
