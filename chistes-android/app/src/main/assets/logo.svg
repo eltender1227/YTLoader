@@ -13,6 +13,7 @@
     <!-- destellos dorados -->
     <g fill="url(#or)"><path d="M70 120 l8 22 22 8 -22 8 -8 22 -8 -22 -22 -8 22 -8z"/><path d="M450 230 l7 18 18 7 -18 7 -7 18 -7 -18 -18 -7 18 -7z"/><path d="M430 90 l5 14 14 5 -14 5 -5 14 -5 -14 -14 -5 14 -5z"/></g>
   </g>
+  <g transform="translate(-79 -204) scale(1.3)">
   <g stroke="#1b0b36" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
     <!-- sombra -->
     <ellipse cx="256" cy="474" rx="150" ry="16" fill="#000" opacity=".28" stroke="none"/>
@@ -35,10 +36,5 @@
   <path d="M271 280 l8 17 18 2 -13 12 4 18 -17 -9 -17 9 4 -18 -13 -12 18 -2z" fill="url(#or)" stroke="#1b0b36" stroke-width="6" stroke-linejoin="round"/>
   <text x="271" y="374" text-anchor="middle" textLength="132" lengthAdjust="spacingAndGlyphs" font-family="'Arial Black','Segoe UI Black',Impact,sans-serif" font-weight="900" font-size="31" fill="url(#or)" stroke="#1b0b36" stroke-width="5" paint-order="stroke">CHISTES</text>
   <path d="M222 396 L320 396" stroke="url(#or)" stroke-width="7" stroke-linecap="round"/>
-  <!-- globo dorado -->
-  <g stroke="#1b0b36" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M118 62 Q118 28 152 28 L360 28 Q394 28 394 62 L394 130 Q394 164 360 164 L300 164 L262 206 L246 164 L152 164 Q118 164 118 130Z" fill="url(#or)"/>
-  </g>
-  <text x="256" y="116" text-anchor="middle" font-family="'Arial Black','Segoe UI Black',Impact,sans-serif" font-weight="900" font-size="70" fill="#4a1d96" stroke="#4a1d96" stroke-width="2">¡JA JA!</text>
-  <path d="M140 52 Q170 40 220 44" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".75"/>
+    </g>
 </svg>
