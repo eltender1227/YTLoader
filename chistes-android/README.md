@@ -4,6 +4,7 @@ App de chistes en español con **más de 1000 chistes** (más de 1100), organiza
 
 - Chiste aleatorio, botón «Otro chiste», deslizar para ir al siguiente/anterior, y volver al anterior.
 - **«✨ Para ti»**: aprende qué chistes te gustan (👍/👎, o ♥) y te va enseñando más como ellos. Mira la categoría, el formato (frase, pregunta/respuesta, diálogo) y las palabras; al principio explora varias categorías y luego se afina. Todo queda en el móvil y se puede borrar.
+- **🎙️ Narrador**: lee el chiste en voz alta (voz de Android, en español; hace una pausa antes de la respuesta) y al terminar suenan carcajadas (`assets/risas.mp3`). Se activa con el botón «Narrador», o se oye un chiste suelto con «🔊 Escuchar». Necesita que el móvil tenga voz española instalada (Ajustes → Texto a voz).
 - Filtro por categoría y **favoritos** (se guardan en el móvil).
 - Compartir el chiste con cualquier app.
 - Funciona sin internet y sin permisos: todo va dentro del APK. Tema claro/oscuro automático.

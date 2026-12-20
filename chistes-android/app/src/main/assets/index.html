@@ -34,14 +34,17 @@ footer button.g{background:var(--ac);color:#1c1a14;font-weight:700;border-color:
 #valorar button.on{border-color:var(--ac);background:var(--ac);color:#1c1a14}
 #perfil{color:var(--mut);font-size:12px;margin-top:2px;min-height:15px}
 #borrar{background:none;border:0;color:var(--mut);font-size:12px;text-decoration:underline;padding:2px 6px;display:none}
+#narr{display:block;margin:6px auto 0;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:999px;padding:6px 14px;font-size:14px}
+#narr.on{background:var(--ac);border-color:var(--ac);color:#1c1a14}
+#oir{align-self:flex-end;border:1px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:999px;padding:6px 12px;font-size:14px}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.v{opacity:1}
 </style>
 </head>
 <body>
-<header><img src="logo.svg" alt="" width="64" height="64" style="border-radius:16px;display:block;margin:0 auto 6px"><h1>El libro de chistes</h1><div id="cuenta"></div><div id="perfil"></div><button id="borrar">borrar mis gustos</button></header>
+<header><img src="logo.svg" alt="" width="64" height="64" style="border-radius:16px;display:block;margin:0 auto 6px"><h1>El libro de chistes</h1><div id="cuenta"></div><div id="perfil"></div><button id="borrar">borrar mis gustos</button><button id="narr">🎙️ Narrador: no</button></header>
 <nav id="cats"></nav>
-<main><div id="tarjeta"><div id="cat"></div><div id="txt"></div></div></main>
+<main><div id="tarjeta"><div id="cat"></div><div id="txt"></div><button id="oir">🔊 Escuchar</button></div></main>
 <div id="valorar"><button id="no">👎 Paso</button><button id="si">👍 Me gusta</button></div>
 <footer>
   <button id="ant" aria-label="Anterior">◀</button>
@@ -49,6 +52,7 @@ footer button.g{background:var(--ac);color:#1c1a14;font-weight:700;border-color:
   <button id="fav" aria-label="Favorito">♡</button>
   <button id="cmp" aria-label="Compartir">⤴</button>
 </footer>
+<audio id="risas" src="risas.mp3" preload="auto"></audio>
 <div id="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -126,6 +130,8 @@ function aplicarFiltro(){
   siguiente();
 }
 function mostrar(j){
+  const nuevo=j!==mostrar.ult;mostrar.ult=j;
+  if(nuevo){pararVoz();if(narrador&&j)setTimeout(()=>{if(actual()===j)narrar(j)},250)}
   const t=$("txt");t.textContent="";
   if(!j){$("cat").textContent="";t.innerHTML='<p id="vacio">Aún no hay chistes aquí.<br>Toca ♡ en uno que te guste.</p>';$("fav").classList.remove("on");$("fav").textContent="♡";$("si").classList.remove("on");$("no").classList.remove("on");return}
   $("cat").textContent=j.c;
@@ -160,6 +166,37 @@ $("sig").onclick=siguiente;$("ant").onclick=anterior;
 $("fav").onclick=()=>{const j=actual();if(!j)return;const k=clave(j);favs.has(k)?favs.delete(k):favs.add(k);guardarFavs();mostrar(j);pintarPerfil();toast(favs.has(k)?"Guardado en favoritos":"Quitado de favoritos")};
 $("cmp").onclick=()=>{const j=actual();if(!j)return;const txt=j.t.join("\n")+"\n\n(El libro de chistes)";
   if(window.Android)Android.compartir(txt);else if(navigator.share)navigator.share({text:txt});else navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>toast("Copiado"))};
+/* ---- Narrador: lee el chiste en voz alta y al terminar suenan carcajadas ---- */
+let narrador=false;try{narrador=localStorage.getItem("narrador")==="1"}catch(e){}
+let hablando=0,tNarr=null;
+function textoParaVoz(j){return j.t.map(p=>p.replace(/[—«»]/g," ").replace(/\s+/g," ").trim())}
+function pararVoz(){
+  hablando++;clearTimeout(tNarr);
+  try{if(window.Android&&Android.parar)Android.parar();else if(window.speechSynthesis)speechSynthesis.cancel()}catch(e){}
+  const a=$("risas");try{a.pause();a.currentTime=0}catch(e){}
+}
+function risas(){const a=$("risas");try{a.currentTime=0;const p=a.play();p&&p.catch&&p.catch(()=>{})}catch(e){}}
+function finHabla(ok){ if(ok!==false&&hablando)risas();}
+function narrar(j){
+  pararVoz();if(!j)return;
+  const id=++hablando,partes=textoParaVoz(j);
+  if(window.Android&&Android.hablar){Android.hablar(partes.join("\n"));return}
+  if(!window.speechSynthesis){toast("Tu navegador no tiene voz");return}
+  const voces=speechSynthesis.getVoices(),v=voces.find(x=>/^es/i.test(x.lang));
+  const decir=i=>{
+    if(id!==hablando)return;
+    if(i>=partes.length){risas();return}
+    const u=new SpeechSynthesisUtterance(partes[i]);u.lang=v?v.lang:"es-ES";if(v)u.voice=v;u.rate=.95;
+    u.onend=()=>{tNarr=setTimeout(()=>decir(i+1),i===partes.length-2?700:450)};
+    u.onerror=()=>{};
+    speechSynthesis.speak(u)};
+  decir(0);
+}
+function pintarNarr(){$("narr").textContent="🎙️ Narrador: "+(narrador?"sí":"no");$("narr").classList.toggle("on",narrador)}
+$("narr").onclick=()=>{narrador=!narrador;try{localStorage.setItem("narrador",narrador?"1":"0")}catch(e){}pintarNarr();
+  if(narrador)narrar(actual());else{pararVoz();toast("Narrador apagado")}};
+$("oir").onclick=()=>narrar(actual());
+pintarNarr();
 let x0=null;
 $("tarjeta").addEventListener("touchstart",e=>x0=e.touches[0].clientX,{passive:true});
 $("tarjeta").addEventListener("touchend",e=>{if(x0===null)return;const d=e.changedTouches[0].clientX-x0;x0=null;if(d<-60)siguiente();else if(d>60)anterior()});
