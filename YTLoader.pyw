@@ -10188,9 +10188,15 @@ class CerebroIA:
             s.bind(("127.0.0.1", 0))
             self.puerto = s.getsockname()[1]
         srv = self.servidor()
+        logicos = os.cpu_count() or 2
+        fisicos = (psutil.cpu_count(logical=False) if PSUTIL_OK else None) or max(1, logicos // 2)
+        # -np 1: un solo hueco, así los 4096 tokens de contexto son todos para el compañero (por defecto se
+        #   reparten entre varios y la memoria se gasta en huecos que nadie usa).
+        # -t: generar texto va mejor con los núcleos físicos; -tb: leer el prompt aprovecha todos los hilos.
         self.proc = subprocess.Popen(
             [str(srv), "-m", str(IA_DIR / self.modelo[0]), "--host", "127.0.0.1", "--port", str(self.puerto),
-             "-c", "4096", "-t", str(max(1, (os.cpu_count() or 2) - 1))],
+             "-c", "4096", "-np", "1", "-t", str(max(1, min(fisicos, logicos - 1 if logicos > 2 else logicos))),
+             "-tb", str(max(1, logicos - 1 if logicos > 2 else logicos))],
             cwd=str(srv.parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
         limite = time.time() + 90
         while time.time() < limite:
@@ -10211,12 +10217,23 @@ class CerebroIA:
             self._arrancar()
             cuerpo = json.dumps({"messages": [{"role": "system", "content": sistema}, *(historial or []),
                                               {"role": "user", "content": texto}],
-                                 "temperature": .2, "max_tokens": max_tokens}).encode("utf-8")
+                                 "temperature": .2, "top_k": 64, "top_p": .95, "max_tokens": max_tokens,
+                                 "cache_prompt": True}).encode("utf-8")   # reutiliza el prompt del sistema y el historial
             req = urllib.request.Request(f"http://127.0.0.1:{self.puerto}/v1/chat/completions", data=cuerpo,
                                          headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=300) as r:
                 datos = json.loads(r.read().decode("utf-8"))
             return datos["choices"][0]["message"]["content"].strip()
+
+    def precalentar(self) -> None:
+        """Carga el modelo en segundo plano para que la primera respuesta no espere al arranque."""
+        def hilo() -> None:
+            try:
+                with self.lock:
+                    self._arrancar()
+            except Exception:
+                write_crash_log(traceback.format_exc())
+        threading.Thread(target=hilo, daemon=True).start()
 
     def cerrar(self) -> None:
         if self.proc is not None and self.proc.poll() is None:
@@ -10675,6 +10692,7 @@ class Ayudante:
                                 (tr("Condiciones de Gemma"), lambda: webbrowser.open(GEMMA_CONDICIONES)),
                                 (tr("Ahora no"), self.cerrar_globo)], fijo=True)
             return
+        CEREBRO.precalentar()            # el modelo se carga mientras escribes
         f = tk.Frame(self.lienzo, bg=self.GLOBO)
         caja = tk.Text(f, width=36, height=3, wrap="word", font=("Segoe UI", 10), relief="solid", bd=1)
         caja.pack(fill="x")
