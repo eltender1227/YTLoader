@@ -172,7 +172,7 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 ## Ejecutar desde el código fuente
 
 ```bash
-pip install pillow psutil pystray opencv-python moviepy "yt-dlp[default]" mutagen
+pip install pillow psutil pystray opencv-python "yt-dlp[default]" mutagen
 python YTLoader.pyw
 ```
 

@@ -26,7 +26,7 @@ echo ==============================================
 echo  2. Instalando dependencias
 echo ==============================================
 "%PY%" -m pip install --upgrade pip
-"%PY%" -m pip install --upgrade pyinstaller pillow moviepy imageio-ffmpeg pystray "yt-dlp[default]" mutagen psutil
+"%PY%" -m pip install --upgrade pyinstaller pillow imageio-ffmpeg pystray "yt-dlp[default]" mutagen psutil
 if errorlevel 1 (
     echo ERROR: Fallo la instalacion de dependencias.
     pause
@@ -43,7 +43,6 @@ echo ==============================================
     --add-data "banner.png;." ^
     --add-data "idiomas;idiomas" ^
     --add-data "icon.ico;." ^
-    --collect-all moviepy ^
     --collect-all imageio_ffmpeg ^
     --collect-all yt_dlp ^
     --collect-all yt_dlp_ejs ^

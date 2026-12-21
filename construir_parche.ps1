@@ -36,7 +36,6 @@ foreach ($arch in $archs) {
         --add-data "$Raiz\banner.png;." `
         --add-data "$Raiz\idiomas;idiomas" `
         --add-data "$Raiz\icon.ico;." `
-        --collect-all moviepy `
         --collect-all imageio_ffmpeg `
         --collect-all yt_dlp `
         --collect-all yt_dlp_ejs `

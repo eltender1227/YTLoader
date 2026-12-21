@@ -188,20 +188,29 @@ except Exception:
     psutil = None
     PSUTIL_OK = False
 
-# OpenCV y MoviePy para el editor de clips integrado
-try:
-    import cv2
-    CV2_OK = True
-except Exception:
-    cv2 = None
-    CV2_OK = False
+# OpenCV para el cortador de clips: solo se comprueba que exista (rápido) y se importa al abrir el cortador,
+# porque cargarlo en el arranque retrasa la ventana principal.
+import importlib.util
 
-try:
-    from moviepy import VideoFileClip
-    MOVIEPY_OK = True
-except Exception:
-    VideoFileClip = None
-    MOVIEPY_OK = False
+cv2 = None
+CV2_OK = importlib.util.find_spec("cv2") is not None
+
+
+def _cargar_cv2() -> bool:
+    """Importa OpenCV la primera vez que hace falta. Devuelve False si no está instalado o no carga."""
+    global cv2, CV2_OK
+    if cv2 is not None:
+        return True
+    if not CV2_OK:
+        return False
+    try:
+        import cv2 as _cv2
+    except Exception:
+        CV2_OK = False
+        return False
+    cv2 = _cv2
+    return True
+
 
 # Motor ytl-mds (opcional): carpeta ytl_mds/ junto a este archivo y yt-dlp instalado como biblioteca.
 # Si falta, YTLoader sigue funcionando con el motor clásico (yt-dlp.exe).
@@ -14162,7 +14171,7 @@ class App:
         CookiesDialog(self)
 
     def open_clip_editor(self, initial_path: str = "", source_url: str = "", kind: str = "video") -> None:
-        if not CV2_OK:
+        if not _cargar_cv2():
             messagebox.showerror(
                 APP_TITLE,
                 "Se requiere OpenCV para el cortador de clips.\nInstálalo con:\npip install opencv-python",
