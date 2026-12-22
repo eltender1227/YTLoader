@@ -48,7 +48,43 @@ qr.add_data(URL)
 qr.make(fit=True)
 lado_modulos = qr.modules_count + 8
 qr.box_size = 1400 // lado_modulos
-img_qr = qr.make_image(fill_color=AZUL_OSCURO, back_color=BLANCO).convert("RGB")
+m = qr.get_matrix()  # incluye el borde blanco
+n, c, e = len(m), qr.box_size, 4  # e: supermuestreo para bordes suaves
+p = c * e
+img_qr = Image.new("RGB", (n * p, n * p), BLANCO)
+dm = ImageDraw.Draw(img_qr)
+ojos = [(4, 4), (4, n - 11), (n - 11, 4)]  # (fila, columna) de cada esquina
+
+
+def negro(f, col):
+    en_ojo = any(a <= f < a + 7 and b <= col < b + 7 for a, b in ojos)
+    return 0 <= f < n and 0 <= col < n and m[f][col] and not en_ojo
+
+
+# Modulos redondeados: los vecinos quedan unidos
+for f in range(n):
+    for col in range(n):
+        if not negro(f, col):
+            continue
+        x, y = col * p, f * p
+        dm.ellipse((x, y, x + p - 1, y + p - 1), fill=AZUL_OSCURO)
+        if negro(f, col + 1):
+            dm.rectangle((x + p // 2, y, x + p + p // 2, y + p - 1), fill=AZUL_OSCURO)
+        if negro(f + 1, col):
+            dm.rectangle((x, y + p // 2, x + p - 1, y + p + p // 2), fill=AZUL_OSCURO)
+        if negro(f, col + 1) and negro(f + 1, col) and negro(f + 1, col + 1):
+            dm.rectangle((x + p // 2, y + p // 2, x + p + p // 2, y + p + p // 2),
+                         fill=AZUL_OSCURO)
+
+# Esquinas redondeadas
+for f, col in ojos:
+    x, y = col * p, f * p
+    for margen, radio, color in ((0, 2.2, AZUL_OSCURO), (1, 1.4, BLANCO),
+                                 (2, 1.0, AZUL_OSCURO)):
+        dm.rounded_rectangle((x + margen * p, y + margen * p,
+                              x + (7 - margen) * p - 1, y + (7 - margen) * p - 1),
+                             int(radio * p), fill=color)
+img_qr = img_qr.resize((n * c,) * 2, Image.LANCZOS)
 lado = img_qr.width
 
 # Logotipo en el centro, ~22 % del ancho del codigo
