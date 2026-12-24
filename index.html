@@ -150,6 +150,16 @@
     padding: 6px 13px 4px 15px;
   }
   a.btn98:focus-visible { outline: 1px dotted #000; outline-offset: -5px; border-radius: 0; }
+  /* Cielo de fiesta detrás de la cabecera: degradado, estrellas, colinas y fuegos artificiales (el script está al final) */
+  .heroe { position: relative; isolation: isolate; overflow: hidden; padding-bottom: 150px;
+    background: linear-gradient(180deg, #070A26 0%, #120E45 26%, #2A1F80 56%, #4B2BA6 82%, #5A38BE 100%); }
+  .heroe::before { content: ""; position: absolute; inset: 30% 0 0; z-index: -3; pointer-events: none; opacity: .5;
+    background-image: radial-gradient(circle, #7A55E0 1.7px, transparent 2.1px); background-size: 9px 9px;
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 85%); mask-image: linear-gradient(180deg, transparent, #000 85%); }
+  .heroe canvas.cielo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; }
+  .heroe canvas.fuegos { z-index: -1; }
+  .heroe h1, .heroe p.lema, .heroe .detalle-hero { text-shadow: 0 2px 0 rgba(7,10,38,.75), 0 0 16px rgba(7,10,38,.85); }
+  .heroe .carrusel { box-shadow: 0 0 0 4px var(--azul-profundo), 0 18px 50px rgba(7,10,38,.6); }
 </style>
 </head>
 <body>
@@ -893,5 +903,168 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !fondo.hidden && !document.getElementById("proPos")) cerrar(); });
 })();
 </script>
+<!-- ===== Cielo de fiesta de la cabecera: estrellas, colinas y fuegos artificiales (mismo estilo que los videos de YTLBOT y YTLBETTY) =====
+     Se detiene solo si la cabecera no se ve, si la pestaña está oculta o si hay un video en marcha. Sin librerías ni imágenes. -->
+<script>
+(function () {
+  "use strict";
+  var heroe = document.querySelector(".heroe");
+  if (!heroe || !document.createElement("canvas").getContext) return;
+  var suave = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function lienzo(clase) {
+    var c = document.createElement("canvas");
+    c.className = "cielo " + clase; c.setAttribute("aria-hidden", "true");
+    heroe.insertBefore(c, heroe.firstChild);
+    return c;
+  }
+  var cF = lienzo("fuegos"), cE = lienzo("estrellas"), f = cF.getContext("2d"), e = cE.getContext("2d");
+  var W = 0, H = 0, titilan = [];
+  function azar(i, k) { var x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); }
+
+  // ---- Fondo fijo: estrellas y colinas con casitas (se dibuja una sola vez por tamaño)
+  function estrella(c, x, y, r) {
+    c.beginPath();
+    for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4, q = i % 2 ? r * .3 : r; c.lineTo(x + Math.sin(a) * q, y - Math.cos(a) * q); }
+    c.closePath(); c.fill();
+  }
+  function colina(k, x) { return (k ? 44 : 84) + Math.sin(x * .006 + k * 2.4) * (k ? 15 : 26) + Math.sin(x * .017 + k * 5) * (k ? 7 : 10); }
+  function fondo() {
+    var d = Math.min(window.devicePixelRatio || 1, 1.5), i, k, x, y;
+    W = heroe.clientWidth; H = heroe.clientHeight;
+    [cF, cE].forEach(function (c) { c.width = Math.round(W * d); c.height = Math.round(H * d); });
+    e.setTransform(d, 0, 0, d, 0, 0); f.setTransform(d, 0, 0, d, 0, 0);
+    titilan = [];
+    var n = Math.min(210, Math.round(W * H / 6500));
+    for (i = 0; i < n; i++) {
+      x = azar(i, 1) * W; y = Math.pow(azar(i, 2), 1.25) * (H - 130);
+      var r = 1.1 + 4.2 * Math.pow(azar(i, 3), 5), col = azar(i, 4) < .18 ? "#FFD65A" : azar(i, 4) < .36 ? "#B9C0FF" : "#FFFFFF";
+      if (azar(i, 3) > .8 && titilan.length < 26) { titilan.push([x, y, r + 1.2, col, azar(i, 5) * 6.3, 1 + azar(i, 6) * 1.6]); continue; }
+      e.globalAlpha = .4 + .6 * azar(i, 7); e.fillStyle = col; estrella(e, x, y, r);
+    }
+    e.globalAlpha = 1;
+    [["#2A2A96", 0], ["#3F48CC", 1]].forEach(function (c) {
+      k = c[1]; e.fillStyle = c[0]; e.beginPath(); e.moveTo(0, H + 2);
+      for (x = 0; x <= W + 12; x += 12) e.lineTo(x, H - colina(k, x));
+      e.lineTo(W + 12, H + 2); e.closePath(); e.fill();
+      var casas = Math.round(W / (k ? 95 : 60));
+      for (i = 0; i < casas; i++) {
+        x = (i + .15 + .7 * azar(i, 11 + k)) / casas * W; y = H - colina(k, x) * (.4 + .42 * azar(i, 13 + k));
+        e.fillStyle = azar(i, 17 + k) < .8 ? "#FFD65A" : "#FF9FDA"; e.globalAlpha = k ? 1 : .7;
+        e.fillRect(x, y, k ? 6 : 4, k ? 7 : 5);
+      }
+      e.globalAlpha = 1;
+    });
+  }
+
+  // ---- Fuegos artificiales
+  var COL = [["#FFB52E", "#FFE3A0"], ["#FF4FA6", "#FFB3DC"], ["#5C78FF", "#B6C5FF"], ["#38E878", "#C2FFD2"], ["#FF4A55", "#FFC24A"], ["#B45CFF", "#E6BDFF"]];
+  function contorno(P, n) {           // reparte n chispas por el borde de una figura
+    var l = [0], i, o = [], k = 0, q, a, b, u;
+    for (i = 0; i < P.length; i++) { a = P[i]; b = P[(i + 1) % P.length]; l.push(l[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    for (i = 0; i < n; i++) {
+      q = i / n * l[P.length]; while (l[k + 1] < q) k++;
+      u = (q - l[k]) / (l[k + 1] - l[k]); a = P[k]; b = P[(k + 1) % P.length];
+      o.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+    }
+    return o;
+  }
+  var PICO = [], mitad = [[0, -1], [.4, -.42], [.2, -.42], [.62, .18], [.32, .18], [.86, .8], [.17, .8], [.17, 1.06]];
+  for (var z = 0; z < 10; z++) PICO.push([Math.sin(z * Math.PI / 5) * (z % 2 ? .46 : 1.05), -Math.cos(z * Math.PI / 5) * (z % 2 ? .46 : 1.05)]);
+  var FIG = { play: [[-.62, -.95], [1.02, 0], [-.62, .95]], estrella: PICO, arbol: mitad.concat(mitad.slice().reverse().map(function (p) { return [-p[0], p[1]]; })) };
+  var vivos = [], menos = 1, cuenta = 0, halos = {};
+  function halo(col) {
+    if (halos[col]) return halos[col];
+    var c = document.createElement("canvas"), g = c.getContext("2d"), r; c.width = c.height = 128;
+    r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, col); r.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128); return halos[col] = c;
+  }
+  function lanzar(t) {
+    cuenta++;
+    var movil = W < 720, lado = cuenta % 2 ? -1 : 1, figs = ["play", "estrella"], tipo = "bola", n, i, a, r, D = [];
+    if (document.documentElement.classList.contains("navidad")) figs.push("arbol");
+    if (cuenta % 4 === 0) tipo = figs[(cuenta / 4) % figs.length];
+    n = Math.round((tipo === "bola" ? 64 : 70) * menos);
+    if (tipo === "bola") for (i = 0; i < n; i++) { a = Math.random() * 6.283; r = Math.pow(Math.random(), .35); D.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    else D = contorno(FIG[tipo], n);
+    // en pantallas anchas estallan a los lados del video; en el móvil, repartidos
+    var x = movil ? W * (.14 + .72 * Math.random()) : W / 2 + lado * (Math.min(W / 2 - 60, 400 + Math.random() * Math.max(40, W / 2 - 480)));
+    var alto = Math.min(H * .62, 620);
+    var cr = heroe.querySelector(".carrusel"), piso = movil && cr ? cr.offsetTop + cr.offsetHeight + 40 : 100;
+    vivos.push({ x: x, y: piso + Math.random() * (movil ? 330 : alto - 100), R: (movil ? 95 : 150) + Math.random() * (movil ? 45 : 80), D: D, fig: tipo !== "bola",
+      c: tipo === "arbol" ? COL[3] : tipo === "play" ? COL[0] : COL[Math.floor(Math.random() * COL.length)], t0: t + 1, dx: (Math.random() - .5) * 90 });
+  }
+  function pintar(b, t) {
+    var u = t - b.t0, vida = b.fig ? 2.9 : 2.3, i, s, c, d, p, q;
+    if (u > vida) return false;
+    if (u < 0) {                      // sube
+      f.lineWidth = 2.4; f.strokeStyle = "#FFD98A";
+      for (s = 0; s < 6; s++) {
+        var A = 1 + u - s * .03, B = A - .03; if (B < 0) break;
+        f.globalAlpha = .85 * (1 - s / 6); f.beginPath();
+        [A, B].forEach(function (v, k) { f[k ? "lineTo" : "moveTo"](b.x + (1 - v) * b.dx, H - 60 + (b.y - H + 60) * (1 - Math.pow(1 - v, 1.9))); });
+        f.stroke();
+      }
+      return true;
+    }
+    var fr = function (v) { return (1 - Math.exp(-(b.fig ? 4 : 2.7) * v)) * b.R; }, g = b.fig ? 5 : 34, fd = Math.pow(1 - u / vida, 1.2);
+    s = b.R * 3; f.globalAlpha = (suave ? .16 : .34) * Math.exp(-u * 2.8); f.drawImage(halo(b.c[0]), b.x - s / 2, b.y - s / 2, s, s);
+    for (c = 0; c < 2; c++) {
+      f.strokeStyle = f.fillStyle = b.c[c];
+      for (s = 0; s < 3; s++) {       // la estela, en tres tramos cada vez más tenues
+        var v0 = Math.max(0, u - s * .065), v1 = Math.max(0, u - (s + 1) * .065);
+        p = fr(v0); q = fr(v1); f.globalAlpha = fd * (1 - s * .32); f.lineWidth = 2.5 - s * .6; f.beginPath();
+        for (i = c; i < b.D.length; i += 2) { d = b.D[i]; f.moveTo(b.x + d[0] * p, b.y + d[1] * p + g * v0 * v0 * .5); f.lineTo(b.x + d[0] * q, b.y + d[1] * q + g * v1 * v1 * .5); }
+        f.stroke();
+      }
+      p = fr(u); f.globalAlpha = fd; f.beginPath();
+      for (i = c; i < b.D.length; i += 2) {
+        if (u > vida * .45 && Math.sin(u * 16 + i * 2.1) < -.35) continue;   // chisporroteo
+        d = b.D[i]; var X = b.x + d[0] * p, Y = b.y + d[1] * p + g * u * u * .5; f.moveTo(X + 2, Y); f.arc(X, Y, 2, 0, 6.283);
+      }
+      f.fill();
+    }
+    return true;
+  }
+  var fugaz = null, sigFugaz = 6;
+  function dibujar(t) {
+    f.clearRect(0, 0, W, H);
+    for (var i = 0; i < titilan.length; i++) { var s = titilan[i], k = .55 + .45 * Math.sin(t * s[5] + s[4]); f.globalAlpha = .35 + .65 * k; f.fillStyle = s[3]; estrella(f, s[0], s[1], s[2] * (.7 + .4 * k)); }
+    if (t > sigFugaz) { fugaz = [t, W * (.05 + .6 * Math.random()), 30 + Math.random() * 120]; sigFugaz = t + 9 + Math.random() * 9; }
+    if (fugaz) {
+      var q = (t - fugaz[0]) / .8;
+      if (q >= 1) fugaz = null;
+      else { var x = fugaz[1] + q * 300, y = fugaz[2] + q * 90, l = Math.sin(q * Math.PI); f.globalAlpha = l; f.strokeStyle = "#FFFFFF"; f.lineWidth = 2; f.beginPath(); f.moveTo(x, y); f.lineTo(x - 90 * l, y - 27 * l); f.stroke(); }
+    }
+    f.globalCompositeOperation = "lighter";
+    vivos = vivos.filter(function (b) { return pintar(b, t); });
+    f.globalCompositeOperation = "source-over"; f.globalAlpha = 1;
+  }
+
+  // ---- Reloj: a 30 cuadros por segundo como mucho, y parado cuando no hace falta
+  var visible = true, corre = false, antes = 0, t = 0, sig = .2, lento = 0;
+  function video() { var v = heroe.querySelectorAll("video"); for (var i = 0; i < v.length; i++) if (!v[i].paused && !v[i].ended) return true; return false; }
+  function toca() { return visible && !document.hidden && !video(); }
+  function paso(ms) {
+    if (!toca()) { corre = false; return; }
+    requestAnimationFrame(paso);
+    var dt = ms - antes; if (dt < 31) return;
+    antes = ms; dt = Math.min(dt, 100) / 1000;
+    lento = lento * .95 + (dt > .055 ? .05 : 0);                              // equipo lento: menos chispas
+    if (lento > .5 && menos > .45) { menos -= .2; lento = 0; }
+    t += dt * (suave ? .6 : 1);
+    if (t > sig && vivos.length < 7) { lanzar(t); sig = t + (suave ? 2 : .5) + Math.random() * (suave ? 1.2 : .75); }
+    dibujar(t);
+  }
+  function arrancar() { if (!corre && toca()) { corre = true; antes = performance.now(); requestAnimationFrame(paso); } }
+
+  fondo(); dibujar(0); arrancar();
+  if (window.IntersectionObserver) new IntersectionObserver(function (v) { visible = v[v.length - 1].isIntersecting; arrancar(); }).observe(heroe);
+  if (window.ResizeObserver) new ResizeObserver(function () { if (heroe.clientWidth !== W || heroe.clientHeight !== H) { fondo(); dibujar(t); } }).observe(heroe);
+  else window.addEventListener("resize", function () { fondo(); dibujar(t); });
+  document.addEventListener("visibilitychange", arrancar);
+  ["pause", "ended"].forEach(function (n) { heroe.addEventListener(n, arrancar, true); });
+})();
+</script>
+
 </body>
 </html>
