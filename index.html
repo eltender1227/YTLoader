@@ -151,7 +151,7 @@
   }
   a.btn98:focus-visible { outline: 1px dotted #000; outline-offset: -5px; border-radius: 0; }
   /* Cielo de fiesta detrás de la cabecera: degradado, estrellas, colinas y fuegos artificiales (el script está al final) */
-  .heroe { position: relative; isolation: isolate; overflow: hidden; padding-bottom: 150px;
+  .heroe { position: relative; isolation: isolate; overflow: hidden; padding: 40px 0 150px;
     background: linear-gradient(180deg, #070A26 0%, #120E45 26%, #2A1F80 56%, #4B2BA6 82%, #5A38BE 100%); }
   .heroe::before { content: ""; position: absolute; inset: 30% 0 0; z-index: -3; pointer-events: none; opacity: .5;
     background-image: radial-gradient(circle, #7A55E0 1.7px, transparent 2.1px); background-size: 9px 9px;
@@ -159,7 +159,31 @@
   .heroe canvas.cielo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; }
   .heroe canvas.fuegos { z-index: -1; }
   .heroe h1, .heroe p.lema, .heroe .detalle-hero { text-shadow: 0 2px 0 rgba(7,10,38,.75), 0 0 16px rgba(7,10,38,.85); }
-  .heroe .carrusel { box-shadow: 0 0 0 4px var(--azul-profundo), 0 18px 50px rgba(7,10,38,.6); }
+  /* Cuenta regresiva: a Navidad (desde el 1 de diciembre) y luego a Año Nuevo; el resto del año no se ve */
+  .cuenta { margin: 0 auto; text-align: center; }
+  .cuenta[hidden] { display: none; }
+  .cuenta[hidden] + .portatil { margin-top: 70px; }
+  .cuenta .rotulo { margin: 0 0 10px; font-weight: 800; font-size: clamp(1.05rem, 2.6vw, 1.35rem); color: var(--blanco); text-shadow: 0 2px 0 rgba(7,10,38,.8); }
+  .cuenta .reloj { display: flex; justify-content: center; gap: clamp(8px, 2vw, 14px); }
+  .cuenta .reloj[hidden] { display: none; }
+  .cuenta .caja { width: clamp(66px, 17vw, 88px); padding: 7px 0 8px; background: #3F48CC; border: 4px solid #0A0C2E; border-radius: 14px; box-shadow: inset 0 3px 0 #6A73EE, 0 6px 0 #0A0C2E; }
+  .cuenta .caja b { display: block; font-size: clamp(1.8rem, 6vw, 2.5rem); line-height: 1.05; font-weight: 900; color: var(--amarillo); font-variant-numeric: tabular-nums; }
+  .cuenta .caja span { font-size: .78rem; font-weight: 700; color: var(--texto-suave); }
+  .cuenta.final .caja b { animation: cuenta-late 1s ease-out infinite; }
+  .cuenta.llego .rotulo { margin: 6px 0; font-size: clamp(2.1rem, 8vw, 3.9rem); line-height: 1.05; font-weight: 900; color: var(--amarillo); text-shadow: 0 5px 0 #0A0C2E, 0 0 34px rgba(255,180,60,.6); }
+  @keyframes cuenta-late { 0% { transform: scale(1.22); } 45% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .cuenta.final .caja b { animation: none; } }
+
+  /* La laptop: el carrusel es su pantalla y los compañeros miran el cielo sentados en el borde */
+  .portatil { position: relative; width: min(100%, 640px); margin: 0 auto 26px; padding-top: calc(min(640px, 92vw) * .27); }
+  .portatil .companeros { position: absolute; left: 50%; bottom: 100%; width: 46%; height: auto; transform: translateX(-50%); margin-bottom: 1px; pointer-events: none; }
+  .portatil .tapa { position: relative; width: 90%; margin: 0 auto; padding: 0 12px 12px; background: #3F48CC; border: 4px solid #0A0C2E; border-bottom: 0; border-radius: 20px 20px 0 0; box-shadow: inset 0 3px 0 #6A73EE, 0 0 60px rgba(90,110,255,.35); }
+  .portatil .titulo { position: relative; height: 34px; display: flex; align-items: center; justify-content: center; color: var(--amarillo); font-weight: 800; font-size: .95rem; letter-spacing: .4px; }
+  .portatil .titulo i { position: absolute; left: 6px; width: 11px; height: 11px; border-radius: 50%; background: #FF5A66; box-shadow: 17px 0 #FFD65A, 34px 0 #63E890; }
+  .portatil .carrusel { max-width: none; margin: 0; border-radius: 8px; box-shadow: 0 0 0 4px #0A0C2E; aspect-ratio: 16 / 9; }
+  .portatil .carrusel video { aspect-ratio: 16 / 9; }
+  .portatil .teclado { display: block; width: 100%; height: auto; margin-top: -1px; position: relative; }
+  @media (max-width: 560px) { .portatil .tapa { width: 92%; padding: 0 7px 8px; border-width: 3px; border-radius: 14px 14px 0 0; } .portatil .titulo { height: 26px; font-size: .8rem; } .portatil .titulo i { transform: scale(.75); transform-origin: 0 50%; } .portatil .companeros { width: 56%; } .portatil { padding-top: calc(92vw * .34); } }
 </style>
 </head>
 <body>
@@ -183,6 +207,13 @@
 <main id="inicio">
   <div class="heroe">
     <div class="contenedor">
+      <div class="cuenta" id="cuenta" role="timer" hidden>
+        <p class="rotulo" id="cuentaRotulo"></p>
+        <div class="reloj" id="cuentaReloj"><div class="caja" id="cajaDias"><b></b><span>días</span></div><div class="caja"><b></b><span>horas</span></div><div class="caja"><b></b><span>min</span></div><div class="caja"><b></b><span>seg</span></div></div>
+      </div>
+      <div class="portatil"><div class="tapa">
+      <img class="companeros" id="companeros" width="510" height="285" alt="YTLBOT y YTLBETTY sentados en la laptop, mirando los fuegos artificiales" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+      <div class="titulo" aria-hidden="true"><i></i>YTLoader</div>
       <div class="carrusel" aria-roledescription="carrusel" aria-label="Vídeos de YTLoader">
         <div class="diapo activa">
           <video controls playsinline preload="metadata" poster="videos/banner.png"><source src="videos/YTLoader_1.3.6_companeros_1920x1080.mp4" type="video/mp4"></video><img class="miniatura" src="videos/banner.png" alt="">
@@ -209,6 +240,7 @@
           <button class="punto" type="button" aria-label="Vídeo 5"></button>
         </div>
       </div>
+      </div><svg class="teclado" viewBox="0 0 1000 134" aria-hidden="true"><path d="M58 3H942L994 112Q996 130 976 130H24Q4 130 6 112Z" fill="#3F48CC" stroke="#0A0C2E" stroke-width="7" stroke-linejoin="round"/><path d="M8 113H992Q994 128 976 128H24Q6 128 8 113Z" fill="#2A3099"/><path d="M93 10L137 10L130 26L86 26ZM147 10L190 10L185 26L140 26ZM200 10L244 10L240 26L195 26ZM307 10L351 10L349 26L304 26ZM361 10L405 10L403 26L359 26ZM415 10L458 10L458 26L413 26ZM468 10L512 10L512 26L468 26ZM522 10L566 10L567 26L522 26ZM575 10L619 10L621 26L577 26ZM629 10L673 10L676 26L631 26ZM736 10L780 10L785 26L740 26ZM790 10L834 10L839 26L795 26ZM843 10L887 10L894 26L849 26ZM95 31L140 31L133 50L87 50ZM150 31L195 31L189 50L143 50ZM205 31L249 31L244 50L199 50ZM259 31L304 31L300 50L255 50ZM314 31L359 31L356 50L311 50ZM369 31L414 31L412 50L366 50ZM424 31L468 31L468 50L422 50ZM478 31L523 31L524 50L478 50ZM533 31L578 31L580 50L534 50ZM588 31L633 31L635 50L590 50ZM643 31L688 31L691 50L646 50ZM698 31L742 31L747 50L701 50ZM807 31L852 31L859 50L813 50ZM862 31L907 31L915 50L869 50ZM92 56L138 56L130 78L83 78ZM149 56L194 56L188 78L141 78ZM261 56L307 56L302 78L256 78ZM373 56L419 56L417 78L370 78ZM429 56L475 56L475 78L428 78ZM485 56L531 56L532 78L485 78ZM542 56L587 56L589 78L543 78ZM598 56L644 56L647 78L600 78ZM654 56L700 56L704 78L657 78ZM710 56L756 56L762 78L715 78ZM766 56L812 56L819 78L772 78ZM822 56L868 56L876 78L830 78ZM879 56L924 56L934 78L887 78Z" fill="#20256F" stroke="#0A0C2E" stroke-width="3" stroke-linejoin="round"/><path d="M254 10L298 10L294 26L250 26ZM752 31L797 31L803 50L757 50ZM317 56L363 56L360 78L313 78Z" fill="#FFF200" stroke="#0A0C2E" stroke-width="3" stroke-linejoin="round"/><path d="M683 10L726 10L730 26L686 26ZM205 56L251 56L245 78L198 78Z" fill="#FF5FB0" stroke="#0A0C2E" stroke-width="3" stroke-linejoin="round"/><path d="M392 83H608L616 106H384Z" fill="#2A3099" stroke="#0A0C2E" stroke-width="3" stroke-linejoin="round"/></svg></div>
       <h1>Descarga música y video, rápido y sin complicaciones</h1>
       <p class="lema">YTLoader es un descargador para Windows y Linux con interfaz gráfica en 19 idiomas, playlists como carpetas, calidad hasta 8K y dos motores de descarga.</p>
       <a id="botonPrincipal" class="boton" href="https://github.com/eltender1227/YTLoader/releases/download/v1.3.6/YTLoader-1.3.6-setup-x64.exe">
@@ -983,14 +1015,16 @@
     var movil = W < 720, lado = cuenta % 2 ? -1 : 1, figs = ["play", "estrella"], tipo = "bola", n, i, a, r, D = [];
     if (document.documentElement.classList.contains("navidad")) figs.push("arbol");
     if (cuenta % 4 === 0) tipo = figs[(cuenta / 4) % figs.length];
-    n = Math.round((tipo === "bola" ? 64 : 70) * menos);
+    n = Math.round((tipo === "bola" ? 88 : 84) * menos);
     if (tipo === "bola") for (i = 0; i < n; i++) { a = Math.random() * 6.283; r = Math.pow(Math.random(), .35); D.push([Math.cos(a) * r, Math.sin(a) * r]); }
     else D = contorno(FIG[tipo], n);
-    // en pantallas anchas estallan a los lados del video; en el móvil, repartidos
-    var x = movil ? W * (.14 + .72 * Math.random()) : W / 2 + lado * (Math.min(W / 2 - 60, 400 + Math.random() * Math.max(40, W / 2 - 480)));
-    var alto = Math.min(H * .62, 620);
-    var cr = heroe.querySelector(".carrusel"), piso = movil && cr ? cr.offsetTop + cr.offsetHeight + 40 : 100;
-    vivos.push({ x: x, y: piso + Math.random() * (movil ? 330 : alto - 100), R: (movil ? 95 : 150) + Math.random() * (movil ? 45 : 80), D: D, fig: tipo !== "bola",
+    // casi todos en el cielo que miran los compañeros; algunos, a los lados de la laptop o tras el texto en el móvil
+    var caja = heroe.getBoundingClientRect(), tapa = heroe.querySelector(".tapa").getBoundingClientRect(), cima = tapa.top - caja.top;
+    var arriba = cuenta % 3 !== 0, x, y;
+    if (movil) { x = W * (.12 + .76 * Math.random()); y = arriba ? 20 + Math.random() * cima * .6 : tapa.bottom - caja.top + 90 + Math.random() * 300; }
+    else if (arriba) { x = W * .5 + lado * W * (.06 + .36 * Math.random()); y = 40 + Math.random() * (cima - 40); }
+    else { x = W / 2 + lado * Math.min(W / 2 - 70, tapa.width / 2 + 130 + Math.random() * W * .2); y = cima + Math.random() * 330; }
+    vivos.push({ x: x, y: y, R: (movil ? 85 : 140) + Math.random() * (movil ? 40 : 80), D: D, fig: tipo !== "bola",
       c: tipo === "arbol" ? COL[3] : tipo === "play" ? COL[0] : COL[Math.floor(Math.random() * COL.length)], t0: t + 1, dx: (Math.random() - .5) * 90 });
   }
   function pintar(b, t) {
@@ -1006,20 +1040,20 @@
       }
       return true;
     }
-    var fr = function (v) { return (1 - Math.exp(-(b.fig ? 4 : 2.7) * v)) * b.R; }, g = b.fig ? 5 : 34, fd = Math.pow(1 - u / vida, 1.2);
+    var fr = function (v) { return (1 - Math.exp(-(b.fig ? 4 : 2.7) * v)) * b.R; }, g = b.fig ? 5 : 34, fd = Math.min(1, 1.35 * Math.pow(1 - u / vida, .9));
     s = b.R * 3; f.globalAlpha = (suave ? .16 : .34) * Math.exp(-u * 2.8); f.drawImage(halo(b.c[0]), b.x - s / 2, b.y - s / 2, s, s);
     for (c = 0; c < 2; c++) {
       f.strokeStyle = f.fillStyle = b.c[c];
       for (s = 0; s < 3; s++) {       // la estela, en tres tramos cada vez más tenues
         var v0 = Math.max(0, u - s * .065), v1 = Math.max(0, u - (s + 1) * .065);
-        p = fr(v0); q = fr(v1); f.globalAlpha = fd * (1 - s * .32); f.lineWidth = 2.5 - s * .6; f.beginPath();
+        p = fr(v0); q = fr(v1); f.globalAlpha = fd * (1 - s * .32); f.lineWidth = 3 - s * .7; f.beginPath();
         for (i = c; i < b.D.length; i += 2) { d = b.D[i]; f.moveTo(b.x + d[0] * p, b.y + d[1] * p + g * v0 * v0 * .5); f.lineTo(b.x + d[0] * q, b.y + d[1] * q + g * v1 * v1 * .5); }
         f.stroke();
       }
       p = fr(u); f.globalAlpha = fd; f.beginPath();
       for (i = c; i < b.D.length; i += 2) {
         if (u > vida * .45 && Math.sin(u * 16 + i * 2.1) < -.35) continue;   // chisporroteo
-        d = b.D[i]; var X = b.x + d[0] * p, Y = b.y + d[1] * p + g * u * u * .5; f.moveTo(X + 2, Y); f.arc(X, Y, 2, 0, 6.283);
+        d = b.D[i]; var X = b.x + d[0] * p, Y = b.y + d[1] * p + g * u * u * .5; f.moveTo(X + 2.3, Y); f.arc(X, Y, 2.3, 0, 6.283);
       }
       f.fill();
     }
@@ -1041,7 +1075,7 @@
   }
 
   // ---- Reloj: a 30 cuadros por segundo como mucho, y parado cuando no hace falta
-  var visible = true, corre = false, antes = 0, t = 0, sig = .2, lento = 0;
+  var visible = true, corre = false, antes = 0, t = 0, sig = .2, lento = 0, lluvia = 0;   // lluvia: hasta cuándo dura la tanda grande de fuegos
   function video() { var v = heroe.querySelectorAll("video"); for (var i = 0; i < v.length; i++) if (!v[i].paused && !v[i].ended) return true; return false; }
   function toca() { return visible && !document.hidden && !video(); }
   function paso(ms) {
@@ -1052,12 +1086,40 @@
     lento = lento * .95 + (dt > .055 ? .05 : 0);                              // equipo lento: menos chispas
     if (lento > .5 && menos > .45) { menos -= .2; lento = 0; }
     t += dt * (suave ? .6 : 1);
-    if (t > sig && vivos.length < 7) { lanzar(t); sig = t + (suave ? 2 : .5) + Math.random() * (suave ? 1.2 : .75); }
+    if (t > sig && vivos.length < (t < lluvia ? 13 : 7)) { lanzar(t); sig = t + (t < lluvia ? (suave ? .7 : .2) : suave ? 2 : .5) + Math.random() * (t < lluvia ? .25 : suave ? 1.2 : .75); }
     dibujar(t);
   }
   function arrancar() { if (!corre && toca()) { corre = true; antes = performance.now(); requestAnimationFrame(paso); } }
 
-  fondo(); dibujar(0); arrancar();
+  // Gorritos según la fecha: navideños hasta el 25 de diciembre, de fiesta hasta el 6 de enero y sin gorro el resto del año
+  var gorro = "";
+  function vestir(hoy) {
+    var mes = hoy.getMonth(), dia = hoy.getDate(), g = mes === 11 ? (dia <= 25 ? "navidad" : "fiesta") : mes === 0 && dia <= 6 ? "fiesta" : "normal";
+    if (g !== gorro) { gorro = g; document.getElementById("companeros").src = "img/companeros-" + g + ".webp"; }
+  }
+
+  // Cuenta regresiva con el reloj del visitante. Fase 1: a Navidad; 2: es Navidad; 3: a Año Nuevo; 4: es Año Nuevo
+  var cu = document.getElementById("cuenta"), rotulo = document.getElementById("cuentaRotulo"), reloj = document.getElementById("cuentaReloj"), cifras = reloj.querySelectorAll("b"), fase = -1;
+  function contar() {
+    var h = new Date(), a = h.getFullYear(), m = h.getMonth(), d = h.getDate();
+    var f = m === 11 ? (d < 25 ? 1 : d === 25 ? 2 : 3) : m === 0 && d === 1 ? 4 : 0;
+    if (f !== fase) {
+      if (fase === 1 || fase === 3) { lluvia = t + 14; sig = t; }            // acaba de llegar a cero
+      fase = f; cu.hidden = !f; reloj.hidden = f === 2 || f === 4; cu.classList.toggle("llego", f === 2 || f === 4);
+      rotulo.textContent = ["", "🎄 Faltan para Navidad", "¡Feliz Navidad!", "🎆 Faltan para el " + (a + 1), "¡Feliz " + a + "!"][f];
+    }
+    if (f === 1 || f === 3) {
+      var q = Math.max(0, Math.ceil(((f === 1 ? new Date(a, 11, 25) : new Date(a + 1, 0, 1)) - h) / 1000));
+      [Math.floor(q / 86400), Math.floor(q / 3600) % 24, Math.floor(q / 60) % 60, q % 60].forEach(function (v, i) { cifras[i].textContent = (i && v < 10 ? "0" : "") + v; });
+      document.getElementById("cajaDias").style.display = q < 86400 ? "none" : "";
+      cu.classList.toggle("final", q <= 10);
+    }
+    vestir(h);
+    setTimeout(contar, 1005 - new Date().getMilliseconds());
+  }
+  contar();
+
+  fondo(); lanzar(-.95); lanzar(-.5); dibujar(0); arrancar();
   if (window.IntersectionObserver) new IntersectionObserver(function (v) { visible = v[v.length - 1].isIntersecting; arrancar(); }).observe(heroe);
   if (window.ResizeObserver) new ResizeObserver(function () { if (heroe.clientWidth !== W || heroe.clientHeight !== H) { fondo(); dibujar(t); } }).observe(heroe);
   else window.addEventListener("resize", function () { fondo(); dibujar(t); });
