@@ -1,0 +1,48 @@
+name: YTLoader Android (celular virtual)
+
+# Prueba un APK YA compilado (el de la ejecución que diga .github/emulador/apk_run.txt), sin volver a compilarlo
+on:
+  push:
+    paths:
+      - '.github/emulador/**'
+      - '.github/workflows/android-emulador.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  celular:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [33, 35]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - id: cual
+        run: echo "run=$(cat .github/emulador/apk_run.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: YTLoader-Android-apk
+          path: apk
+          run-id: ${{ steps.cual.outputs.run }}
+          github-token: ${{ github.token }}
+      - run: pip install pillow
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash .github/emulador/probar.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-android-${{ matrix.api }}
+          path: capturas
