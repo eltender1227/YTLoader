@@ -201,6 +201,13 @@ with tempfile.TemporaryDirectory() as td:
     main_app.ask_format("https://www.youtube.com/playlist?list=PLzzzzzzzzzzzz"); press(last_popup().content, "Video MP4"); press(last_popup().content, "Descargar")
     def pkg_done(): tick(main_app); return any(pk.source_url.endswith("PLzzzzzzzzzzzz") and all(j.status == M.DONE for j in pk.items) for pk in ctl.packages.values())
     check(wait(pkg_done), "una lista compartida también arranca sola")
+    from types import SimpleNamespace as N
+    tick(main_app); main_app._popup = None; main_app._dialogs.clear()
+    toque = N(pos=(1, 1), time_start=100.0); logo_ = N(collide_point=lambda *p: True)
+    for _ in range(7):
+        main_app.tap_logo(logo_, toque)
+    check("headcrab" in popup_text(last_popup()) + str(getattr(last_popup(), "title", "")), "siete toques al logo: huevo de pascua")
+    check(main_app.tap_logo(N(collide_point=lambda *p: False), toque) is False, "tocar fuera del logo no cuenta")
 
 print("\nRESULTADO:", "TODO OK ✅" if not FAILS else f"{len(FAILS)} FALLO(S): {FAILS}")
 sys.exit(1 if FAILS else 0)

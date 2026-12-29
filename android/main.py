@@ -505,6 +505,17 @@ class YTLoaderApp(App):
         bridge.bind_new_intent(lambda data: Clock.schedule_once(lambda _dt: self.receive(data), 0))
         return self.container
 
+    def tap_logo(self, image, touch):
+        """Huevo de pascua: siete toques seguidos al logo."""
+        if not image.collide_point(*touch.pos):
+            return False
+        now = touch.time_start  # cuándo empezó este toque
+        self._taps = [t for t in getattr(self, "_taps", []) if now - t < 3] + [now]
+        if len(self._taps) >= 7:
+            self._taps = []
+            self.message("¡Un headcrab!", "Menos mal que traías la palanca.", "HALF_LIFE_3:HOPE")
+        return True
+
     def check_half_life(self):
         """Avisa una sola vez, el día que Steam diga que Half-Life 3 ya se puede jugar."""
         if not halflife.salio():
@@ -781,6 +792,7 @@ class YTLoaderApp(App):
             self.logo_image = Image(texture=to_texture(self.build_logo(self.ctl.settings["logo"], 128)), fit_mode="contain", size_hint_x=None, width=dp(36))
         else:
             self.logo_image = Image(source=self.icon, fit_mode="contain", size_hint_x=None, width=dp(36))
+        self.logo_image.bind(on_touch_down=self.tap_logo)
         head.add_widget(self.logo_image)
         head.add_widget(Line(text="YTLoader", font_size=dp(22), bold=True, color=t["letrota" if self.wall else "color_presumido"], height=48 if self.wall else 36))
         gear = LogoButton("Ajustes", source=os.path.join(os.path.dirname(self.icon), "ajustes.png"), mipmap=True,
