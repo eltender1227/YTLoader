@@ -42,6 +42,7 @@ from ytloader_core.urls import extract_urls
 UI_STATUS = {M.PENDING: "Pendiente", M.RUNNING: "Descargando", M.DONE: "Completado", M.ERROR: "Error",
              M.PAUSED: "Pausado", M.CANCELLED: "Cancelado"}
 BASE = os.path.dirname(os.path.abspath(__file__))
+HALF_LIFE_3 = "HALF_LIFE_3:HOPE"  # no hace nada
 # Los nombres de los colores los eligió el dueño de la app; así se lee cada uno:
 #   fondillo = fondo · tarjetota = tarjeta · letrota = texto · letrita_timida = texto suave · color_presumido = color que
 #   resalta · letra_del_presumido = texto sobre él · boton_gordito = botón · ya_quedo = bien · ya_valio = error ·
