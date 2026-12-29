@@ -122,6 +122,8 @@
   .carrusel .diapo.fin video { opacity: 0; }
   .carrusel .diapo.fin .miniatura { opacity: 1; }
   .carrusel .diapo.activa { display: block; }
+  .carrusel .aviso-luz { position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 8px; background: rgba(11,13,51,.85); color: #fff; font-size: 12px; pointer-events: none; }
+  .carrusel .vista .aviso-luz { display: none; }
   .carrusel video { width: 100%; display: block; }
   .carrusel .flecha { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; font-size: 22px; cursor: pointer; }
   .carrusel .prev { left: 10px; }
@@ -216,6 +218,9 @@
       <div class="titulo" aria-hidden="true"><i></i>YTLoader</div>
       <div class="carrusel" aria-roledescription="carrusel" aria-label="Vídeos de YTLoader">
         <div class="diapo activa">
+          <video controls playsinline preload="metadata" poster="videos/portada-1.4.0.jpg" onplay="this.parentNode.classList.add('vista')"><source src="videos/YTLoader_1.4.0_modo_cool_1920x1080.mp4" type="video/mp4"></video><img class="miniatura" src="videos/portada-1.4.0.jpg" alt=""><span class="aviso-luz">⚠ Este video tiene destellos</span>
+        </div>
+        <div class="diapo">
           <video controls playsinline preload="metadata" poster="videos/banner.png"><source src="videos/YTLoader_1.3.6_companeros_1920x1080.mp4" type="video/mp4"></video><img class="miniatura" src="videos/banner.png" alt="">
         </div>
         <div class="diapo">
@@ -233,11 +238,12 @@
         <button class="flecha prev" type="button" aria-label="Anterior">&#10094;</button>
         <button class="flecha next" type="button" aria-label="Siguiente">&#10095;</button>
         <div class="puntos">
-          <button class="punto activo" type="button" aria-label="Vídeo 1: novedades de la 1.3.6"></button>
-          <button class="punto" type="button" aria-label="Vídeo 2: novedades de la 1.3.5"></button>
-          <button class="punto" type="button" aria-label="Vídeo 3: novedades de la 1.3.4"></button>
-          <button class="punto" type="button" aria-label="Vídeo 4"></button>
+          <button class="punto activo" type="button" aria-label="Vídeo 1: novedades de la 1.4.0"></button>
+          <button class="punto" type="button" aria-label="Vídeo 2: novedades de la 1.3.6"></button>
+          <button class="punto" type="button" aria-label="Vídeo 3: novedades de la 1.3.5"></button>
+          <button class="punto" type="button" aria-label="Vídeo 4: novedades de la 1.3.4"></button>
           <button class="punto" type="button" aria-label="Vídeo 5"></button>
+          <button class="punto" type="button" aria-label="Vídeo 6"></button>
         </div>
       </div>
       </div><svg class="teclado" viewBox="0 0 1000 134" aria-hidden="true"><path d="M58 3H942L994 112Q996 130 976 130H24Q4 130 6 112Z" fill="#3F48CC" stroke="#0A0C2E" stroke-width="7" stroke-linejoin="round"/><path d="M8 113H992Q994 128 976 128H24Q6 128 8 113Z" fill="#2A3099"/><path d="M93 10L137 10L130 26L86 26ZM147 10L190 10L185 26L140 26ZM200 10L244 10L240 26L195 26ZM307 10L351 10L349 26L304 26ZM361 10L405 10L403 26L359 26ZM415 10L458 10L458 26L413 26ZM468 10L512 10L512 26L468 26ZM522 10L566 10L567 26L522 26ZM575 10L619 10L621 26L577 26ZM629 10L673 10L676 26L631 26ZM736 10L780 10L785 26L740 26ZM790 10L834 10L839 26L795 26ZM843 10L887 10L894 26L849 26ZM95 31L140 31L133 50L87 50ZM150 31L195 31L189 50L143 50ZM205 31L249 31L244 50L199 50ZM259 31L304 31L300 50L255 50ZM314 31L359 31L356 50L311 50ZM369 31L414 31L412 50L366 50ZM424 31L468 31L468 50L422 50ZM478 31L523 31L524 50L478 50ZM533 31L578 31L580 50L534 50ZM588 31L633 31L635 50L590 50ZM643 31L688 31L691 50L646 50ZM698 31L742 31L747 50L701 50ZM807 31L852 31L859 50L813 50ZM862 31L907 31L915 50L869 50ZM92 56L138 56L130 78L83 78ZM149 56L194 56L188 78L141 78ZM261 56L307 56L302 78L256 78ZM373 56L419 56L417 78L370 78ZM429 56L475 56L475 78L428 78ZM485 56L531 56L532 78L485 78ZM542 56L587 56L589 78L543 78ZM598 56L644 56L647 78L600 78ZM654 56L700 56L704 78L657 78ZM710 56L756 56L762 78L715 78ZM766 56L812 56L819 78L772 78ZM822 56L868 56L876 78L830 78ZM879 56L924 56L934 78L887 78Z" fill="#20256F" stroke="#0A0C2E" stroke-width="3" stroke-linejoin="round"/><path d="M254 10L298 10L294 26L250 26ZM752 31L797 31L803 50L757 50ZM317 56L363 56L360 78L313 78Z" fill="#FFF200" stroke="#0A0C2E" stroke-width="3" stroke-linejoin="round"/><path d="M683 10L726 10L730 26L686 26ZM205 56L251 56L245 78L198 78Z" fill="#FF5FB0" stroke="#0A0C2E" stroke-width="3" stroke-linejoin="round"/><path d="M392 83H608L616 106H384Z" fill="#2A3099" stroke="#0A0C2E" stroke-width="3" stroke-linejoin="round"/></svg></div>
