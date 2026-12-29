@@ -160,8 +160,8 @@ class DownloadEngine:
             opts["js_runtimes"] = {"quickjs": {"path": self.js}}
         if self.cache_dir:
             opts["cachedir"] = self.cache_dir
-        if way:
-            opts["extractor_args"] = {"youtube": {"player_client": [way]}}
+        # Sin vía elegida se suman las de siempre y la de TV: algunas solo ofrecen calidades bajas y yt-dlp junta los formatos.
+        opts["extractor_args"] = {"youtube": {"player_client": [way] if way else ["default", "tv_samsung"]}}
         return opts
 
     # ------------------------------------------------------------ lectura de datos
