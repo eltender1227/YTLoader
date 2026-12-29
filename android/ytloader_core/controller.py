@@ -23,7 +23,7 @@ from .subs import SUBS_OPTIONS
 from .options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
-DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60", "logo": {},
+DEFAULT_SETTINGS = {"theme": "dark", "wall": "aurora", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60", "logo": {},
                     "download_dir": "", "music_folder": {}, "welcome_done": False,
                     "companion": "ytlbot", "companion_on": True, "companion_voice": True, "engine": "classic"}
 ENGINES = {"classic": "clásico (yt-dlp)", "ytl-mds": "ytl-mds (experimental)"}
@@ -65,8 +65,10 @@ class Controller:
                 with open(self.settings_path, encoding="utf-8") as fh:
                     saved = json.load(fh)
                 if isinstance(saved, dict):
-                    if saved.get("theme") in ("dark", "light"):
+                    if saved.get("theme") in ("dark", "light", "cristal"):
                         data["theme"] = saved["theme"]
+                    if saved.get("wall") in ("aurora", "atardecer", "medianoche"):
+                        data["wall"] = saved["wall"]
                     if saved.get("kind") in ("music", "video"):
                         data["kind"] = saved["kind"]
                     if saved.get("music_quality") in MUSIC_QUALITIES:

@@ -8,6 +8,7 @@ import random
 import threading
 import time
 
+from kivy.animation import Animation
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
@@ -30,6 +31,7 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
 import android_bridge as bridge
+import cristal
 from ytloader_core import companero, lista, logo, mds, models as M
 from ytloader_core.controller import ENGINES, Controller
 from ytloader_core.engine import DownloadEngine
@@ -40,25 +42,43 @@ from ytloader_core.urls import extract_urls
 UI_STATUS = {M.PENDING: "Pendiente", M.RUNNING: "Descargando", M.DONE: "Completado", M.ERROR: "Error",
              M.PAUSED: "Pausado", M.CANCELLED: "Cancelado"}
 BASE = os.path.dirname(os.path.abspath(__file__))
+# Los nombres de los colores los eligió el dueño de la app; así se lee cada uno:
+#   fondillo = fondo · tarjetota = tarjeta · letrota = texto · letrita_timida = texto suave · color_presumido = color que
+#   resalta · letra_del_presumido = texto sobre él · boton_gordito = botón · ya_quedo = bien · ya_valio = error ·
+#   pega_aqui = campo del enlace · esquina_sin_filo = redondeo de las esquinas
+# Solo en cristal: vidrio_chismoso = tinte del vidrio · vidrio_panel = el de los diálogos · pared_loca = foto de detrás
 THEMES = {
-    "dark": dict(bg=(.07, .07, .08, 1), card=(.14, .14, .16, 1), fg=(.93, .93, .94, 1), muted=(.62, .64, .68, 1),
-                 accent=(.17, .83, .65, 1), accent_fg=(.04, .07, .12, 1), btn=(.22, .22, .25, 1),
-                 ok=(.31, .76, .48, 1), error=(.96, .44, .40, 1), field=(.18, .18, .20, 1)),
-    "light": dict(bg=(.94, .94, .95, 1), card=(1, 1, 1, 1), fg=(.10, .10, .11, 1), muted=(.33, .35, .38, 1),
-                  accent=(.04, .48, .37, 1), accent_fg=(1, 1, 1, 1), btn=(.86, .86, .88, 1),
-                  ok=(.10, .50, .22, 1), error=(.78, .16, .16, 1), field=(1, 1, 1, 1)),
+    "dark": dict(fondillo=(.07, .07, .08, 1), tarjetota=(.14, .14, .16, 1), letrota=(.93, .93, .94, 1), letrita_timida=(.62, .64, .68, 1),
+                 color_presumido=(.17, .83, .65, 1), letra_del_presumido=(.04, .07, .12, 1), boton_gordito=(.22, .22, .25, 1),
+                 ya_quedo=(.31, .76, .48, 1), ya_valio=(.96, .44, .40, 1), pega_aqui=(.18, .18, .20, 1), esquina_sin_filo=dp(14)),
+    "light": dict(fondillo=(.94, .94, .95, 1), tarjetota=(1, 1, 1, 1), letrota=(.10, .10, .11, 1), letrita_timida=(.33, .35, .38, 1),
+                  color_presumido=(.04, .48, .37, 1), letra_del_presumido=(1, 1, 1, 1), boton_gordito=(.86, .86, .88, 1),
+                  ya_quedo=(.10, .50, .22, 1), ya_valio=(.78, .16, .16, 1), pega_aqui=(1, 1, 1, 1), esquina_sin_filo=dp(14)),
+    "cristal": dict(fondillo=(.04, .08, .25, 1), tarjetota=(0, 0, 0, 0), letrota=(1, 1, 1, 1), letrita_timida=(1, 1, 1, .88),
+                    color_presumido=(.22, .88, .73, 1), letra_del_presumido=(.02, .14, .11, 1), boton_gordito=(1, 1, 1, .16),
+                    ya_quedo=(.71, 1, .79, 1), ya_valio=(1, .82, .79, 1), pega_aqui=(0, 0, 0, 0), esquina_sin_filo=dp(24),
+                    vidrio_chismoso=(.08, .10, .31, .26), vidrio_panel=(.09, .10, .26, .52)),
 }
+# Lo que cambia con cada fondo del cristal
+WALL_COLORS = {
+    "aurora": {},
+    "atardecer": dict(fondillo=(.29, .06, .22, 1), vidrio_chismoso=(.31, .05, .20, .30), vidrio_panel=(.31, .08, .23, .54),
+                      color_presumido=(1, .82, .36, 1), letra_del_presumido=(.23, .08, 0, 1)),
+    "medianoche": dict(fondillo=(.04, .05, .09, 1), vidrio_chismoso=(.08, .10, .18, .26), vidrio_panel=(.08, .09, .16, .54),
+                       color_presumido=(.56, .78, 1, 1), letra_del_presumido=(.02, .09, .18, 1)),
+}
+THEME_NAMES = {"dark": "oscuro", "light": "claro", "cristal": "cristal"}
 
 
 class RButton(Button):
     """Botón de esquinas redondeadas (el de Kivy es un rectángulo plano)."""
 
-    def __init__(self, fill, **kw):
+    def __init__(self, fill, radius=None, **kw):
         kw.setdefault("font_size", dp(15))
         super().__init__(background_normal="", background_down="", background_color=(0, 0, 0, 0), **kw)
         with self.canvas.before:
             self._fill = Color(*fill)
-            self._rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)])
+            self._rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[radius or dp(10)])
         self.bind(pos=self._sync, size=self._sync, state=self._press)
 
     def paint(self, fill, color):
@@ -144,9 +164,9 @@ class Bar(Widget):
         super().__init__(size_hint_y=None, height=dp(8), **kw)
         self.value = 0
         with self.canvas.before:
-            Color(*theme["btn"])
+            Color(*((0, 0, .12, .3) if "pared_loca" in theme else theme["boton_gordito"]))
             self._back = RoundedRectangle(radius=[dp(4)])
-            Color(*theme["accent"])
+            Color(*((1, 1, 1, 1) if "pared_loca" in theme else theme["color_presumido"]))
             self._front = RoundedRectangle(radius=[dp(4)])
         self.bind(pos=self._sync, size=self._sync)
 
@@ -296,8 +316,35 @@ class Bubble(Wrap):
         return True
 
 
+class KindSwitch(BoxLayout):
+    """Música | Video en cristal: una sola pieza de vidrio con una cápsula que se desliza hasta lo elegido."""
+
+    def __init__(self, theme, **kw):
+        super().__init__(size_hint_y=None, height=dp(48), padding=dp(4), **kw)
+        self.right_side = False
+        cristal.Vidrio(self, theme)
+        with self.canvas.before:
+            Color(1, 1, 1, .30)
+            self._pill = RoundedRectangle(radius=[dp(20)])
+        self.bind(pos=self._sync, size=self._sync)
+
+    def _place(self):
+        width = (self.width - dp(8)) / 2
+        return (self.x + dp(4) + (width if self.right_side else 0), self.y + dp(4)), (width, self.height - dp(8))
+
+    def _sync(self, *_):
+        Animation.cancel_all(self._pill)
+        self._pill.pos, self._pill.size = self._place()
+
+    def choose(self, right_side):
+        if right_side != self.right_side:
+            self.right_side = right_side
+            Animation.cancel_all(self._pill)
+            Animation(pos=self._place()[0], d=.35, t="out_back").start(self._pill)
+
+
 class Card(BoxLayout):
-    def __init__(self, color, **kw):
+    def __init__(self, theme, **kw):
         kw.setdefault("orientation", "vertical")
         kw.setdefault("size_hint_y", None)
         kw.setdefault("padding", dp(10))
@@ -305,8 +352,8 @@ class Card(BoxLayout):
         super().__init__(**kw)
         self.bind(minimum_height=self.setter("height"))
         with self.canvas.before:
-            Color(*color)
-            self._rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)])
+            Color(*theme["tarjetota"])
+            self._rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[theme["esquina_sin_filo"]])
         self.bind(pos=self._sync, size=self._sync)
 
     def _sync(self, *_):
@@ -315,19 +362,21 @@ class Card(BoxLayout):
 
 class JobCard(Card):
     def __init__(self, app, job):
-        super().__init__(app.t["card"])
+        super().__init__(app.t)
+        if "pared_loca" in app.t and job.package is None:  # dentro de un paquete ya hay vidrio
+            cristal.Vidrio(self, app.t)
         self.app, self.job = app, job
         row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
-        self.check = CheckBox(active=job.include, size_hint_x=None, width=dp(34), color=app.t["accent"])
+        self.check = CheckBox(active=job.include, size_hint_x=None, width=dp(34), color=app.t["letrota" if "pared_loca" in app.t else "color_presumido"])
         self.check.bind(active=lambda _w, v: setattr(job, "include", v))
         row.add_widget(self.check)
-        self.title = Line(height=44, color=app.t["fg"], font_size=dp(15), bold=True)
+        self.title = Line(height=44, color=app.t["letrota"], font_size=dp(15), bold=True)
         row.add_widget(self.title)
-        remove = RButton(app.t["btn"], text="X", size_hint_x=None, width=dp(44), color=app.t["fg"])
+        remove = RButton(app.t["boton_gordito"], radius=app.t["esquina_sin_filo"], text="X", size_hint_x=None, width=dp(44), color=app.t["letrota"])
         remove.bind(on_release=lambda *_: app.ctl.remove(job))
         row.add_widget(remove)
         self.add_widget(row)
-        self.info = Line(color=app.t["muted"], font_size=dp(12))
+        self.info = Line(color=app.t["letrita_timida"], font_size=dp(12))
         self.bar = Bar(app.t)
         self.add_widget(self.info)
         self.add_widget(self.bar)
@@ -355,18 +404,20 @@ class JobCard(Card):
             if j.status == M.DONE and j.note:
                 info += " · " + j.note
         self.info.text = info
-        self.info.color = t["error"] if j.status == M.ERROR else (t["ok"] if j.status == M.DONE else t["muted"])
+        self.info.color = t["ya_valio"] if j.status == M.ERROR else (t["ya_quedo"] if j.status == M.DONE else t["letrita_timida"])
         self.bar.set(100 if j.status == M.DONE else j.progress)
 
 
 class PackageCard(Card):
     def __init__(self, app, package):
-        super().__init__(app.t["card"])
+        super().__init__(app.t)
+        if "pared_loca" in app.t:
+            cristal.Vidrio(self, app.t)
         self.app, self.package = app, package
-        self.head = RButton(app.t["btn"], text="", size_hint_y=None, height=dp(44), color=app.t["fg"])
+        self.head = RButton(app.t["boton_gordito"], radius=app.t["esquina_sin_filo"], text="", size_hint_y=None, height=dp(44), color=app.t["letrota"])
         self.head.bind(on_release=self._toggle)
         self.add_widget(self.head)
-        self.info = Line(color=app.t["muted"], font_size=dp(12))
+        self.info = Line(color=app.t["letrita_timida"], font_size=dp(12))
         self.add_widget(self.info)
         self.children_cards = []
         self.update()
@@ -416,10 +467,11 @@ class YTLoaderApp(App):
         bridge.prepare_progress()
         self._background = False
         self._completed = []  # tandas completas aún sin anunciar: se anuncian juntas cuando no queda nada
-        self.t = THEMES[self.ctl.settings["theme"]]
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None
         self._auto = []  # enlaces compartidos que se descargan solos en cuanto se leen sus datos
         self.container = FloatLayout()
+        self.wall = None  # la foto de detrás, solo en cristal
+        self._load_theme()
         self.companion = self.bubble = self._hush = self._sound = None
         self._robots = []  # los que se están moviendo
         self._spot = (1, 0)  # dónde está el compañero: 0-1 de izquierda a derecha y de abajo arriba
@@ -464,12 +516,12 @@ class YTLoaderApp(App):
         t = self.t
         self.welcome = Carousel(direction="right", loop=False)
         self._leave_companion()
-        self.folder_text = Wrap(text="", color=t["muted"], font_size=dp(14), halign="center")
+        self.folder_text = Wrap(text="", color=t["letrita_timida"], font_size=dp(14), halign="center")
         self._paint_folder()
-        dark = self.ctl.settings["theme"] == "dark"
+        theme = self.ctl.settings["theme"]
         themes = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
-        themes.add_widget(self._button("Oscuro", lambda: self._welcome_theme("dark"), primary=dark))
-        themes.add_widget(self._button("Claro", lambda: self._welcome_theme("light"), primary=not dark))
+        for name, label in THEME_NAMES.items():
+            themes.add_widget(self._button(label.capitalize(), lambda n=name: self._welcome_theme(n), primary=name == theme))
         chosen = self.ctl.settings["companion"]
         pair = BoxLayout(size_hint_y=None, height=dp(170), spacing=dp(8))
         names = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
@@ -491,7 +543,7 @@ class YTLoaderApp(App):
             slide = BoxLayout(orientation="vertical", padding=(dp(28), 0), spacing=dp(14))
             slide.add_widget(Widget())
             if picture:
-                image = Image(source=os.path.join(os.path.dirname(self.icon), f"bienvenida_{picture}.png"), color=t["accent"], mipmap=True)
+                image = Image(source=os.path.join(os.path.dirname(self.icon), f"bienvenida_{picture}.png"), color=t["color_presumido"], mipmap=True)
             elif picture is None:
                 image = pair
             elif logo.PI:
@@ -502,8 +554,8 @@ class YTLoaderApp(App):
                 image.fit_mode, image.size_hint_y, image.height = "contain", None, dp(120)
             slide.add_widget(image)
             slide.add_widget(Widget(size_hint_y=None, height=dp(6)))
-            slide.add_widget(Wrap(text=title, bold=True, color=t["fg"], font_size=dp(24), halign="center"))
-            slide.add_widget(Wrap(text=text, color=t["muted"], font_size=dp(16), halign="center"))
+            slide.add_widget(Wrap(text=title, bold=True, color=t["letrota"], font_size=dp(24), halign="center"))
+            slide.add_widget(Wrap(text=text, color=t["letrita_timida"], font_size=dp(16), halign="center"))
             for widget in extra:
                 slide.add_widget(widget)
             slide.add_widget(Widget())
@@ -512,7 +564,7 @@ class YTLoaderApp(App):
         root = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(10))
         root.add_widget(self.welcome)
         bar = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(10))
-        self.skip_btn = self._button("Saltar", self.close_welcome, size_hint_x=None, width=dp(110))
+        self.skip_btn = self._button("Saltar", self.close_welcome, glass=True, size_hint_x=None, width=dp(110))
         self.next_btn = self._button("", self._welcome_next, primary=True, size_hint_x=None, width=dp(110))
         self.dots = [Dot() for _ in self.welcome.slides]
         bar.add_widget(self.skip_btn)
@@ -531,7 +583,7 @@ class YTLoaderApp(App):
     def _paint_welcome(self):
         page, last = self.welcome.index or 0, len(self.dots) - 1
         for n, dot in enumerate(self.dots):
-            dot.paint(self.t["accent"] if n == page else self.t["btn"])
+            dot.paint(self.t["color_presumido"] if n == page else self.t["boton_gordito"])
         self.next_btn.text = "Empezar" if page == last else "Siguiente"
         self.skip_btn.disabled = page == last
         self.skip_btn.opacity = 0 if page == last else 1
@@ -548,7 +600,7 @@ class YTLoaderApp(App):
     def _welcome_theme(self, theme):
         if theme != self.ctl.settings["theme"]:
             page = self.welcome.index
-            self.toggle_theme()
+            self.set_theme(theme)
             self.show_welcome(page)
 
     def _welcome_companion(self, who):
@@ -665,53 +717,67 @@ class YTLoaderApp(App):
         self.say(companero.OTRO if key == "companion" else companero.AQUI.format(self.companion_name), "Saludar")
 
     # ------------------------------------------------------------ interfaz
-    def _button(self, text, callback, primary=False, **kw):
+    def _glass(self, widget, radius=None, panel=False):
+        """Le pone vidrio detrás; en los otros temas no hace nada."""
+        if self.wall:
+            cristal.Vidrio(widget, self.t, radius, panel)
+        return widget
+
+    def _button(self, text, callback, primary=False, glass=False, **kw):
+        """glass: pieza suelta sobre el fondo. Los de dentro de una tarjeta o un diálogo son un brillo sobre su vidrio."""
         t = self.t
-        b = RButton(t["accent"] if primary else t["btn"], text=text, bold=primary,
-                    color=t["accent_fg"] if primary else t["fg"], **kw)
+        glass = glass and self.wall and not primary
+        fill = (0, 0, 0, 0) if glass else t["color_presumido"] if primary else t["boton_gordito"]
+        b = RButton(fill, radius=dp(22) if self.wall else None, text=text, bold=primary,
+                    color=t["letra_del_presumido"] if primary else t["letrota"], **kw)
+        if glass:
+            self._glass(b, dp(23))
         b.bind(on_release=lambda *_: callback())
         return b
 
     def _build_ui(self):
         t = self.t
-        Window.clearcolor = t["bg"]
+        Window.clearcolor = t["fondillo"]
         root = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(10))
-        head = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(10))
+        head = BoxLayout(size_hint_y=None, height=dp(48 if self.wall else 36), spacing=dp(10))
         if logo.PI:
             self.logo_image = Image(texture=to_texture(self.build_logo(self.ctl.settings["logo"], 128)), fit_mode="contain", size_hint_x=None, width=dp(36))
         else:
             self.logo_image = Image(source=self.icon, fit_mode="contain", size_hint_x=None, width=dp(36))
         head.add_widget(self.logo_image)
-        head.add_widget(Line(text="YTLoader", font_size=dp(22), bold=True, color=t["accent"], height=36))
+        head.add_widget(Line(text="YTLoader", font_size=dp(22), bold=True, color=t["letrota" if self.wall else "color_presumido"], height=48 if self.wall else 36))
         gear = LogoButton("Ajustes", source=os.path.join(os.path.dirname(self.icon), "ajustes.png"), mipmap=True,
-                          color=t["fg"], size_hint_x=None, width=dp(48))
+                          color=t["letrota"], size_hint_x=None, width=dp(48))
+        self._glass(gear, dp(24))
         gear.bind(on_release=lambda *_: self.show_settings())
         head.add_widget(gear)
         root.add_widget(head)
 
         row = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(6))
         self.url = TextInput(multiline=False, hint_text="Pega un enlace", background_normal="", background_active="",
-                             padding=(dp(12), dp(13)), font_size=dp(15),
-                             background_color=t["field"], foreground_color=t["fg"], hint_text_color=t["muted"],
-                             cursor_color=t["accent"], write_tab=False)
+                             padding=(dp(18 if self.wall else 12), dp(13)), font_size=dp(15),
+                             background_color=t["pega_aqui"], foreground_color=t["letrota"], hint_text_color=t["letrita_timida"],
+                             cursor_color=t["color_presumido"], write_tab=False)
+        self._glass(self.url, dp(23))
         self.url.bind(on_text_validate=lambda *_: self.add_from_field())
         row.add_widget(self.url)
-        row.add_widget(self._button("Pegar", self.paste, size_hint_x=None, width=dp(72)))
+        row.add_widget(self._button("Pegar", self.paste, glass=True, size_hint_x=None, width=dp(72)))
         row.add_widget(self._button("Añadir", self.add_from_field, primary=True, size_hint_x=None, width=dp(78)))
         root.add_widget(row)
 
-        mode = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        mode = KindSwitch(t) if self.wall else BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        self.mode_row = mode
         self.music_btn = self._button("Música", lambda: self.set_kind("music"))
         self.video_btn = self._button("Video", lambda: self.set_kind("video"))
         mode.add_widget(self.music_btn)
         mode.add_widget(self.video_btn)
-        self.quality_btn = self._button("", self.cycle_quality, size_hint_y=None, height=dp(44))
+        self.quality_btn = self._button("", self.cycle_quality, glass=True, size_hint_y=None, height=dp(44))
         root.add_widget(mode)
         root.add_widget(self.quality_btn)
         self._paint_mode()
 
         self.global_bar = Bar(t)
-        self.global_text = Line(text="", color=t["muted"], font_size=dp(12))
+        self.global_text = Line(text="", color=t["letrita_timida"], font_size=dp(12))
         root.add_widget(self.global_bar)
         root.add_widget(self.global_text)
 
@@ -722,11 +788,18 @@ class YTLoaderApp(App):
         root.add_widget(scroll)
 
         bar = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(6))
+        if self.wall:
+            bar.height, bar.padding, bar.spacing = dp(58), dp(6), 0
+            self._glass(bar, dp(29))
         bar.add_widget(self._button("Iniciar", self.start, primary=True))
         self.pause_btn = self._button("Pausar", self.pause_or_resume)
         bar.add_widget(self.pause_btn)
         bar.add_widget(self._button("Detener", self.stop_downloads))
         bar.add_widget(self._button("Más", self.show_menu, size_hint_x=None, width=dp(70)))
+        if self.wall:  # sobre el vidrio de la barra van solo las letras
+            for button in bar.children:
+                if button.text != "Iniciar":
+                    button.paint((0, 0, 0, 0), t["letrota"])
         root.add_widget(bar)
         self._leave_companion()
         self.container.clear_widgets()
@@ -739,7 +812,13 @@ class YTLoaderApp(App):
         t = self.t
         kind = self.ctl.settings["kind"]
         for btn, own in ((self.music_btn, "music"), (self.video_btn, "video")):
-            btn.paint(t["accent"] if own == kind else t["btn"], t["accent_fg"] if own == kind else t["fg"])
+            if self.wall:
+                btn.paint((0, 0, 0, 0), t["letrota"])
+                btn.bold = own == kind
+            else:
+                btn.paint(t["color_presumido"] if own == kind else t["boton_gordito"], t["letra_del_presumido"] if own == kind else t["letrota"])
+        if self.wall:
+            self.mode_row.choose(kind == "video")
         table = MUSIC_QUALITIES if kind == "music" else VIDEO_QUALITIES
         self.quality_btn.text = "Calidad: " + table[self.ctl.quality_for(kind)]
 
@@ -786,7 +865,7 @@ class YTLoaderApp(App):
         options.bind(minimum_height=options.setter("height"))
 
         def mark(btn, on):
-            btn.paint(t["accent"] if on else t["btn"], t["accent_fg"] if on else t["fg"])
+            btn.paint(t["color_presumido"] if on else t["boton_gordito"], t["letra_del_presumido"] if on else t["letrota"])
 
         def pick(key, value):
             choice[key] = value
@@ -802,14 +881,14 @@ class YTLoaderApp(App):
                 options.add_widget(row)
 
         def hint(text):
-            options.add_widget(Wrap(text=text, color=t["muted"], font_size=dp(13)))
+            options.add_widget(Wrap(text=text, color=t["letrita_timida"], font_size=dp(13)))
 
         def add_cover_row():
-            options.add_widget(Line(height=26, text="Carátula", color=t["fg"], font_size=dp(14)))
+            options.add_widget(Line(height=26, text="Carátula", color=t["letrota"], font_size=dp(14)))
             add_choices("cover", [(True, "Con carátula"), (False, "Sin carátula")])
 
         def add_subs_rows():
-            options.add_widget(Line(height=26, text="Subtítulos con IA (Whisper)", color=t["fg"], font_size=dp(14)))
+            options.add_widget(Line(height=26, text="Subtítulos con IA (Whisper)", color=t["letrota"], font_size=dp(14)))
             add_choices("subs", [("", "No"), ("base", "Rápido"), ("small", "Preciso")], columns=3)
             model = choice["subs"]
             if model:
@@ -824,7 +903,7 @@ class YTLoaderApp(App):
             mark(music, kind == "music")
             options.clear_widgets()
             if kind == "music" and not self.ctl.engine.ffmpeg:
-                options.add_widget(Wrap(text="Se guarda el audio original, sin convertir.", color=t["muted"], font_size=dp(14)))
+                options.add_widget(Wrap(text="Se guarda el audio original, sin convertir.", color=t["letrita_timida"], font_size=dp(14)))
                 add_cover_row()
                 return
             items = list((MUSIC_QUALITIES if kind == "music" else VIDEO_QUALITIES).items())
@@ -834,7 +913,7 @@ class YTLoaderApp(App):
                 return
             if choice["video"] in ("4320", "2160"):
                 hint("Pesa mucho y no todos los celulares lo reproducen.")
-            options.add_widget(Line(height=26, text="Fluidez (hasta)", color=t["fg"], font_size=dp(14)))
+            options.add_widget(Line(height=26, text="Fluidez (hasta)", color=t["letrota"], font_size=dp(14)))
             add_choices("fps", list(FPS_OPTIONS.items()), columns=3)
             if choice["fps"] == "120":
                 hint("Solo si el video los tiene; YouTube llega a 60.")
@@ -845,9 +924,9 @@ class YTLoaderApp(App):
         music = self._button(f"Música {self.audio_name()}", lambda: pick("kind", "music"))
         kinds.add_widget(video)
         kinds.add_widget(music)
-        box.add_widget(Line(text=urls[0] if len(urls) == 1 else f"{len(urls)} enlaces", color=t["muted"], font_size=dp(13)))
+        box.add_widget(Line(text=urls[0] if len(urls) == 1 else f"{len(urls)} enlaces", color=t["letrita_timida"], font_size=dp(13)))
         box.add_widget(kinds)
-        box.add_widget(Line(text="Calidad", color=t["fg"], font_size=dp(14)))
+        box.add_widget(Line(text="Calidad", color=t["letrota"], font_size=dp(14)))
         box.add_widget(options)
         paint()
 
@@ -924,11 +1003,32 @@ class YTLoaderApp(App):
         else:
             self.ctl.resume()
 
-    def toggle_theme(self):
-        self.ctl.settings["theme"] = "light" if self.ctl.settings["theme"] == "dark" else "dark"
+    def _load_theme(self):
+        cfg = self.ctl.settings
+        if self.wall:
+            self.wall.quitar()
+            self.wall = None
+        self.t = THEMES[cfg["theme"]]
+        if cfg["theme"] == "cristal":
+            self.wall = cristal.Pared(self.container, cfg["wall"])
+            self.t = dict(self.t, **WALL_COLORS[cfg["wall"]], pared_loca=self.wall)
+
+    def set_theme(self, theme):
+        self.ctl.settings["theme"] = theme
         self.ctl.save_settings()
-        self.t = THEMES[self.ctl.settings["theme"]]
+        self._load_theme()
         self._build_ui()
+
+    def toggle_theme(self):
+        names = list(THEMES)
+        self.set_theme(names[(names.index(self.ctl.settings["theme"]) + 1) % len(names)])
+        self.show_settings()  # se reabre para ver el cambio
+
+    def cycle_wall(self):
+        names = list(cristal.PAREDES)
+        self.ctl.settings["wall"] = names[(names.index(self.ctl.settings["wall"]) + 1) % len(names)]
+        self.set_theme("cristal")
+        self.show_settings()
 
     def toggle_cover(self):
         """Vale para lo que se añada a partir de ahora."""
@@ -973,7 +1073,8 @@ class YTLoaderApp(App):
             (f"Fluidez del video: hasta {cfg['fps']} fps", self.cycle_fps),
             ("Carpeta de la música: " + (cfg["music_folder"].get("name") or bridge.default_music_name()), self.show_music_folder),
             ("Carátula en la música: " + ("sí" if cfg["music_cover"] else "no"), self.toggle_cover),
-            ("Tema: " + ("oscuro" if cfg["theme"] == "dark" else "claro"), self.toggle_theme)] + (
+            ("Tema: " + THEME_NAMES[cfg["theme"]], self.toggle_theme)] + (
+            [("Fondo del cristal: " + cristal.PAREDES[cfg["wall"]], self.cycle_wall)] if self.wall else []) + (
             [("Logo de la app", self.show_logo)] if logo.PI else []) + (
             [("Motor: " + ENGINES[cfg["engine"]], self.toggle_engine)] if self.has_mds else []) + [
             (f"Compañero: {self.companion_name}" + ("" if cfg["companion_on"] else " (oculto)"), self.show_companion),
@@ -1057,8 +1158,8 @@ class YTLoaderApp(App):
             return
         t = self.t
         name = TextInput(text=suggested, multiline=False, size_hint_y=None, height=dp(46), padding=(dp(12), dp(13)), font_size=dp(15),
-                         background_normal="", background_active="", background_color=t["field"], foreground_color=t["fg"],
-                         cursor_color=t["accent"], write_tab=False)
+                         background_normal="", background_active="", background_color=t["pega_aqui"], foreground_color=t["letrota"],
+                         cursor_color=t["color_presumido"], write_tab=False)
 
         def save():
             title = lista.nombre_seguro(name.text, "Mi lista")
@@ -1089,9 +1190,9 @@ class YTLoaderApp(App):
             preview.texture = to_texture(self.build_logo(sel, 192))
             name.text = sel["nombre"]
             for button, on in marks:
-                button.paint(t["accent"] if on() else t["btn"], t["accent_fg"] if on() else t["fg"])
+                button.paint(t["color_presumido"] if on() else t["boton_gordito"], t["letra_del_presumido"] if on() else t["letrota"])
             for thumb, item in thumbs:
-                thumb.mark(t["accent"] if sel["id"] == item["id"] else (0, 0, 0, 0))
+                thumb.mark(t["color_presumido"] if sel["id"] == item["id"] else (0, 0, 0, 0))
                 if shapes:
                     thumb.texture = to_texture(self.build_logo(dict(item, forma=sel["forma"]), 80))
 
@@ -1112,7 +1213,7 @@ class YTLoaderApp(App):
             refresh()
 
         def title(text):
-            box.add_widget(Line(height=26, text=text, color=t["fg"], font_size=dp(14)))
+            box.add_widget(Line(height=26, text=text, color=t["letrota"], font_size=dp(14)))
 
         def choices(items, columns):
             """items: (texto, acción, ¿está elegido?)"""
@@ -1146,7 +1247,7 @@ class YTLoaderApp(App):
 
         top = BoxLayout(size_hint_y=None, height=dp(100), spacing=dp(12))
         preview = Image(fit_mode="contain", size_hint_x=None, width=dp(100))
-        name = Wrap(text="", color=t["fg"], font_size=dp(16), size_hint_y=1, valign="middle")
+        name = Wrap(text="", color=t["letrota"], font_size=dp(16), size_hint_y=1, valign="middle")
         top.add_widget(preview)
         top.add_widget(name)
         box.add_widget(top)
@@ -1185,7 +1286,7 @@ class YTLoaderApp(App):
                 [("Editar dibujo" if has_drawing else "Dibujar", draw, lambda: False)], 3)
         box.add_widget(Wrap(text="En el menú de apps, Android solo permite las plantillas, y cada celular pone su forma. "
                                  "Un logo personalizado se ve dentro de la app y en el acceso directo.",
-                            color=t["muted"], font_size=dp(13)))
+                            color=t["letrita_timida"], font_size=dp(13)))
         refresh(shapes=True)
         buttons = [("Aplicar", lambda: self.apply_logo(sel))]
         if bridge.can_pin():
@@ -1216,7 +1317,7 @@ class YTLoaderApp(App):
         def paint():
             for key, button in tools.items():
                 on = drawing.herramienta == key
-                button.paint(t["accent"] if on else t["btn"], t["accent_fg"] if on else t["fg"])
+                button.paint(t["color_presumido"] if on else t["boton_gordito"], t["letra_del_presumido"] if on else t["letrota"])
             size.text = f"Grosor {drawing.grosor}"
             pad.refresh()
 
@@ -1247,7 +1348,7 @@ class YTLoaderApp(App):
         add_row(row[4:])
         add_row([self._button("Deshacer", lambda: run(drawing.deshacer)), self._button("Rehacer", lambda: run(drawing.rehacer)),
                  self._button("Borrar todo", lambda: run(drawing.limpiar))])
-        box.add_widget(Line(text="Lo blanco es el símbolo; luego se pinta del color que elijas.", color=t["muted"], font_size=dp(12)))
+        box.add_widget(Line(text="Lo blanco es el símbolo; luego se pinta del color que elijas.", color=t["letrita_timida"], font_size=dp(12)))
         paint()
 
         def save():
@@ -1316,7 +1417,7 @@ class YTLoaderApp(App):
         inner = BoxLayout(orientation="vertical", size_hint_y=None, height=0, spacing=dp(4))
         inner.bind(minimum_height=inner.setter("height"))
         for line in lines:
-            inner.add_widget(Wrap(text=line, color=t["fg"], font_size=dp(14)))
+            inner.add_widget(Wrap(text=line, color=t["letrota"], font_size=dp(14)))
         if extra is not None:
             inner.add_widget(extra)
         scroll.add_widget(inner)
@@ -1327,7 +1428,11 @@ class YTLoaderApp(App):
                         height=dp(50 * len(buttons) - 6 if vertical else 44))
         state = {"chosen": False}
         popup = Popup(title=title, content=body, size_hint=(0.92, None), auto_dismiss=False, background="",
-                      background_color=t["card"], separator_color=t["accent"], title_color=t["accent"], title_size=dp(18))
+                      background_color=t["tarjetota"], separator_color=t["color_presumido"], title_color=t["color_presumido"], title_size=dp(18))
+        if self.wall:
+            popup.background_color, popup.overlay_color = (0, 0, 0, 0), (.02, .03, .12, .4)
+            popup.title_color = t["letrota"]
+            self._glass(popup.children[0], dp(32), panel=True)  # children[0] = título y contenido, del tamaño del diálogo
 
         def fit(*_):  # tan alto como su contenido, sin salirse de la pantalla
             popup.height = min(inner.height + row.height + (fixed.height + dp(8) if fixed is not None else 0) + dp(100), Window.height * 0.9)

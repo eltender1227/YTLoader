@@ -3,6 +3,7 @@ import sys, types
 
 class _Ctx:
     def __enter__(self): return self
+    def remove(self, item): pass
     def __exit__(self, *a): return False
 class _Canvas:
     before = _Ctx()
@@ -18,6 +19,8 @@ class W:
     def clear_widgets(self): self.children.clear()
     def bind(self, **kw):
         for k, v in kw.items(): self._b.setdefault(k, []).append(v)
+    def unbind(self, **kw):
+        for k, v in kw.items(): self._b[k].remove(v)
     def setter(self, name): return lambda *a: setattr(self, name, a[-1])
     def fire(self, ev, *a):
         for cb in list(self._b.get(ev, [])): cb(self, *a)
@@ -34,6 +37,7 @@ class Carousel(W):
     def load_previous(self): self._go(self.index - 1)
 class Popup(W):
     opened = []
+    def __init__(self, **kw): super().__init__(**kw); self.children = [W()]
     def open(self): Popup.opened.append(self)
     def dismiss(self): self.fire("on_dismiss")
 class _Clock:
@@ -50,13 +54,18 @@ class App:
 
 def install():
     mods = {n: types.ModuleType(n) for n in (
-        "kivy", "kivy.app", "kivy.clock", "kivy.core", "kivy.core.clipboard", "kivy.core.window", "kivy.graphics", "kivy.graphics.texture", "kivy.metrics", "kivy.uix.behaviors", "kivy.uix.image", "kivy.uix.floatlayout", "kivy.core.image",
+        "kivy", "kivy.app", "kivy.clock", "kivy.core", "kivy.core.clipboard", "kivy.core.window", "kivy.graphics", "kivy.graphics.texture", "kivy.graphics.context_instructions", "kivy.graphics.shader", "kivy.animation", "kivy.metrics", "kivy.uix.behaviors", "kivy.uix.image", "kivy.uix.floatlayout", "kivy.core.image",
         "kivy.uix", "kivy.uix.boxlayout", "kivy.uix.button", "kivy.uix.carousel", "kivy.uix.checkbox", "kivy.uix.label", "kivy.uix.popup",
         "kivy.uix.scrollview", "kivy.uix.textinput", "kivy.uix.widget")}
     mods["kivy.app"].App = App
     clock = _Clock(); mods["kivy.clock"].Clock = clock
     mods["kivy.core.clipboard"].Clipboard = types.SimpleNamespace(paste=lambda: "https://youtu.be/dQw4w9WgXcQ")
     window = _Window(); mods["kivy.core.window"].Window = window
+    mods["kivy.graphics"].Rectangle = mods["kivy.graphics"].Line = mods["kivy.graphics.context_instructions"].BindTexture = lambda **kw: types.SimpleNamespace(**kw)
+    mods["kivy.graphics.context_instructions"].ChangeState = lambda **kw: types.SimpleNamespace(changes=kw)
+    mods["kivy.graphics.shader"].Shader = lambda vs, fs: types.SimpleNamespace(success=1)
+    window.render_context = type("RC", (dict,), {"shader": types.SimpleNamespace()})()
+    mods["kivy.animation"].Animation = type("Animation", (), {"__init__": lambda self, **kw: None, "start": lambda self, w: None, "cancel_all": staticmethod(lambda w: None)})
     mods["kivy.graphics"].Color = lambda *a: types.SimpleNamespace(rgba=a)
     mods["kivy.graphics"].RoundedRectangle = lambda **kw: types.SimpleNamespace(**kw)
     mods["kivy.graphics.texture"].Texture = types.SimpleNamespace(create=lambda size, colorfmt: types.SimpleNamespace(
@@ -68,7 +77,7 @@ def install():
                      ("textinput", "TextInput"), ("widget", "Widget")):
         setattr(mods[f"kivy.uix.{mod}"], cls, Popup if cls == "Popup" else W)
     mods["kivy.core.image"].Image = lambda path: types.SimpleNamespace(texture=types.SimpleNamespace(
-        path=open(path, "rb").name, height=720, get_region=lambda *a: a))
+        path=open(path, "rb").name, height=720, size=(720, 1560), get_region=lambda *a: a))
     mods["kivy.uix.carousel"].Carousel = Carousel
     sys.modules.update(mods)
     return clock, window

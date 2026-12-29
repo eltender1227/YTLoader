@@ -148,6 +148,10 @@ with tempfile.TemporaryDirectory() as td:
     print("== 7. Tema y calidad ==")
     before = main_app.ctl.settings["theme"]; main_app.toggle_theme()
     check(main_app.ctl.settings["theme"] != before and window.clearcolor == main.THEMES[main_app.ctl.settings["theme"]]["bg"], "alternar tema reconstruye la interfaz")
+    main_app._popup = None; main_app.set_theme("cristal"); wall = main_app.wall
+    check(wall and window.render_context["pared_medida"][1] < 0 and main_app.url.placa, "cristal: foto de fondo y vidrio en el campo")
+    main_app.cycle_wall(); check(main_app.ctl.settings["wall"] == "atardecer" and main_app.wall is not wall, "el fondo del cristal rota y se guarda"); main_app._popup = None
+    main_app.toggle_theme(); check(main_app.ctl.settings["theme"] == "dark" and main_app.wall is None, "al salir de cristal se quita la foto"); main_app._popup = None
     q = main_app.quality_btn.text; main_app.cycle_quality(); check(main_app.quality_btn.text != q, "la calidad rota y se guarda")
     check(Path(main_app.user_data_dir, "settings.json").exists(), "ajustes escritos en el almacenamiento de la app")
 
