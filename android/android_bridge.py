@@ -281,6 +281,14 @@ def default_music_name() -> str:
         return "la carpeta de la app"
 
 
+def default_video_name() -> str:
+    """Lo mismo que default_music_name, para los videos."""
+    try:
+        return "Películas/YTLoader" if not IS_ANDROID or _sdk() >= 29 else "la carpeta de la app"
+    except Exception:
+        return "la carpeta de la app"
+
+
 def tree_name(authority: str, ident: str) -> str:
     """Nombre legible de una carpeta elegida: «primary:Music/Rock» -> «Music/Rock»."""
     volume, colon, path = ident.partition(":")

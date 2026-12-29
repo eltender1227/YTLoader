@@ -24,7 +24,7 @@ from .options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
 DEFAULT_SETTINGS = {"theme": "dark", "wall": "aurora", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60", "logo": {},
-                    "download_dir": "", "music_folder": {}, "welcome_done": False,
+                    "download_dir": "", "music_folder": {}, "video_folder": {}, "welcome_done": False,
                     "companion": "ytlbot", "companion_on": True, "companion_voice": True, "engine": "classic"}
 ENGINES = {"classic": "clásico (yt-dlp)", "ytl-mds": "ytl-mds (experimental)"}
 
@@ -91,9 +91,10 @@ class Controller:
                     for key in ("companion_on", "companion_voice"):
                         if isinstance(saved.get(key), bool):
                             data[key] = saved[key]
-                    folder = saved.get("music_folder")
-                    if isinstance(folder, dict) and all(isinstance(folder.get(k), str) and folder[k] for k in ("uri", "name")):
-                        data["music_folder"] = {"uri": folder["uri"], "name": folder["name"]}
+                    for key in ("music_folder", "video_folder"):
+                        folder = saved.get(key)
+                        if isinstance(folder, dict) and all(isinstance(folder.get(k), str) and folder[k] for k in ("uri", "name")):
+                            data[key] = {"uri": folder["uri"], "name": folder["name"]}
                     if isinstance(saved.get("download_dir"), str):
                         data["download_dir"] = saved["download_dir"]
             except (OSError, ValueError):
