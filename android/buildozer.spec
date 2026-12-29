@@ -5,7 +5,7 @@ package.domain = org.ytloader
 source.dir = .
 source.include_exts = py,png,jpg,json,xml,mp3,txt
 source.exclude_dirs = tests, recipes, java, npu, libs, bin, .buildozer
-version = 0.4.3
+version = 0.4.4
 
 # yt-dlp y mutagen son Python puro. «ffmpeg» + «av_codecs» compilan ffmpeg con libshine (MP3) dentro del APK:
 # permite MP3 y video 1080p. Sin esas dos recetas la app sigue funcionando (música en M4A, video ya mezclado).

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import mds
-from .covers import embed_cover
+from .covers import embed_cover, why_missing
 from .files import discard_partials, real_size, unique_path
 from .models import Job
 from .options import VIDEO_QUALITIES, build_ydl_opts, mp3_bitrate, video_height
@@ -277,6 +277,9 @@ class DownloadEngine:
         job.validated = True
         if job.kind == "music" and not job.live and not own:  # ytl-mds ya puso las suyas
             job.cover_embedded = embed_cover(files[0], info, cover=job.cover, ffmpeg=self.ffmpeg)
+            if job.cover and not job.cover_embedded:
+                reason = f"Sin carátula: {why_missing(info, self.ffmpeg)}"
+                job.note = f"{job.note} · {reason}" if job.note else reason
         return "ok"
 
     def _fetch(self, yt, job: Job, folder: Path, control: Control, hook, logger: _Logger, notify, extra: dict) -> tuple[dict, list[str]]:

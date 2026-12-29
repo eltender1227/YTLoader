@@ -36,14 +36,22 @@ def candidate_urls(info: dict, any_format: bool = False) -> list[str]:
     return [u for u in urls if _host_allowed(u)]
 
 
+_last_error = ""  # por qué falló la última imagen, para poder contarlo en la app
+
+
 def _download(url: str, timeout: float = 15.0, limit: int = 3_000_000) -> bytes | None:
+    global _last_error
     try:
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (https + host permitido)
             data = response.read(limit + 1)
-        return data if 1000 < len(data) <= limit else None
-    except Exception:
-        return None
+        if 1000 < len(data) <= limit:
+            return data
+        _last_error = f"la imagen pesa {len(data)} bytes"
+    except Exception as exc:
+        _last_error = str(exc)[:120]
+        log.warning("No se pudo bajar la carátula %s: %s", url, exc)
+    return None
 
 
 def _square(data: bytes) -> bytes:
@@ -84,6 +92,13 @@ def _cover_data(info: dict, fetch, ffmpeg: str | None) -> bytes | None:
         if data.startswith(b"\xff\xd8") or not ffmpeg:
             return _square(data)
     return None
+
+
+def why_missing(info: dict, ffmpeg: str | None = None) -> str:
+    """Explicación corta para cuando se pidió carátula y no quedó."""
+    if not candidate_urls(info, any_format=bool(ffmpeg)):
+        return "la página no dio ninguna imagen que se pueda usar"
+    return _last_error or "no se pudo escribir en el archivo"
 
 
 def _embed_mp3(path: str, info: dict, data: bytes | None) -> bool:
