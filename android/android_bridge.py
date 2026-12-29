@@ -36,6 +36,24 @@ def default_download_dir() -> str:
     return os.path.join(os.path.expanduser("~"), "YTLoader_downloads")
 
 
+def _ffmpeg_libs(folder: str, links: str) -> str:
+    """
+    Carpeta con enlaces solo a las bibliotecas de ffmpeg. La carpeta completa de la app trae libcrypto y libssl, que
+    tapan las del sistema (se llaman igual) y pueden impedir que un programa arranque. Si falla, la carpeta completa.
+    """
+    try:
+        os.makedirs(links, exist_ok=True)
+        for name in os.listdir(links):
+            os.remove(os.path.join(links, name))  # al actualizar la app cambia la carpeta a la que apuntan
+        for name in os.listdir(folder):
+            if name.startswith(("libav", "libsw", "libshine", "libpostproc")):
+                os.symlink(os.path.join(folder, name), os.path.join(links, name))
+        return links
+    except OSError:
+        log.exception("No se pudieron enlazar las bibliotecas de ffmpeg")
+        return folder
+
+
 def find_ffmpeg() -> str | None:
     """
     ffmpeg incluido en el APK (receta de python-for-android). Android solo deja EJECUTAR archivos de la carpeta de
@@ -48,8 +66,9 @@ def find_ffmpeg() -> str | None:
         path = os.path.join(folder, "libffmpegbin.so")
         if not os.path.isfile(path):
             return None
-        old = os.environ.get("LD_LIBRARY_PATH", "")
-        os.environ["LD_LIBRARY_PATH"] = folder + (":" + old if old else "")  # libavcodec.so y compañía
+        libs = _ffmpeg_libs(folder, os.path.join(str(_activity().getFilesDir().getAbsolutePath()), "ffmpeg_libs"))
+        old = [p for p in os.environ.get("LD_LIBRARY_PATH", "").split(":") if p and p not in (folder, libs)]
+        os.environ["LD_LIBRARY_PATH"] = ":".join([libs] + old)  # libavcodec.so y compañía
         return path
     except Exception:
         log.exception("No se pudo localizar ffmpeg")

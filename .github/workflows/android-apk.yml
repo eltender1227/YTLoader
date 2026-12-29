@@ -99,9 +99,9 @@ jobs:
       - name: Comprobar que ffmpeg, Whisper, QuickJS y ytl-mds van dentro
         run: |
           for f in libffmpegbin.so libqjsbin.so libwhisperbin.so libwhisperfast.so libwhispernpu.so libggml-htp-v73.so; do unzip -l android/bin/*.apk | grep $f; done
-          # ffmpeg no debe arrastrar las bibliotecas de Android (en algunos celulares no arranca con ellas)
+          # ffmpeg no debe arrastrar las bibliotecas de Android ni libssl/libcrypto (con ellas no arranca en algunos celulares)
           unzip -o -q android/bin/*.apk 'lib/arm64-v8a/lib*' -d /tmp/libs
-          if readelf -d /tmp/libs/lib/arm64-v8a/lib{ffmpegbin,av,sw}*.so | grep -E 'lib(android|mediandk|camera2ndk)\.so'; then exit 1; fi
+          if readelf -d /tmp/libs/lib/arm64-v8a/lib{ffmpegbin,av,sw}*.so | grep -E 'NEEDED.*lib(android|mediandk|camera2ndk|ssl|crypto)\.so'; then exit 1; fi
           unzip -p android/bin/*.apk 'classes*.dex' | grep -a -c org/ytloader/Descargando
           unzip -p android/bin/*.apk assets/private.tar > /tmp/privado.tar
           tar tf /tmp/privado.tar > /tmp/privado.txt
