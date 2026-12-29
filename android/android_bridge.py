@@ -128,9 +128,14 @@ def use_certifi() -> None:
     """Android no expone sus certificados a Python: sin esto fallan las carátulas y la descarga de Whisper."""
     if IS_ANDROID:
         try:
+            import functools
+            import ssl
+
             import certifi
 
             os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+            # En algunos celulares OpenSSL no hace caso de SSL_CERT_FILE: se le indica el archivo también a urllib
+            ssl._create_default_https_context = functools.partial(ssl.create_default_context, cafile=certifi.where())
         except ImportError:
             log.warning("Falta certifi")
 
