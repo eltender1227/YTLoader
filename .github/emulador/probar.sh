@@ -16,12 +16,6 @@ w = wave.open("tono.wav", "wb"); w.setnchannels(2); w.setsampwidth(2); w.setfram
 w.writeframes(b"".join(struct.pack("<hh", *[int(9000 * math.sin(i * 440 * 6.283185 / 44100))] * 2) for i in range(44100 * 3))); w.close()
 P
 adb push tono.wav /data/local/tmp/tono.wav >/dev/null; adb shell chmod 644 /data/local/tmp/tono.wav
-en_app() { adb shell "run-as $APP sh -c 'LD_LIBRARY_PATH=$LIB $*'"; echo "  (código $?)"; }
-echo "== ffmpeg: codificadores"; en_app "$LIB/libffmpegbin.so -hide_banner -encoders 2>&1 | grep -iE \"mp3|CANNOT|error\""
-echo "== ffmpeg: convertir a MP3"; en_app "$LIB/libffmpegbin.so -y -nostdin -v error -i /data/local/tmp/tono.wav -c:a libshine -b:a 192k prueba.mp3 2>&1; wc -c prueba.mp3"
-adb shell "run-as $APP sh -c 'test -s prueba.mp3'" && echo "FFMPEG: BIEN" || { echo "FFMPEG: FALLA"; falla=1; }
-echo "== QuickJS"; en_app "$LIB/libqjsbin.so -e \"console.log(1+1)\" 2>&1"
-
 echo "== la app: compartir un enlace y descargar"
 # Una foto reducida dentro del registro, para verla sin bajar el artefacto
 mini() { python3 -c 'import base64,io,sys; from PIL import Image; im=Image.open(sys.argv[1]).convert("RGB"); im.thumbnail((360,800)); b=io.BytesIO(); im.save(b,"JPEG",quality=60); print("FOTO", sys.argv[2], base64.b64encode(b.getvalue()).decode())' "capturas/$1.png" "$1"; }
@@ -61,6 +55,16 @@ P
   grep -E 'WARNING|ERROR|Traceback|Exception' capturas/registro-$n.txt | grep -v extracting | tail -15 | cut -c1-600
   bajo="$(canciones)"; [ -n "$bajo" ] && break
 done
+# Igual que la app: solo las bibliotecas de ffmpeg (las versiones viejas usaban toda la carpeta)
+LIBS=/data/user/0/$APP/files/ffmpeg_libs
+adb shell "run-as $APP sh -c 'test -e $LIBS/libavcodec.so'" || LIBS=$LIB
+echo "== buscar bibliotecas en $LIBS"
+en_app() { adb shell "run-as $APP sh -c 'LD_LIBRARY_PATH=$LIBS $*'"; echo "  (código $?)"; }
+echo "== ffmpeg: codificadores"; en_app "$LIB/libffmpegbin.so -hide_banner -encoders 2>&1 | grep -iE \"mp3|CANNOT|error\""
+echo "== ffmpeg: convertir a MP3"; en_app "$LIB/libffmpegbin.so -y -nostdin -v error -i /data/local/tmp/tono.wav -c:a libshine -b:a 192k prueba.mp3 2>&1; wc -c prueba.mp3"
+adb shell "run-as $APP sh -c 'test -s prueba.mp3'" && echo "FFMPEG: BIEN" || { echo "FFMPEG: FALLA"; falla=1; }
+echo "== QuickJS"; en_app "$LIB/libqjsbin.so -e \"console.log(1+1)\" 2>&1"
+
 echo "== archivos"; echo "$bajo"
-if [ -n "$bajo" ]; then echo "DESCARGA: BIEN"; else echo "DESCARGA: FALLA"; falla=1; fi
+if echo "$bajo" | grep -q '\.mp3$'; then echo "DESCARGA: BIEN"; else echo "DESCARGA: FALLA"; falla=1; fi
 exit $falla
