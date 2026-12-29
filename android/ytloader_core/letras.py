@@ -37,8 +37,11 @@ def title_and_artist(info: dict) -> tuple[str, str]:
     return title, artist
 
 
-def _get(url: str, timeout: float = 10.0):
-    request = urllib.request.Request(url, headers={"User-Agent": "YTLoader"})
+def _get(url: str, body: dict | None = None, timeout: float = 10.0):
+    headers = {"User-Agent": "YTLoader"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, None if body is None else json.dumps(body).encode(), headers)
     with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (https fijo)
         return json.loads(response.read(2_000_000))
 
@@ -113,6 +116,44 @@ def _ovh(title, artist, duration, fetch) -> str:
     return str((fetch("https://api.lyrics.ovh/v1/" + path) or {}).get("lyrics") or "").strip()
 
 
+def _all(node, key):
+    """Todos los valores de `key` en una respuesta, esté donde esté (YouTube cambia la forma a menudo)."""
+    if isinstance(node, dict):
+        if key in node:
+            yield node[key]
+        for value in node.values():
+            yield from _all(value, key)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _all(value, key)
+
+
+def _lrc_time(ms: int) -> str:
+    return f"[{ms // 60_000:02d}:{ms % 60_000 / 1000:05.2f}]"
+
+
+def _ytm(video_id: str, fetch) -> str:
+    """La letra que muestra YouTube Music para esta misma canción (sin cuenta ni clave)."""
+    def ask(endpoint, client, version, **body):
+        context = {"client": {"clientName": client, "clientVersion": version, "hl": "es"}}
+        return fetch(f"https://music.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false", {"context": context, **body})
+
+    watch = ask("next", "WEB_REMIX", "1.20250101.01.00", videoId=video_id)
+    browse = next((i for i in _all(watch, "browseId") if str(i).startswith("MPLY")), None)
+    if not browse:
+        return ""
+    page = ask("browse", "ANDROID_MUSIC", "7.21.50", browseId=browse)  # este cliente la da con tiempos
+    for rows in _all(page, "timedLyricsData"):
+        lines = [_lrc_time(int((r.get("cueRange") or {}).get("startTimeMilliseconds") or 0)) + str(r.get("lyricLine") or "")
+                 for r in rows]
+        if len(lines) > 3:
+            return "\n".join(lines)
+    page = ask("browse", "WEB_REMIX", "1.20250101.01.00", browseId=browse)
+    for shelf in _all(page, "musicDescriptionShelfRenderer"):
+        return "".join(str(run.get("text", "")) for run in (shelf.get("description") or {}).get("runs") or []).strip()
+    return ""
+
+
 SYNCED = (("LRCLIB", _lrclib), ("NetEase", _netease), ("Kugou", _kugou))
 PLAIN = (("LRCLIB", _lrclib_plain), ("lyrics.ovh", _ovh))
 
@@ -122,10 +163,20 @@ def find(info: dict, fetch=_get) -> tuple[str, str]:
     Si no se encontró y algún servicio falló, sale su error."""
     title, artist = title_and_artist(info)
     duration = float(info.get("duration") or 0)
+    error, own = None, ""
+    if str(info.get("extractor_key", "")).lower().startswith("youtube") and info.get("id"):
+        try:
+            own = _ytm(str(info["id"]), fetch)
+        except Exception as exc:  # noqa: BLE001
+            error = exc
+            log.warning("YouTube Music falló: %s", exc)
+        if timed_lines(own):
+            return own, "YouTube Music"
     if not title or duration <= 0:
-        return "", ""
-    error = None
+        return (own, "YouTube Music") if own else ("", "")
     for name, service in SYNCED + PLAIN:
+        if own and (name, service) in PLAIN:
+            return own, "YouTube Music"
         try:
             text = service(title, artist, duration, fetch)
         except urllib.error.HTTPError as exc:
@@ -139,6 +190,8 @@ def find(info: dict, fetch=_get) -> tuple[str, str]:
             continue
         if text:
             return text, name
+    if own:
+        return own, "YouTube Music"
     if error:
         raise error
     return "", ""

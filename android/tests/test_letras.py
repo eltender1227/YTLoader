@@ -11,7 +11,9 @@ assert letras.title_and_artist({"title": "19-2000", "uploader": "Gorillaz - Topi
 import base64
 largo = "\n".join(f"[00:0{n}.00]línea {n}" for n in range(1, 6))
 def servicios(**caso):
-    def fetch(url):
+    def fetch(url, body=None):
+        if body is not None:
+            url += "#" + body["context"]["client"]["clientName"]
         for trozo, value in caso.items():
             if trozo in url:
                 if isinstance(value, Exception):
@@ -30,6 +32,15 @@ kugou = {"krcs": {"candidates": [{"id": "1", "accesskey": "k", "duration": 20700
 assert letras.find(cancion, fetch=servicios(**kugou)) == (largo, "Kugou")
 assert letras.find(cancion, fetch=servicios(ovh={"lyrics": "solo texto"})) == ("solo texto", "lyrics.ovh")
 assert letras.find(cancion, fetch=servicios()) == ("", "")
+yt = {"title": "A - B", "duration": 207, "extractor_key": "Youtube", "id": "abc"}
+watch = {"tabs": [{"browseEndpoint": {"browseId": "MPLYt_1"}}]}
+rows = {"x": {"timedLyricsData": [{"lyricLine": f"l{n}", "cueRange": {"startTimeMilliseconds": str(n * 61000)}} for n in range(5)]}}
+texto, quien = letras.find(yt, fetch=servicios(**{"next?": watch, "#ANDROID_MUSIC": rows}))
+assert quien == "YouTube Music" and texto.splitlines()[1] == "[01:01.00]l1"
+plano = {"musicDescriptionShelfRenderer": {"description": {"runs": [{"text": "texto de ytm"}]}}}
+base = {"next?": watch, "#ANDROID_MUSIC": {}, "browse?prettyPrint=false#WEB_REMIX": plano}
+assert letras.find(yt, fetch=servicios(**base)) == ("texto de ytm", "YouTube Music")
+assert letras.find(yt, fetch=servicios(lrclib=found, **base)) == (LRC, "LRCLIB")  # antes una con tiempos
 try:
     letras.find(cancion, fetch=servicios(lrclib=OSError("sin internet")))
     raise AssertionError("debía fallar")
