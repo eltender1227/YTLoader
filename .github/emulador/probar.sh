@@ -46,7 +46,8 @@ P
   echo "tocar Descargar en: ${TOQUE:-no encontrado}"
   if [ -n "$TOQUE" ]; then
     adb shell input tap $TOQUE; sleep 8; foto $n-3-descargando
-    for i in $(seq 20); do [ -n "$(canciones)" ] && break; adb logcat -d -s python:* | grep -q "Descarga fallida" && break; sleep 6; done
+    # esperar al MP3: el archivo original aparece antes, y en el celular virtual convertir va lento
+    for i in $(seq 60); do canciones | grep -q '\.mp3$' && break; adb logcat -d -s python:* | grep -qE "Descarga fallida|ffmpeg no" && break; sleep 6; done
     sleep 8
   fi
   foto $n-4-final; mini $n-4-final
@@ -59,6 +60,7 @@ done
 LIBS=/data/user/0/$APP/files/ffmpeg_libs
 adb shell "run-as $APP sh -c 'test -e $LIBS/libavcodec.so'" || LIBS=$LIB
 echo "== buscar bibliotecas en $LIBS"
+adb shell "run-as $APP sh -c 'ls -lZ $LIBS'"
 en_app() { adb shell "run-as $APP sh -c 'LD_LIBRARY_PATH=$LIBS $*'"; echo "  (código $?)"; }
 echo "== ffmpeg: codificadores"; en_app "$LIB/libffmpegbin.so -hide_banner -encoders 2>&1 | grep -iE \"mp3|CANNOT|error\""
 echo "== ffmpeg: convertir a MP3"; en_app "$LIB/libffmpegbin.so -y -nostdin -v error -i /data/local/tmp/tono.wav -c:a libshine -b:a 192k prueba.mp3 2>&1; wc -c prueba.mp3"
