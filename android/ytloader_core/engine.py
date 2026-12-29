@@ -137,6 +137,7 @@ class DownloadEngine:
         self._yt = yt_dlp_module
         self.ffmpeg = ffmpeg
         self._encoder: str | None = None
+        self._ffmpeg_problem = ""
         self.motor = "classic"  # o "ytl-mds" (ver mds.py)
         self.js: str | None = None  # ejecutable de QuickJS (YouTube lo necesita)
         self.cache_dir: str = ""  # aquí yt-dlp guarda lo ya resuelto, para no repetirlo en cada descarga
@@ -356,12 +357,18 @@ class DownloadEngine:
     def _mp3_encoder(self) -> str | None:
         if self._encoder is None:
             try:
-                out = subprocess.run([self.ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True,
-                                     stdin=subprocess.DEVNULL, timeout=30).stdout.split()
+                run = subprocess.run([self.ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True,
+                                     errors="replace", stdin=subprocess.DEVNULL, timeout=30)
             except (OSError, subprocess.SubprocessError) as exc:
                 log.warning("ffmpeg no se pudo ejecutar: %s", exc)
+                self._ffmpeg_problem = str(exc)
                 return None
+            out = run.stdout.split()
             self._encoder = next((e for e in ("libmp3lame", "libshine") if e in out), None)
+            if self._encoder is None:
+                last = (run.stderr.strip().splitlines() or [""])[-1]
+                self._ffmpeg_problem = last[-200:] or (f"código {run.returncode}" if run.returncode else "no trae codificador de MP3")
+                log.warning("ffmpeg no funciona (código %s): %s", run.returncode, run.stderr[-2000:])
         return self._encoder
 
     def _to_mp3(self, job: Job, source: str, control: Control) -> str | None:
@@ -370,7 +377,7 @@ class DownloadEngine:
             return source
         encoder = self._mp3_encoder()
         if encoder is None:
-            job.error = "No se pudo convertir a MP3: ffmpeg no funciona en este dispositivo."
+            job.error = f"No se pudo convertir a MP3: ffmpeg no funciona en este dispositivo ({self._ffmpeg_problem})."
             return None
         final = unique_path(Path(source).with_suffix(".mp3"))
         temp = str(final) + ".part"
