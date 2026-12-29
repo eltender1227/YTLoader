@@ -1,0 +1,6 @@
+<!-- «Compartir → YTLoader» desde YouTube, TikTok, navegador… (texto plano con el enlace) -->
+<intent-filter>
+    <action android:name="android.intent.action.SEND" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <data android:mimeType="text/plain" />
+</intent-filter>

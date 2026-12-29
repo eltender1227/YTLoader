@@ -1,0 +1,48 @@
+# YTLoader para Android (Kivy)
+
+## Contenido
+```
+main.py               Interfaz Kivy (solo vista)
+android_bridge.py     Lo específico de Android: carpeta, permisos, «Compartir», MediaStore, segundo plano
+ytloader_core/        Lógica SIN interfaz: motor yt-dlp, cola, pausa/cancelar, progreso, validación de enlaces
+buildozer.spec        Empaquetado del APK            intent_filters.xml  «Compartir → YTLoader»
+icon.png              Icono                          tests/              Pruebas (no van en el APK)
+```
+
+## Compilar el APK (Linux o WSL2; en Windows puro no funciona)
+```
+sudo apt install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev \
+     libncurses5-dev libffi-dev libssl-dev
+pip install --user buildozer cython
+buildozer android debug          # la 1.ª vez descarga SDK/NDK (~ 20-40 min)
+adb install -r bin/ytloader-0.2.0-arm64-v8a-debug.apk
+```
+
+## Probar la lógica en tu ordenador (sin Android ni Kivy)
+```
+python tests/test_core.py        # motor, cola, pausa, cancelar, directos, errores, ajustes (yt-dlp simulado)
+python tests/test_mp3.py         # conversión a MP3 con ffmpeg real
+python tests/test_ui_smoke.py    # lógica de main.py con Kivy simulado
+```
+Para probar con yt-dlp REAL en el PC: `pip install yt-dlp mutagen kivy` y `python main.py`.
+
+## Cómo se comporta en Android
+- Descarga a la carpeta propia de la app (no pide permisos) y, al terminar, COPIA a Música/YTLoader o
+  Películas/YTLoader (Android 10+). El original se conserva en la carpeta de la app.
+- **Compartir → YTLoader** pregunta el formato (Video MP4 o Música MP3) y la calidad, y descarga al momento. Recuerda la última elección.
+- ffmpeg va dentro del APK: la música se convierte a MP3 (libshine) y el video puede llegar a 1080p o más. Si ffmpeg no
+  estuviera, la app ofrece M4A en vez de MP3 y video ya mezclado.
+- Pausar = detener conservando el .part; Reanudar continúa. Un directo no se pausa: «Detener» lo finaliza (.ts).
+
+## Limitaciones conocidas (léelas)
+1. **YouTube**: yt-dlp necesita un runtime de JavaScript (deno/node) que Android NO incluye. Algunos videos
+   o formatos pueden fallar. Otras plataformas (TikTok, SoundCloud, Vimeo, X, Reddit, Twitch, Bilibili,
+   Dailymotion…) no lo necesitan. Si YouTube es lo principal, la vía fiable es Termux con nodejs.
+2. **Segundo plano**: sin un servicio en primer plano Android puede cerrar la app con la pantalla apagada.
+   «Seguir en segundo plano» solo la envía al fondo. Un servicio (p4a `services`) es la mejora pendiente.
+3. **Google Play** suele rechazar descargadores de YouTube: distribuye el APK por instalación directa.
+4. No se probó en un dispositivo: `android_bridge.py` y el dibujado de Kivy están SIN verificar.
+
+## Compilar el APK en la nube
+El flujo `.github/workflows/android-apk.yml` se ejecuta con cada cambio en `android/`: pasa las pruebas, compila el APK y lo
+abre en un emulador. En **Actions → YTLoader Android (APK)**, entra en la ejecución y descarga **YTLoader-Android-apk**.

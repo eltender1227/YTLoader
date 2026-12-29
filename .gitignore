@@ -7,6 +7,9 @@ dist/
 dist_*/
 build/
 *.spec
+!android/buildozer.spec
+android/bin/
+android/.buildozer/
 instalador/salida/
 __pycache__/
 *.pyc
