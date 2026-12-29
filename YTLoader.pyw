@@ -241,6 +241,14 @@ except Exception:
     psutil = None
     PSUTIL_OK = False
 
+# Letra de las canciones (ytl_mds/letras.py, solo biblioteca estándar + mutagen). Sin él, todo lo demás funciona.
+try:
+    if str(LA_KASITA) not in sys.path:
+        sys.path.insert(0, str(LA_KASITA))
+    from ytl_mds import letras
+except Exception:
+    letras = None
+
 # Motor ytl-mds (opcional): carpeta ytl_mds/ junto a este archivo y yt-dlp instalado como biblioteca.
 # Si falta, YTLoader sigue funcionando con el motor clásico (yt-dlp.exe).
 try:
@@ -307,6 +315,9 @@ URL_RE = re.compile(r"https?://[^\s,;]+")
 PROGRESS_RE = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
 MAX_LOG_LINES = 4000
 THUMB_SIZE = (96, 54)
+LA_LETRITA = {"activa": True}        # buscar la letra al bajar música (Ver → 📝 Letra de las canciones)
+# Lo que yt-dlp sabe de cada canción, para buscar su letra
+INFO_LETRA = "after_move:%(.{filepath,id,extractor_key,track,artist,uploader,channel,title,duration})j"
 
 
 
@@ -357,6 +368,7 @@ class Job:
     validated: bool = False  # el archivo final se comprobó (ffprobe) y está completo
     error_text: str = ""
     blocked: str = ""  # motivo si ytl-mds rechazó el enlace (contenido para adultos)
+    lyrics: list = field(default_factory=list)  # una ficha por canción: {path, source, text, lrc, notes}
 
 
 @dataclass(eq=False, repr=False)
@@ -613,6 +625,13 @@ def status_text(job: Job) -> str:
     if job.status == STATUS_RUNNING and job.pct > 0:
         return f"{tr(STATUS_RUNNING)} {job.pct:.0f}%"
     return tr(job.status)
+
+
+def letra_celda(job: "Job") -> str:
+    """El «botón» de la columna Letra."""
+    if not job.lyrics or job.status != STATUS_OK:
+        return ""
+    return tr("📝 Ver letra") if any(f["text"] for f in job.lyrics) else tr("⚠ Sin letra")
 
 
 def open_path(path: Path) -> None:
@@ -2046,13 +2065,21 @@ def move_temp_files() -> tuple[int, list[str]]:
     for kind, src_root in KIND_DIRS.items():
         if not src_root.exists():
             continue
-        files = sorted(p for p in src_root.rglob("*") if p.is_file() and not is_partial(p))
+        files = sorted((p for p in src_root.rglob("*") if p.is_file() and not is_partial(p)),
+                       key=lambda p: (p.suffix.lower() == ".lrc", p))
         for src in files:
+            if not src.exists():                  # un .lrc que ya se fue con su canción
+                continue
             dest = unique_path(targets[kind] / src.relative_to(src_root))
             try:
                 dest.parent.mkdir(parents=True, exist_ok=True)
+                letra = src.with_suffix(".lrc")
                 shutil.move(str(src), str(dest))
                 moved += 1
+                # si la canción se renombró «(1)», su .lrc también, para que sigan juntos
+                if src != letra and letra.is_file() and not dest.with_suffix(".lrc").exists():
+                    shutil.move(str(letra), str(dest.with_suffix(".lrc")))
+                    moved += 1
             except Exception as exc:
                 errors.append(f"{src.name}: {exc}")
     purge_leftovers()
@@ -2421,6 +2448,9 @@ class MetadataFetcher:
 # ============================================================================
 # 4. CONSTRUCTOR DE COMANDOS Y MOTOR DE DESCARGA
 # ============================================================================
+_EXT_CANCION = {"." + e for e in (*SAVORES_DE_RUIDO, "webm")}
+
+
 def extra_spec(job: Job) -> tuple[str, list[str]] | None:
     """Devuelve (extensión, argumentos ffmpeg) si el formato requiere conversión propia."""
     table = EXTRA_AUDIO if job.kind == "music" else EXTRA_VIDEO
@@ -2471,7 +2501,8 @@ def conexiones() -> int:
     return VELOCIDADES.get(LAZ_PATITAZ["perfil"], VELOCIDADES["equilibrado"])[1]
 
 
-def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) -> list[str]:
+def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True,
+                  info_path: Path | None = None) -> list[str]:
     # Preferencia independiente: permite quitar el prefijo 001 - de los archivos de playlist.
     # Se lee de la configuración existente para no alterar el motor ni las estructuras de Job.
     numbering_enabled = bool(load_config().get("playlist_numbering", True))
@@ -2489,6 +2520,8 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
         # Ruta final de cada archivo (para convertir extras y para el escaneo).
         "--print-to-file", "after_move:filepath", str(list_path),
     ]
+    if info_path is not None:
+        cmd += ["--print-to-file", INFO_LETRA, str(info_path)]
     cmd += YOUTUBE_ARGS + js_runtime_args() + cookie_args()
     if job.live:
         # En directo se conserva el .part (MPEG-TS, reproducible) para poder finalizarlo al detener.
@@ -2852,6 +2885,7 @@ class DownloadManager:
         self.last_batch: dict = {}  # resultado de la última tarea (lo lee la interfaz)
         self._last_live_emit = 0.0
         self._traductor: TraductorIA | None = None    # subtítulos con IA (se crea al primer uso)
+        self._infos: dict[str, dict] = {}             # datos de cada canción de la tarea, para buscar su letra
 
     @property
     def running(self) -> bool:
@@ -2905,9 +2939,13 @@ class DownloadManager:
                 self.emit("overall", index, total)
                 self.emit("status", job, STATUS_RUNNING)
                 self.emit("progress", 0.0, job)
+                self._infos = {}
+                job.lyrics = []
                 result, files = self._download(job)
                 if result == "ok" and files and LAS_VOSINAS["modo"] != "original" and not job.live:
                     files = [self._ajustar_canales(f) for f in files]
+                if result == "ok" and files and job.kind == "music" and not job.live and LA_LETRITA["activa"] and letras:
+                    self._buscar_letras(job, files)
                 if files and result != "cancelled":
                     finished.append((job, files))
                 if result == "ok":
@@ -2971,8 +3009,11 @@ class DownloadManager:
         fd, list_name = tempfile.mkstemp(prefix="ytdl_paths_", suffix=".txt")
         os.close(fd)
         list_path = Path(list_name)
+        info_path = None
+        if job.kind == "music" and not job.live and LA_LETRITA["activa"] and letras:
+            info_path = list_path.with_suffix(".info")
         try:
-            cmd = build_command(job, out_dir, list_path)
+            cmd = build_command(job, out_dir, list_path, info_path=info_path)
             self.log(f"▶ {job.url}", "info")
             self.log(f"   Formato: {job.fmt.upper()}   Destino: {out_dir}", "dim")
             job.base_bytes = job.loaded = job.total = 0.0
@@ -2987,9 +3028,11 @@ class DownloadManager:
             if (result == "error" and self._thumb_issue and "--embed-thumbnail" in cmd
                     and not self.stop_event.is_set()):
                 self.log("   ↻ No se pudo incrustar la carátula; reintentando sin ella…", "warn")
-                cmd = build_command(job, out_dir, list_path, cover=False)
+                cmd = build_command(job, out_dir, list_path, cover=False, info_path=info_path)
                 result = self._run_ytdlp(cmd, job)
             files = read_path_list(list_path)
+            if info_path is not None:
+                self._leer_infos(info_path)
             if result == "cancelled" and job.live and self.finalize_live and not self.pausing:
                 files = self._finalize_live(job)  # el usuario detuvo el directo: cerrar y validar lo grabado
                 result = "ok" if files else "cancelled"
@@ -2999,10 +3042,12 @@ class DownloadManager:
                 for hint in failure_hints(job.url, self._last_error):
                     self.log("   💡 " + hint, "dim")
         finally:
-            try:
-                list_path.unlink()
-            except OSError:
-                pass
+            for temporal in (list_path, info_path):
+                try:
+                    if temporal is not None:
+                        temporal.unlink()
+                except OSError:
+                    pass
 
         if result == "ok" and files and job.kind == "video" and job.subtitles and EL_CHIZMOZO["activo"] and KON_OREGOTAS:
             files = self._subtitulos_ia(job, files)
@@ -3012,6 +3057,50 @@ class DownloadManager:
             self.emit("statusbar", f"Convirtiendo a {job.fmt.upper()}…")
             files = self._convert_extras(job, files)
         return result, files
+
+    # ---- letra de las canciones
+    def _leer_infos(self, info_path: Path) -> None:
+        try:
+            lineas = info_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return
+        for linea in lineas:
+            try:
+                datos = json.loads(linea)
+                self._infos[Path(datos["filepath"]).stem] = datos    # por nombre sin extensión: aiff/wma la cambian
+            except (ValueError, KeyError, TypeError):
+                continue
+
+    def _buscar_letras(self, job: Job, files: list[Path]) -> None:
+        """Busca y guarda la letra de cada canción. La descarga ya está bien: si algo falla, solo se anota."""
+        canciones = [f for f in files if f.suffix.lower() in _EXT_CANCION and f.is_file()]
+        for archivo in canciones:
+            if self.stop_event.is_set():
+                break
+            self.emit("statusbar", "Buscando la letra…")
+            try:
+                datos = self._infos.get(archivo.stem) or {}
+                info = dict(datos) if datos else {"title": job.title or archivo.stem, "duration": job.duration}
+                vid = str(datos.get("id") or "") if str(datos.get("extractor_key") or "").lower() == "youtube" else ""
+                info["video_id"] = vid or ("" if job.playlist else letras.video_id(job.url))
+                if not info.get("duration"):
+                    import mutagen
+                    info["duration"] = getattr(getattr(mutagen.File(archivo), "info", None), "length", 0)
+                limite = time.monotonic() + 40          # con la red muy lenta no se queda esperando para siempre
+                ficha = letras.apply(str(archivo), info,
+                                     detener=lambda: self.stop_event.is_set() or time.monotonic() > limite)
+            except Exception:
+                write_crash_log(traceback.format_exc())
+                ficha = {"path": str(archivo), "source": "", "text": "", "lrc": "",
+                         "notes": ["No se pudo buscar la letra."]}
+            job.lyrics.append(ficha)
+            if ficha["text"]:
+                tiempos = "con tiempos" if letras.timed_lines(ficha["text"]) else "sin tiempos"
+                self.log(f"📝 Letra de {archivo.name}: {ficha['source']} ({tiempos})", "ok")
+            else:
+                self.log(f"📝 Sin letra: {archivo.name}", "warn")
+            for nota in ficha["notes"]:
+                self.log("   " + tr(nota), "dim")
 
     # ---- canales de audio (estéreo / mono)
     def _ajustar_canales(self, ruta: Path) -> Path:
@@ -3575,6 +3664,9 @@ class YtlMdsManager(DownloadManager):
             with self._lock:
                 self._control = None
         job.validated = True
+        datos = getattr(motor, "info_yt", None)
+        if isinstance(datos, dict):
+            self._infos[Path(final).stem] = datos
         return "ok", [Path(final)]
 
     def _on_mds_event(self, e, job: Job) -> None:
@@ -5794,8 +5886,8 @@ def pick_folder(parent, folders: list) -> tuple[str, object]:
 class MediaTab(ttk.Frame):
     """Pestaña (Música o Video): enlaces + tabla unificada con carpetas de playlist."""
 
-    COLUMNS = ("title", "site", "dur", "size", "fmt", "dest", "status")
-    CONTENT_COLUMNS = ("sel", "title", "dur", "status")
+    COLUMNS = ("title", "site", "dur", "size", "fmt", "dest", "status", "lyrics")
+    CONTENT_COLUMNS = ("sel", "title", "dur", "status", "lyrics")
 
     def __init__(self, master, app: "App", kind: str, saved: dict) -> None:
         super().__init__(master, padding=8)
@@ -5936,6 +6028,7 @@ class MediaTab(ttk.Frame):
             ("fmt", "Formato", 110, "w", False),
             ("dest", "Destino", 90, "w", False),
             ("status", "Estado", 130, "w", False),
+            ("lyrics", "Letra", 100, "center", False),
         )
         for name, text, width, anchor, stretch in spec:
             self.tree.heading(name, text=text)
@@ -5950,6 +6043,7 @@ class MediaTab(ttk.Frame):
         self.menu = tk.Menu(self, tearoff=0)  # se reconstruye en cada clic derecho
         self.tree.bind("<Button-3>", self._on_right_click)
         self.tree.bind("<Double-1>", self._on_double_click)
+        self.tree.bind("<ButtonRelease-1>", self.app.clic_en_letra, add="+")
         self.tree.bind("<Return>", lambda _e: self.open_selected_folder())
         self.tree.bind("<Delete>", lambda _e: self.remove_selected())
         self.tree.bind("<Control-a>", self._select_all_event)
@@ -5977,7 +6071,8 @@ class MediaTab(ttk.Frame):
                 ("sel", "Incluir", 60, "center", False),
                 ("title", "Canción / video", 460, "w", True),
                 ("dur", "Duración", 80, "center", False),
-                ("status", "Estado", 130, "w", False)):
+                ("status", "Estado", 130, "w", False),
+                ("lyrics", "Letra", 100, "center", False)):
             self.contents_tree.heading(name, text=text)
             self.contents_tree.column(name, width=width, anchor=anchor, stretch=stretch, minwidth=50)
         for tag, color in (("ok", "#1a7f37"), ("error", "#c62828"), ("running", "#0b5cad"), ("off", "#999999")):
@@ -5988,6 +6083,7 @@ class MediaTab(ttk.Frame):
         cscroll.pack(side="right", fill="y")
         self.contents_tree.bind("<Button-1>", self._on_contents_click)
         self.contents_tree.bind("<Button-3>", self._on_contents_right_click)
+        self.contents_tree.bind("<ButtonRelease-1>", self.app.clic_en_letra, add="+")
         self.contents_tree.bind("<Control-a>", self._contents_select_all_event)
         self.contents_tree.bind("<Control-A>", self._contents_select_all_event)
 
@@ -6030,7 +6126,7 @@ class MediaTab(ttk.Frame):
 
     def _row_values(self, job: Job) -> tuple:
         return (self._title_text(job), job.site or "—", format_duration(job.duration), self._size_text(job),
-                f"{job.fmt.upper()} · {job.quality}", self._dest_label(job.dest), status_text(job))
+                f"{job.fmt.upper()} · {job.quality}", self._dest_label(job.dest), status_text(job), letra_celda(job))
 
     def _row_tags(self, job: Job) -> tuple:
         if job.status == STATUS_OK:
@@ -6094,7 +6190,7 @@ class MediaTab(ttk.Frame):
         duration = sum(j.duration for j in folder.children if j.include)
         return (title, folder.site or "—", format_duration(duration), "—",
                 f"{folder.fmt.upper()} · {folder.quality}", self._dest_label(folder.dest),
-                self._folder_status(folder))
+                self._folder_status(folder), "")
 
     @staticmethod
     def _folder_status(folder: Folder) -> str:
@@ -6157,7 +6253,8 @@ class MediaTab(ttk.Frame):
     # ------------------------------------------------------------ panel de contenido
     def _content_values(self, job: Job) -> tuple:
         title = job.music_title if (job.kind == "music" and job.music_title) else job.title
-        return ("☑" if job.include else "☐", title or job.url, format_duration(job.duration), status_text(job))
+        return ("☑" if job.include else "☐", title or job.url, format_duration(job.duration), status_text(job),
+                letra_celda(job))
 
     @staticmethod
     def _content_tags(job: Job) -> tuple:
@@ -6231,6 +6328,9 @@ class MediaTab(ttk.Frame):
         menu.add_command(label="➡ Mover a otra carpeta…", command=self.contents_move)
         menu.add_command(label="⤴ Sacar de la carpeta", command=self.contents_take_out)
         menu.add_command(label="🔗 Copiar enlace", command=self._contents_copy_link)
+        con_letra = [j for j in self._selected_children() if j.lyrics]
+        if con_letra:
+            menu.add_command(label="📝 Ver letra", command=lambda: self.app.ver_letra(con_letra[0]))
         menu.add_separator()
         menu.add_command(label="❌ Quitar de la lista", command=self.contents_remove)
         try:
@@ -6635,6 +6735,8 @@ class MediaTab(ttk.Frame):
                 menu.add_command(label="➡ Mover a carpeta…", command=self.move_selected_to_folder)
             menu.add_command(label="🔄 Reintentar lectura de datos", command=self.retry_meta_selected)
         menu.add_command(label="⚙ Aplicar formato y destino actuales", command=self.apply_options_selected)
+        if any(j.lyrics for j in jobs):
+            menu.add_command(label="📝 Ver letra", command=lambda: self.app.ver_letra(next(j for j in jobs if j.lyrics)))
         if PIL_OK and any(j.kind == "music" for j in jobs):
             menu.add_command(label="🖼 Editar carátula…", command=self.edit_cover_selected)
         menu.add_command(label="📂 Abrir carpeta de destino", command=self.open_dest_selected)
@@ -6945,6 +7047,73 @@ class EditorCaratula:
         self._aplicar(una, tr("Carátula guardada."))
 
 
+class VentanaLetra:
+    """La letra de una canción terminada: de qué servicio salió, y «Quitar letra» por si no es la suya."""
+
+    def __init__(self, app, job: Job) -> None:
+        self.app, self.job = app, job
+        v = self.v = tk.Toplevel(app.root)
+        v.title(tr("Letra"))
+        v.geometry("480x560")
+        v.minsize(360, 300)
+        c = ttk.Frame(v, padding=12)
+        c.pack(fill="both", expand=True)
+        nombres = [Path(f["path"]).name for f in job.lyrics]
+        self.lista = ttk.Combobox(c, state="readonly", values=[n + SIN_TRADUCIR for n in nombres])
+        if len(nombres) > 1:                      # una playlist entera en un solo elemento
+            self.lista.pack(fill="x", pady=(0, 6))
+            self.lista.bind("<<ComboboxSelected>>", lambda _e: self.mostrar())
+        self.lista.current(next((i for i, f in enumerate(job.lyrics) if f["text"]), 0))
+        self.lbl_cancion = ttk.Label(c, font=("Segoe UI", 10, "bold"), wraplength=440, justify="left")
+        self.lbl_cancion.pack(anchor="w")
+        self.lbl_fuente = ttk.Label(c, wraplength=440, justify="left")
+        self.lbl_fuente.pack(anchor="w", pady=(2, 0))
+        self.lbl_notas = ttk.Label(c, wraplength=440, justify="left")
+        self.lbl_notas.pack(anchor="w", pady=(2, 6))
+        pie = ttk.Frame(c)
+        pie.pack(side="bottom", fill="x", pady=(8, 0))
+        self.btn_quitar = ttk.Button(pie, text="🗑 Quitar letra", command=self.quitar)
+        self.btn_quitar.pack(side="left")
+        ttk.Button(pie, text="Cerrar", command=v.destroy).pack(side="right")
+        cuerpo = ttk.Frame(c)
+        cuerpo.pack(fill="both", expand=True)
+        self.texto = tk.Text(cuerpo, wrap="word", font=("Segoe UI", 10), padx=8, pady=6, width=40, height=10,
+                             bg=app.theme.palette.entry_bg, fg=app.theme.palette.entry_fg)
+        barra = ttk.Scrollbar(cuerpo, orient="vertical", command=self.texto.yview)
+        self.texto.configure(yscrollcommand=barra.set)
+        self.texto.pack(side="left", fill="both", expand=True)
+        barra.pack(side="right", fill="y")
+        self.mostrar()
+
+    def ficha(self) -> dict:
+        return self.job.lyrics[max(self.lista.current(), 0)]
+
+    def mostrar(self) -> None:
+        f = self.ficha()
+        self.lbl_cancion.configure(text=Path(f["path"]).name + SIN_TRADUCIR)
+        self.lbl_fuente.configure(text=f"Servicio: {f['source']}" if f["text"] else "")
+        self.lbl_notas.configure(text="\n".join(tr(n) for n in f["notes"]) + SIN_TRADUCIR)
+        self.texto.configure(state="normal")
+        self.texto.delete("1.0", "end")
+        if f["text"]:
+            self.texto.insert("1.0", letras.readable(f["text"]))
+        self.texto.configure(state="disabled")
+        self.btn_quitar.configure(state="normal" if f["text"] else "disabled")
+
+    def quitar(self) -> None:
+        f = self.ficha()
+        try:
+            if not Path(f["path"]).is_file():
+                raise OSError(tr("El archivo ya no está donde se descargó."))
+            letras.remove(f["path"], f["lrc"], f["text"])
+        except Exception as e:                    # abierta en un reproductor, de solo lectura, movida…
+            messagebox.showerror(NONBRE_DEL_CHUNCHE, tr("No se pudo quitar la letra:") + f"\n{e}" + SIN_TRADUCIR, parent=self.v)
+            return
+        f.update(text="", source="", lrc="", notes=["Letra quitada."])
+        self.mostrar()
+        self.app.rows(self.job.kind).refresh_job(self.job)
+
+
 class JDownloaderView(ttk.Frame):
     """
     Vista estilo JDownloader 2: barra de herramientas, árbol de paquetes (carpetas) con tamaño, estado,
@@ -6953,7 +7122,7 @@ class JDownloaderView(ttk.Frame):
     reutiliza los ajustes de formato/destino de las pestañas, así que ambas estilos están siempre sincronizados.
     """
 
-    COLUMNS = ("size", "site", "status", "speed", "eta", "loaded", "progress", "dest")
+    COLUMNS = ("size", "site", "status", "lyrics", "speed", "eta", "loaded", "progress", "dest")
 
     def __init__(self, master, app: "App") -> None:
         super().__init__(master, padding=0)
@@ -6989,7 +7158,7 @@ class JDownloaderView(ttk.Frame):
         self.tree.heading("#0", text="Nombre")
         self.tree.column("#0", width=360, minwidth=220, stretch=True)
         spec = (
-            ("size", "Tamaño", 95, "e"), ("site", "Sitio", 95, "w"), ("status", "Estado", 115, "w"),
+            ("size", "Tamaño", 95, "e"), ("site", "Sitio", 95, "w"), ("status", "Estado", 115, "w"), ("lyrics", "Letra", 100, "center"),
             ("speed", "Velocidad", 100, "e"), ("eta", "ETA", 80, "e"), ("loaded", "Descargado", 95, "e"),
             ("progress", "Progreso", 170, "w"), ("dest", "Destino", 220, "w"),
         )
@@ -7013,6 +7182,7 @@ class JDownloaderView(ttk.Frame):
         self.tree.pack(side="left", fill="both", expand=True)
         vscroll.pack(side="right", fill="y")
         self.tree.bind("<Button-3>", self._on_right_click)
+        self.tree.bind("<ButtonRelease-1>", self.app.clic_en_letra, add="+")
         self.tree.bind("<Delete>", lambda _e: self.remove_selected())
         self.tree.bind("<Control-a>", self._select_all_event)
         self.tree.bind("<Control-A>", self._select_all_event)
@@ -7164,7 +7334,7 @@ class JDownloaderView(ttk.Frame):
             bar = f"  {self._job_pct(job):.1f}%"
         else:
             bar = ""
-        return (jd_size(total) if total > 0 else "—", job.site or "—", status,
+        return (jd_size(total) if total > 0 else "—", job.site or "—", status, letra_celda(job),
                 jd_speed(job.speed) if running and job.speed > 0 else "",
                 jd_eta(job.eta) if running and job.eta > 0 else "",
                 jd_size(loaded, 2) if loaded > 0 else "", bar, str(job_out_dir(job)))
@@ -7198,7 +7368,7 @@ class JDownloaderView(ttk.Frame):
         eta = max((j.eta for j in running), default=0)
         status = MediaTab._folder_status(folder)
         bar = f"  {pct:.1f}%" if (running or done) else ""
-        return (jd_size(total) if total > 0 else "—", folder.site or "—", status,
+        return (jd_size(total) if total > 0 else "—", folder.site or "—", status, "",
                 jd_speed(speed) if running and speed > 0 else "", jd_eta(eta) if running and eta > 0 else "",
                 jd_size(loaded, 2) if loaded > 0 else "", bar, str(folder_out_dir(folder)))
 
@@ -7477,6 +7647,8 @@ class JDownloaderView(ttk.Frame):
                 menu.add_command(label="☑ Incluir / ☐ excluir de la descarga", command=self.toggle_include_selected)
             menu.add_command(label="🔄 Reintentar lectura de datos", command=self.retry_meta_selected)
         menu.add_command(label="⚙ Aplicar formato y destino actuales", command=self.apply_options_selected)
+        if any(j.lyrics for j in jobs):
+            menu.add_command(label="📝 Ver letra", command=lambda: self.app.ver_letra(next(j for j in jobs if j.lyrics)))
         if PIL_OK and any(j.kind == "music" for j in jobs):
             menu.add_command(label="🖼 Editar carátula…", command=self.edit_cover_selected)
         menu.add_command(label="📂 Abrir carpeta de destino", command=self.open_dest_selected)
@@ -10662,6 +10834,7 @@ class AsistenteBienvenida:
             "fmt_musica": tk.StringVar(value=musica.fmt_var.get()),
             "cal_musica": tk.StringVar(value=musica.quality_var.get()),
             "portada": tk.BooleanVar(value=bool(musica.cover_var.get())),
+            "letras": tk.BooleanVar(value=LA_LETRITA["activa"]),
             "canales": tk.StringVar(value=LAS_VOSINAS["modo"]),
             "fmt_video": tk.StringVar(value=video.fmt_var.get()),
             "cal_video": tk.StringVar(value=video.quality_var.get()),
@@ -10906,7 +11079,10 @@ class AsistenteBienvenida:
         ttk.Combobox(fila, textvariable=self.v["cal_musica"], values=list(KE_TAN_VONITO_SUENA), state="readonly",
                      width=12).pack(side="left")
         ttk.Checkbutton(c, text="Poner la carátula y el título dentro de la canción", variable=self.v["portada"]
-                        ).pack(anchor="w", pady=(6, 8))
+                        ).pack(anchor="w", pady=(6, 2))
+        if letras:
+            ttk.Checkbutton(c, text="Buscar la letra de las canciones (se envía título y artista, o el ID del video)",
+                            variable=self.v["letras"]).pack(anchor="w", pady=(0, 8))
         marco = ttk.LabelFrame(c, text="Canales de audio (música y video)", padding=8)
         marco.pack(fill="x")
         for valor, nombre in CANALES_OPCIONES.items():
@@ -11022,6 +11198,8 @@ class AsistenteBienvenida:
         musica.fmt_var.set(v["fmt_musica"].get())
         musica.quality_var.set(v["cal_musica"].get())
         musica.cover_var.set(v["portada"].get())
+        LA_LETRITA["activa"] = bool(v["letras"].get())
+        app.letras_var.set(LA_LETRITA["activa"])
         video.fmt_var.set(v["fmt_video"].get())
         video.quality_var.set(v["cal_video"].get())
         video.subtitles_var.set(v["subs"].get())
@@ -11121,6 +11299,7 @@ class App:
         EL_CHIZMOZO["modelo"] = "small" if self.settings.get("subs_ia_modelo") == "small" else "base"
         EL_CHIZMOZO["guardar"] = self.save_settings
         LAZ_PORTADITAZ["completas"] = bool(self.settings.get("caratulas_completas", False))
+        LA_LETRITA["activa"] = bool(self.settings.get("letras", True))
         self.inicio_var = tk.BooleanVar(value=inicio_sistema_activo())    # arrancar con Windows / la sesión
         if self.inicio_var.get():
             try:
@@ -11367,6 +11546,13 @@ class App:
         self.completas_var = tk.BooleanVar(value=LAZ_PORTADITAZ["completas"])
         self.view_menu.add_checkbutton(label="🖼 Carátulas completas (sin recortar la miniatura)",
                                        variable=self.completas_var, command=self._set_completas)
+        self.letras_var = tk.BooleanVar(value=LA_LETRITA["activa"])
+        if letras:
+            menu_letras = tk.Menu(self.view_menu, tearoff=0)
+            for texto_l, valor_l in (("Sí", True), ("No", False)):
+                menu_letras.add_radiobutton(label=texto_l, value=valor_l, variable=self.letras_var,
+                                            command=self._set_letras)
+            self.view_menu.add_cascade(label="📝 Letra de las canciones", menu=menu_letras)
         self.frente_var = tk.BooleanVar(value=bool(self.settings.get("ayudante_frente", True)))
         self.view_menu.add_checkbutton(label="📌 Compañero siempre al frente", variable=self.frente_var, onvalue=True,
                                        offvalue=False, command=self._set_frente)
@@ -11532,6 +11718,7 @@ class App:
             "subs_ia": bool(EL_CHIZMOZO["activo"]),
             "subs_ia_modelo": EL_CHIZMOZO["modelo"],
             "caratulas_completas": LAZ_PORTADITAZ["completas"],
+            "letras": LA_LETRITA["activa"],
             "notificaciones": bool(self.notif_var.get()),
             "asistente": self.settings.get("asistente", ""),
             "idioma": self.settings.get("idioma", ""),
@@ -14419,6 +14606,24 @@ class App:
             return
         self.rows(job.kind).refresh_job(job)
         self._maybe_update_global()
+
+    def ver_letra(self, job: Job) -> None:
+        if job.lyrics and letras:
+            VentanaLetra(self, job)
+
+    def clic_en_letra(self, event) -> None:
+        """Clic en la celda «Ver letra» de cualquiera de las tres tablas."""
+        tabla = event.widget
+        fila, columna = tabla.identify_row(event.y), tabla.identify_column(event.x)
+        if tabla.identify_region(event.x, event.y) != "cell" or not fila.isdigit():
+            return
+        job = self.jobs.get(int(fila))
+        if job is not None and str(tabla.column(columna, "id")) == "lyrics" and letra_celda(job):
+            self.ver_letra(job)
+
+    def _set_letras(self) -> None:
+        LA_LETRITA["activa"] = bool(self.letras_var.get())
+        self.save_settings()
 
     def _cambiar_idioma(self) -> None:
         """Ver → Idioma: se guarda y, como toda la ventana está hecha en el idioma anterior, se reinicia."""

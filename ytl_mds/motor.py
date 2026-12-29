@@ -149,6 +149,7 @@ class MotorYTL:
             else:
                 ruta_descargada, info_yt = self._descarga_yt_dlp(
                     url, carpeta, modo, formato, calidad, id_tarea, control, subtitulos, fps)
+            self.info_yt = info_yt                  # lo usa YTLoader para buscar la letra
             titulo = info_yt.get("title")
             if control.cancelado:
                 raise Cancelada()
