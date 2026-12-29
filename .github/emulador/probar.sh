@@ -61,5 +61,6 @@ MP3="$(echo "$bajo" | grep -m1 '^/sdcard.*\.mp3$')"
 [ -n "$MP3" ] && adb pull "$MP3" capturas/cancion.mp3 >/dev/null
 if python3 -c 'from mutagen.mp3 import MP3; i=MP3("capturas/cancion.mp3").info; print(f"MP3 de {i.length:.0f} s a {i.bitrate//1000} kbps"); assert i.length > 5'; then
   echo "DESCARGA: BIEN"; else echo "DESCARGA: FALLA"; falla=1; fi
+python3 -c 'from mutagen.id3 import ID3; a=ID3("capturas/cancion.mp3").getall("APIC"); print("CARATULA: BIEN", len(a[0].data), "bytes") if a else print("CARATULA: FALTA")'
 rm -f capturas/cancion.mp3  # no se sube la canción
 exit $falla
