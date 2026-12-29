@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as td:
     root = main_app.build(); main_app.ctl.engine._yt = fake_ytdlp
     print("== 1. Arranque ==")
     check(len(root.children) == 1 and main_app.quality_btn.text == "Calidad: Máxima", "interfaz construida, calidad de música visible")
-    check(clock.intervals and window.clearcolor == main.THEMES["dark"]["bg"], "temporizador de refresco activo y tema oscuro por defecto")
+    check(clock.intervals and window.clearcolor == main.THEMES["dark"]["fondillo"], "temporizador de refresco activo y tema oscuro por defecto")
 
     print("== 1b. Bienvenida la primera vez ==")
     check(main_app.welcome is not None and len(main_app.dots) == 5, "la primera vez sale el carrusel")
@@ -147,7 +147,7 @@ with tempfile.TemporaryDirectory() as td:
 
     print("== 7. Tema y calidad ==")
     before = main_app.ctl.settings["theme"]; main_app.toggle_theme()
-    check(main_app.ctl.settings["theme"] != before and window.clearcolor == main.THEMES[main_app.ctl.settings["theme"]]["bg"], "alternar tema reconstruye la interfaz")
+    check(main_app.ctl.settings["theme"] != before and window.clearcolor == main.THEMES[main_app.ctl.settings["theme"]]["fondillo"], "alternar tema reconstruye la interfaz")
     main_app._popup = None; main_app.set_theme("cristal"); wall = main_app.wall
     check(wall and window.render_context["pared_medida"][1] < 0 and main_app.url.placa, "cristal: foto de fondo y vidrio en el campo")
     main_app.cycle_wall(); check(main_app.ctl.settings["wall"] == "atardecer" and main_app.wall is not wall, "el fondo del cristal rota y se guarda"); main_app._popup = None

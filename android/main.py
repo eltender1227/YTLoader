@@ -117,6 +117,10 @@ class LogoButton(ButtonBehavior, Image):
         self._rect.pos, self._rect.size = self.pos, self.size
 
 
+class GlassIcon(ButtonBehavior, BoxLayout):
+    """Icono dentro de un círculo de vidrio; se pulsa el círculo entero."""
+
+
 class DrawPad(Image):
     """Lienzo para dibujar con el dedo (la lógica está en logo.Dibujo)."""
 
@@ -748,7 +752,10 @@ class YTLoaderApp(App):
         head.add_widget(Line(text="YTLoader", font_size=dp(22), bold=True, color=t["letrota" if self.wall else "color_presumido"], height=48 if self.wall else 36))
         gear = LogoButton("Ajustes", source=os.path.join(os.path.dirname(self.icon), "ajustes.png"), mipmap=True,
                           color=t["letrota"], size_hint_x=None, width=dp(48))
-        self._glass(gear, dp(24))
+        if self.wall:
+            icon = Image(source=gear.source, mipmap=True, color=t["letrota"], fit_mode="contain")
+            gear = GlassIcon(padding=dp(11), size_hint_x=None, width=dp(48))
+            self._glass(gear, dp(24)).add_widget(icon)
         gear.bind(on_release=lambda *_: self.show_settings())
         head.add_widget(gear)
         root.add_widget(head)
