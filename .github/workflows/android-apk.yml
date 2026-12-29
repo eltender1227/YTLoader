@@ -81,7 +81,10 @@ jobs:
       - name: Conservar la firma (con otra, Android no deja actualizar la app instalada)
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
+          # En los equipos de GitHub, XDG_CONFIG_HOME está definida y Gradle crea la clave en ~/.config/.android
+          path: |
+            ~/.android/debug.keystore
+            ~/.config/.android/debug.keystore
           key: firma-apk-v1
       - name: Compilar
         working-directory: android
