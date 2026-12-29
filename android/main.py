@@ -11,10 +11,13 @@ from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
 from kivy.core.window import Window
 from kivy.graphics import Color, RoundedRectangle
+from kivy.graphics.texture import Texture
 from kivy.metrics import dp
+from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.checkbox import CheckBox
+from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
@@ -22,7 +25,7 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
 import android_bridge as bridge
-from ytloader_core import models as M
+from ytloader_core import lista, logo, models as M
 from ytloader_core.controller import Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES
@@ -60,6 +63,72 @@ class RButton(Button):
 
     def _press(self, *_):
         self.opacity = 0.65 if self.state == "down" else 1
+
+
+def to_texture(img):
+    """Imagen de Pillow → textura de Kivy (que cuenta las filas desde abajo)."""
+    texture = Texture.create(size=img.size, colorfmt="rgba")
+    texture.blit_buffer(img.convert("RGBA").tobytes(), colorfmt="rgba", bufferfmt="ubyte")
+    texture.flip_vertical()
+    return texture
+
+
+class LogoButton(ButtonBehavior, Image):
+    """Miniatura que se puede pulsar; la elegida lleva un fondo del color del tema."""
+
+    def __init__(self, name, **kw):
+        super().__init__(fit_mode="contain", **kw)
+        self.name = name
+        with self.canvas.before:
+            self._fill = Color(0, 0, 0, 0)
+            self._rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)])
+        self.bind(pos=self._sync, size=self._sync)
+
+    def mark(self, color):
+        self._fill.rgba = color
+
+    def _sync(self, *_):
+        self._rect.pos, self._rect.size = self.pos, self.size
+
+
+class DrawPad(Image):
+    """Lienzo para dibujar con el dedo (la lógica está en logo.Dibujo)."""
+
+    def __init__(self, drawing, **kw):
+        super().__init__(fit_mode="contain", **kw)
+        self.drawing = drawing
+        self.refresh()
+
+    def refresh(self):
+        self.texture = to_texture(self.drawing.vista())
+
+    def _point(self, touch):
+        side, last = min(self.width, self.height), self.drawing.LADO - 1
+        x = (touch.x - self.center_x) / side + .5
+        y = .5 - (touch.y - self.center_y) / side
+        return min(max(x, 0), 1) * last, min(max(y, 0), 1) * last
+
+    def on_touch_down(self, touch):
+        if not self.collide_point(*touch.pos):
+            return False
+        touch.grab(self)
+        self.drawing.pulsar(*self._point(touch))
+        self.refresh()
+        return True
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is not self:
+            return False
+        self.drawing.mover(*self._point(touch))
+        self.refresh()
+        return True
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is not self:
+            return False
+        touch.ungrab(self)
+        self.drawing.soltar()
+        return True
 
 
 class Bar(Widget):
@@ -208,6 +277,7 @@ class PackageCard(Card):
 
 class YTLoaderApp(App):
     title = "YTLoader"
+    icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png")
 
     # ------------------------------------------------------------ arranque
     def build(self):
@@ -227,13 +297,17 @@ class YTLoaderApp(App):
         Window.bind(on_keyboard=self._on_key, on_request_close=self._on_request_close)
         Clock.schedule_interval(self._tick, 0.4)
         bridge.request_permissions()
-        bridge.bind_new_intent(lambda text: Clock.schedule_once(lambda _dt: self.ask_format(text), 0))
+        bridge.bind_new_intent(lambda data: Clock.schedule_once(lambda _dt: self.receive(data), 0))
         return self.container
 
     def on_start(self):
-        shared = bridge.get_shared_text()
+        shared = bridge.get_shared()
         if shared:
-            self.ask_format(shared)
+            self.receive(shared)
+
+    def receive(self, data):
+        """Lo que llega de otra app: enlaces (texto) o una lista .ytl (bytes)."""
+        self.ask_import(data) if isinstance(data, bytes) else self.ask_format(data)
 
     def on_pause(self):
         return True  # imprescindible en Android: sin esto la app se destruye al pasar a segundo plano
@@ -253,7 +327,14 @@ class YTLoaderApp(App):
         t = self.t
         Window.clearcolor = t["bg"]
         root = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(10))
-        root.add_widget(Line(text="YTLoader", font_size=dp(22), bold=True, color=t["accent"], height=34))
+        head = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(10))
+        if logo.PI:
+            self.logo_image = Image(texture=to_texture(self.build_logo(self.ctl.settings["logo"], 128)), fit_mode="contain", size_hint_x=None, width=dp(36))
+        else:
+            self.logo_image = Image(source=self.icon, fit_mode="contain", size_hint_x=None, width=dp(36))
+        head.add_widget(self.logo_image)
+        head.add_widget(Line(text="YTLoader", font_size=dp(22), bold=True, color=t["accent"], height=36))
+        root.add_widget(head)
 
         row = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(6))
         self.url = TextInput(multiline=False, hint_text="Pega un enlace", background_normal="", background_active="",
@@ -509,10 +590,265 @@ class YTLoaderApp(App):
             (f"Fluidez del video: hasta {self.ctl.settings['fps']} fps", self.cycle_fps),
             ("Cambiar tema claro / oscuro", self.toggle_theme),
             ("Carátula en la música: " + ("sí" if self.ctl.settings["music_cover"] else "no"), self.toggle_cover),
+            ("Listas .ytl: abrir o guardar", self.show_lists)] + (
+            [("Logo de la app", self.show_logo)] if logo.PI else []) + [
             ("Limpiar completados", self.ctl.clear_done),
             ("Cancelar y borrar parciales", lambda: self.confirm_discard()),
             ("Ver registro", self.show_log),
             ("Cerrar", None)], vertical=True)
+
+    # ------------------------------------------------------------ listas .ytl (las mismas del YTLoader de PC)
+    def message(self, title, *lines):
+        self.dialog(title, list(lines), [("Aceptar", None)])
+
+    def show_lists(self):
+        self.dialog("Listas .ytl", ["Sirven para pasar tus enlaces a otro celular o al YTLoader de PC."], [
+            ("Abrir una lista", self.open_list), ("Guardar mi lista", self.ask_export), ("Cancelar", None)], vertical=True)
+
+    def open_list(self):
+        def done(data):
+            if data is not None:
+                Clock.schedule_once(lambda _dt: self.ask_import(data), 0)
+
+        if not bridge.pick_file("*/*", bridge.LIST_LIMIT, done):
+            self.message("No se pudo abrir", "No se pudo abrir el selector de archivos.")
+
+    def ask_import(self, content):
+        try:
+            data = lista.leer(content)
+        except ValueError as exc:
+            self.message("No se pudo abrir la lista", str(exc))
+            return
+        new = len(self.ctl.new_in_list(data))
+        repeated = len(data["elementos"]) - new
+        lines = [f"«{data['nombre']}» ({'música' if data['tipo'] == 'music' else 'video'})", f"{new} enlace(s) nuevo(s)"]
+        if repeated:
+            lines.append(f"{repeated} ya estaban en tu lista")
+        if data["omitidos"]:
+            lines.append(f"{data['omitidos']} omitido(s): repetidos o de páginas no admitidas")
+        if not new:
+            self.message("Nada nuevo que añadir", *lines)
+            return
+
+        def accept(download):
+            jobs = self.ctl.import_list(data)
+            if download:
+                self._auto += [(j.uid, j.url, j.kind) for j in jobs]
+            self._seen = -1
+
+        self.dialog("¿Añadir esta lista?", lines + ["Abre solo listas de personas de confianza."], [
+            ("Añadir y descargar", lambda: accept(True)), ("Solo añadir", lambda: accept(False)), ("Cancelar", None)],
+            vertical=True, primary=True)
+
+    def ask_export(self):
+        kind = self.ctl.settings["kind"]
+        label = "música" if kind == "music" else "video"
+        suggested, jobs = self.ctl.exportable(kind)
+        if not jobs:
+            self.message("Nada que guardar", f"No tienes enlaces de {label} en la lista.")
+            return
+        t = self.t
+        name = TextInput(text=suggested, multiline=False, size_hint_y=None, height=dp(46), padding=(dp(12), dp(13)), font_size=dp(15),
+                         background_normal="", background_active="", background_color=t["field"], foreground_color=t["fg"],
+                         cursor_color=t["accent"], write_tab=False)
+
+        def save():
+            title = lista.nombre_seguro(name.text, "Mi lista")
+
+            def done(ok):
+                Clock.schedule_once(lambda _dt: self.message("Lista guardada", f"{title}.ytl: {len(jobs)} enlace(s)")
+                                    if ok else self.message("No se guardó", "No se guardó la lista."), 0)
+
+            if not bridge.save_file(title + ".ytl", self.ctl.export_list(title, jobs), done):
+                self.message("No se pudo guardar", "No se pudo abrir el selector de archivos.")
+
+        self.dialog("Guardar mi lista", [f"{len(jobs)} enlace(s) de {label}. Nombre de la lista:"],
+                    [("Guardar", save), ("Cancelar", None)], extra=name, primary=True)
+
+    # ------------------------------------------------------------ logo (el mismo sistema que en el PC)
+    def build_logo(self, spec, size):
+        return logo.construir(logo.normalizar(spec), size, self.user_data_dir)
+
+    def show_logo(self, spec=None):
+        t = self.t
+        sel = logo.normalizar(spec or self.ctl.settings["logo"])
+        target = {"field": "c1"}  # a qué color se aplica la paleta
+        box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(6))
+        box.bind(minimum_height=box.setter("height"))
+        marks, thumbs = [], []
+
+        def refresh(shapes=False):
+            preview.texture = to_texture(self.build_logo(sel, 192))
+            name.text = sel["nombre"]
+            for button, on in marks:
+                button.paint(t["accent"] if on() else t["btn"], t["accent_fg"] if on() else t["fg"])
+            for thumb, item in thumbs:
+                thumb.mark(t["accent"] if sel["id"] == item["id"] else (0, 0, 0, 0))
+                if shapes:
+                    thumb.texture = to_texture(self.build_logo(dict(item, forma=sel["forma"]), 80))
+
+        def template(item):
+            sel.update(logo.normalizar(dict(item, forma=sel["forma"])))
+            refresh()
+
+        def custom(**changes):
+            sel.update(changes, id=logo.PERSONAL, nombre="Personalizado")
+            refresh()
+
+        def shape(value):
+            sel["forma"] = value
+            refresh(shapes=True)
+
+        def aim(field):
+            target["field"] = field
+            refresh()
+
+        def title(text):
+            box.add_widget(Line(height=26, text=text, color=t["fg"], font_size=dp(14)))
+
+        def choices(items, columns):
+            """items: (texto, acción, ¿está elegido?)"""
+            for i in range(0, len(items), columns):
+                row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+                for text, action, on in items[i:i + columns]:
+                    button = self._button(text, action)
+                    marks.append((button, on))
+                    row.add_widget(button)
+                box.add_widget(row)
+
+        def pick_photo():
+            def done(data):
+                if data is not None:
+                    Clock.schedule_once(lambda _dt: use_photo(data), 0)
+
+            if not bridge.pick_file("image/*", logo.MAX_IMAGEN, done):
+                name.text = "No se pudo abrir el selector"
+
+        def use_photo(data):
+            try:
+                logo.guardar_fondo(data, self.user_data_dir)
+            except (ValueError, OSError) as exc:
+                name.text = str(exc)
+                return
+            custom(imagen=True)
+
+        def draw():
+            self._popup.dismiss()
+            self.show_draw(sel)
+
+        top = BoxLayout(size_hint_y=None, height=dp(100), spacing=dp(12))
+        preview = Image(fit_mode="contain", size_hint_x=None, width=dp(100))
+        name = Wrap(text="", color=t["fg"], font_size=dp(16), size_hint_y=1, valign="middle")
+        top.add_widget(preview)
+        top.add_widget(name)
+        box.add_widget(top)
+        title("Plantillas")
+        for i in range(0, len(logo.PLANTILLAS), 5):
+            row = BoxLayout(size_hint_y=None, height=dp(58), spacing=dp(4))
+            for item in logo.PLANTILLAS[i:i + 5]:
+                thumb = LogoButton(item["nombre"])
+                thumb.bind(on_release=lambda _w, it=item: template(it))
+                thumbs.append((thumb, item))
+                row.add_widget(thumb)
+            box.add_widget(row)
+        title("Forma")
+        choices([({"redondeado": "Redondeado"}.get(k, v), lambda k=k: shape(k), lambda k=k: sel["forma"] == k)
+                 for k, v in logo.FORMAS.items()], 3)
+        title("Colores")
+        choices([(text, lambda f=f: aim(f), lambda f=f: target["field"] == f)
+                 for f, text in (("c1", "Fondo 1"), ("c2", "Fondo 2"), ("simbolo", "Símbolo"))], 3)
+        for i in range(0, len(logo.COLORES), 8):
+            row = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
+            for color in logo.COLORES[i:i + 8]:
+                swatch = RButton([c / 255 for c in bytes.fromhex(color[1:])] + [1], text="")
+                swatch.color_hex = color
+                swatch.bind(on_release=lambda _w, c=color: custom(**{target["field"]: c}))
+                row.add_widget(swatch)
+            box.add_widget(row)
+        title("Gorro")
+        choices([(v, lambda k=k: custom(gorro=k), lambda k=k: sel["gorro"] == k) for k, v in logo.GORROS.items()], 3)
+        title("Foto de fondo")
+        choices([("Elegir foto", pick_photo, lambda: sel["imagen"]),
+                 ("Sin foto", lambda: custom(imagen=False), lambda: not sel["imagen"])], 2)
+        title("Símbolo de en medio")
+        has_drawing = logo.cargar_dibujo(self.user_data_dir) is not None
+        choices([("YTLoader", lambda: custom(dibujo=False), lambda: not sel["dibujo"])] +
+                ([("Mi dibujo", lambda: custom(dibujo=True), lambda: sel["dibujo"])] if has_drawing else []) +
+                [("Editar dibujo" if has_drawing else "Dibujar", draw, lambda: False)], 3)
+        box.add_widget(Wrap(text="En el menú de apps, Android solo permite las plantillas, y cada celular pone su forma. "
+                                 "Un logo personalizado se ve dentro de la app y en el acceso directo.",
+                            color=t["muted"], font_size=dp(13)))
+        refresh(shapes=True)
+        buttons = [("Aplicar", lambda: self.apply_logo(sel))]
+        if bridge.can_pin():
+            buttons.append(("Aplicar y crear acceso directo", lambda: self.apply_logo(sel, pin=True)))
+        self.dialog("Logo de la app", [], buttons + [("Cancelar", None)], vertical=True, extra=box, primary=True)
+
+    def apply_logo(self, spec, pin=False):
+        self.ctl.settings["logo"] = logo.normalizar(spec)
+        self.ctl.save_settings()
+        self.logo_image.texture = to_texture(self.build_logo(spec, 128))
+        if spec["id"] != logo.PERSONAL:
+            bridge.set_launcher_icon(spec["id"], [p["id"] for p in logo.PLANTILLAS])
+        if pin:
+            path = os.path.join(self.user_data_dir, "logo_acceso.png")
+            self.build_logo(spec, 256).save(path)
+            if not bridge.pin_shortcut(path):
+                self.message("No se pudo crear", "Tu celular no dejó crear el acceso directo.")
+
+    def show_draw(self, spec):
+        """Editor para dibujar el símbolo. Al guardar o cancelar se vuelve al selector de logo."""
+        t = self.t
+        drawing = logo.Dibujo(logo.cargar_dibujo(self.user_data_dir))
+        box = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(260 + 4 * 46), spacing=dp(6))
+        pad = DrawPad(drawing, size_hint_y=None, height=dp(260))
+        box.add_widget(pad)
+        tools = {}
+
+        def paint():
+            for key, button in tools.items():
+                on = drawing.herramienta == key
+                button.paint(t["accent"] if on else t["btn"], t["accent_fg"] if on else t["fg"])
+            size.text = f"Grosor {drawing.grosor}"
+            pad.refresh()
+
+        def tool(key):
+            drawing.herramienta = key
+            paint()
+
+        def thickness():
+            sizes = [8, 18, 30, 46]
+            drawing.grosor = sizes[(sizes.index(drawing.grosor) + 1) % len(sizes)]
+            paint()
+
+        def run(action):
+            action()
+            pad.refresh()
+
+        def add_row(buttons):
+            row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+            for button in buttons:
+                row.add_widget(button)
+            box.add_widget(row)
+
+        for key, text in drawing.HERRAMIENTAS.items():
+            tools[key] = self._button(text, lambda k=key: tool(k))
+        size = self._button("", thickness)
+        row = list(tools.values()) + [size]
+        add_row(row[:4])
+        add_row(row[4:])
+        add_row([self._button("Deshacer", lambda: run(drawing.deshacer)), self._button("Rehacer", lambda: run(drawing.rehacer)),
+                 self._button("Borrar todo", lambda: run(drawing.limpiar))])
+        box.add_widget(Line(text="Lo blanco es el símbolo; luego se pinta del color que elijas.", color=t["muted"], font_size=dp(12)))
+        paint()
+
+        def save():
+            if not drawing.vacio():
+                drawing.guardar(self.user_data_dir)
+                spec.update(id=logo.PERSONAL, nombre="Personalizado", dibujo=True)
+            self.show_logo(spec)
+
+        self.dialog("Dibujar símbolo", [], [("Guardar", save), ("Cancelar", lambda: self.show_logo(spec))], fixed=box, primary=True)
 
     def confirm_discard(self):
         self.dialog("Cancelar y borrar el progreso", ["Se cancelarán las descargas y se borrarán SOLO sus archivos parciales.",
@@ -554,14 +890,15 @@ class YTLoaderApp(App):
         return False
 
     # ------------------------------------------------------------ diálogos (en cola, de uno en uno)
-    def dialog(self, title, lines, buttons, vertical=False, default=None, extra=None, primary=False):
-        self._dialogs.append((title, lines, buttons, vertical, default, extra, primary))
+    def dialog(self, title, lines, buttons, vertical=False, default=None, extra=None, primary=False, fixed=None):
+        """extra: contenido que se desplaza. fixed: contenido fijo (un lienzo no puede ir dentro de algo que se desplaza)."""
+        self._dialogs.append((title, lines, buttons, vertical, default, extra, primary, fixed))
         self._next_dialog()
 
     def _next_dialog(self):
         if self._popup is not None or not self._dialogs:
             return
-        title, lines, buttons, vertical, default, extra, primary = self._dialogs.pop(0)
+        title, lines, buttons, vertical, default, extra, primary, fixed = self._dialogs.pop(0)
         t = self.t
         body = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(10))
         scroll = ScrollView()
@@ -573,6 +910,8 @@ class YTLoaderApp(App):
             inner.add_widget(extra)
         scroll.add_widget(inner)
         body.add_widget(scroll)
+        if fixed is not None:
+            body.add_widget(fixed)
         row = BoxLayout(orientation="vertical" if vertical else "horizontal", size_hint_y=None, spacing=dp(6),
                         height=dp(50 * len(buttons) - 6 if vertical else 44))
         state = {"chosen": False}
@@ -580,7 +919,7 @@ class YTLoaderApp(App):
                       background_color=t["card"], separator_color=t["accent"], title_color=t["accent"], title_size=dp(18))
 
         def fit(*_):  # tan alto como su contenido, sin salirse de la pantalla
-            popup.height = min(inner.height + row.height + dp(100), Window.height * 0.9)
+            popup.height = min(inner.height + row.height + (fixed.height + dp(8) if fixed is not None else 0) + dp(100), Window.height * 0.9)
 
         inner.bind(height=fit)
         fit()

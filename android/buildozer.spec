@@ -9,11 +9,15 @@ version = 0.2.0
 
 # yt-dlp y mutagen son Python puro. «ffmpeg» + «av_codecs» compilan ffmpeg con libshine (MP3) dentro del APK:
 # permite MP3 y video 1080p. Sin esas dos recetas la app sigue funcionando (música en M4A, video ya mezclado).
-requirements = python3,kivy==2.3.1,pyjnius,android,openssl,certifi,mutagen,yt-dlp,av_codecs,ffmpeg,whispercpp
+requirements = python3,kivy==2.3.1,pillow,pyjnius,android,openssl,certifi,mutagen,yt-dlp,av_codecs,ffmpeg,whispercpp
 
 orientation = portrait
 fullscreen = 0
 icon.filename = %(source.dir)s/icon.png
+icon.adaptive_foreground.filename = %(source.dir)s/icon_dibujo.png
+icon.adaptive_background.filename = %(source.dir)s/icon_fondo.png
+presplash.filename = %(source.dir)s/icon.png
+android.presplash_color = #121214
 
 android.permissions = INTERNET,ACCESS_NETWORK_STATE,POST_NOTIFICATIONS
 android.api = 34
@@ -25,6 +29,8 @@ p4a.branch = v2026.05.09
 # whisper.cpp (subtítulos con IA)
 # NPU de Snapdragon: lo genera npu/compilar.sh (sin esos archivos la app usa el procesador)
 android.add_libs_arm64_v8a = libs/arm64-v8a/*.so
+# mete en el APK los iconos de las plantillas del logo
+p4a.hook = ./logo_hook.py
 p4a.local_recipes = ./recipes
 android.manifest.intent_filters = intent_filters.xml
 

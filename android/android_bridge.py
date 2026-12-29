@@ -6,13 +6,17 @@ así que el resto del programa se puede probar en un ordenador.
 """
 from __future__ import annotations
 
+import itertools
 import logging
 import mimetypes
 import os
 import shutil
 import sys
+import time
 
 log = logging.getLogger("ytloader.android")
+LIST_LIMIT = 2 * 1024 * 1024
+_codes = itertools.count(4200)
 IS_ANDROID = "ANDROID_ARGUMENT" in os.environ or hasattr(sys, "getandroidapilevel")
 
 
@@ -110,7 +114,8 @@ def request_permissions() -> None:
         log.exception("No se pudieron pedir permisos")
 
 
-def _text_from_intent(intent) -> str:
+def _from_intent(intent) -> str | bytes:
+    """Texto compartido (enlaces) o el contenido de un archivo compartido o abierto (una lista .ytl)."""
     try:
         if intent is None:
             return ""
@@ -118,34 +123,174 @@ def _text_from_intent(intent) -> str:
             return ""
         action = str(intent.getAction() or "")
         if action == "android.intent.action.SEND":
-            return str(intent.getStringExtra("android.intent.extra.TEXT") or "")
+            text = intent.getStringExtra("android.intent.extra.TEXT")
+            if text:
+                return str(text)
+            stream = intent.getParcelableExtra("android.intent.extra.STREAM")
+            return read_uri(stream, LIST_LIMIT) if stream is not None else ""
         if action == "android.intent.action.VIEW":
+            uri = intent.getData()
+            if uri is not None and str(uri.getScheme()) == "content":
+                return read_uri(uri, LIST_LIMIT)
             return str(intent.getDataString() or "")
     except Exception:
         log.exception("No se pudo leer el intent")
     return ""
 
 
-def get_shared_text() -> str:
-    """Texto enviado con «Compartir → YTLoader» al abrir la app."""
+def get_shared() -> str | bytes:
+    """Lo enviado con «Compartir → YTLoader» al abrir la app."""
     if not IS_ANDROID:
         return ""
     try:
-        return _text_from_intent(_activity().getIntent())
+        return _from_intent(_activity().getIntent())
     except Exception:
         return ""
 
 
 def bind_new_intent(callback) -> None:
-    """callback(texto) cuando llega un «Compartir» con la app ya abierta."""
+    """callback(texto o bytes) cuando llega un «Compartir» con la app ya abierta."""
     if not IS_ANDROID:
         return
     try:
         from android import activity
 
-        activity.bind(on_new_intent=lambda intent: callback(_text_from_intent(intent)))
+        activity.bind(on_new_intent=lambda intent: callback(_from_intent(intent)))
     except Exception:
         log.exception("No se pudo enlazar on_new_intent")
+
+
+def read_uri(uri, limit: int) -> bytes:
+    """Contenido de un archivo de otra app. Lee como mucho limit + 1 bytes: quien llama ve así que se pasa del tamaño."""
+    from jnius import autoclass, cast
+
+    uri = cast("android.net.Uri", uri)
+    fd = _activity().getContentResolver().openFileDescriptor(uri, "r").detachFd()
+    with os.fdopen(fd, "rb") as fh:
+        return fh.read(limit + 1)
+
+
+def _document(intent, handle, done) -> None:
+    """Abre el selector de archivos de Android. done(resultado), o done(None) si se cancela o falla."""
+    from android import activity
+
+    code = next(_codes)
+
+    def result(request, status, data):
+        if request != code:
+            return
+        activity.unbind(on_activity_result=result)
+        value = None
+        try:
+            if status == -1 and data is not None:  # RESULT_OK
+                value = handle(data.getData())
+        except Exception:
+            log.exception("No se pudo usar el archivo elegido")
+        done(value)
+
+    activity.bind(on_activity_result=result)
+    _activity().startActivityForResult(intent, code)
+
+
+def pick_file(mime: str, limit: int, done) -> bool:
+    """done(bytes | None). False = no se pudo abrir el selector."""
+    if not IS_ANDROID:
+        return False
+    try:
+        from jnius import autoclass
+
+        intent = autoclass("android.content.Intent")("android.intent.action.OPEN_DOCUMENT")
+        intent.addCategory("android.intent.category.OPENABLE")
+        intent.setType(mime)
+        _document(intent, lambda uri: read_uri(uri, limit), done)
+        return True
+    except Exception:
+        log.exception("No se pudo abrir el selector")
+        return False
+
+
+def save_file(name: str, content: bytes, done) -> bool:
+    """Pregunta dónde guardar y escribe. done(True | None)."""
+    if not IS_ANDROID:
+        return False
+
+    def write(uri):
+        fd = _activity().getContentResolver().openFileDescriptor(uri, "wt").detachFd()
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(content)
+        return True
+
+    try:
+        from jnius import autoclass
+
+        intent = autoclass("android.content.Intent")("android.intent.action.CREATE_DOCUMENT")
+        intent.addCategory("android.intent.category.OPENABLE")
+        intent.setType("application/octet-stream")
+        intent.putExtra("android.intent.extra.TITLE", name)
+        _document(intent, write, done)
+        return True
+    except Exception:
+        log.exception("No se pudo abrir el selector")
+        return False
+
+
+def set_launcher_icon(ident: str, idents: list[str]) -> bool:
+    """Icono del menú de apps: activa el alias de esa plantilla y apaga los demás (los crea logo_hook.py)."""
+    if not IS_ANDROID:
+        return False
+    try:
+        from jnius import autoclass
+
+        activity = _activity()
+        package, manager = str(activity.getPackageName()), activity.getPackageManager()
+        Component = autoclass("android.content.ComponentName")
+        for item in [ident] + [i for i in idents if i != ident]:  # primero se enciende el nuevo: nunca queda sin icono
+            component = Component(package, f"{package}.Logo_{item.replace('-', '_')}")
+            state = 1 if item == ident else 2  # ENABLED / DISABLED
+            if manager.getComponentEnabledSetting(component) != state:
+                manager.setComponentEnabledSetting(component, state, 1)  # DONT_KILL_APP
+        return True
+    except Exception:
+        log.exception("No se pudo cambiar el icono")
+        return False
+
+
+def _shortcuts():
+    from jnius import autoclass, cast
+
+    if autoclass("android.os.Build$VERSION").SDK_INT < 26:
+        return None
+    manager = cast("android.content.pm.ShortcutManager", _activity().getSystemService("shortcut"))
+    return manager if manager is not None and manager.isRequestPinShortcutSupported() else None
+
+
+def can_pin() -> bool:
+    if not IS_ANDROID:
+        return False
+    try:
+        return _shortcuts() is not None
+    except Exception:
+        log.exception("No se pudo consultar los accesos directos")
+        return False
+
+
+def pin_shortcut(png: str) -> bool:
+    """Acceso directo en la pantalla de inicio con CUALQUIER logo (Android 8+). El sistema pide confirmación."""
+    try:
+        from jnius import autoclass, cast
+
+        activity = _activity()
+        label = cast("java.lang.CharSequence", autoclass("java.lang.String")("YTLoader"))
+        icon = autoclass("android.graphics.drawable.Icon").createWithBitmap(
+            autoclass("android.graphics.BitmapFactory").decodeFile(png))
+        intent = autoclass("android.content.Intent")("android.intent.action.MAIN")
+        intent.setClassName(str(activity.getPackageName()), "org.kivy.android.PythonActivity")
+        info = autoclass("android.content.pm.ShortcutInfo$Builder")(activity, f"logo-{int(time.time())}") \
+            .setShortLabel(label).setIcon(icon).setIntent(intent).build()
+        return bool(_shortcuts().requestPinShortcut(info, None))
+    except Exception:
+        log.exception("No se pudo crear el acceso directo")
+        return False
 
 
 def move_to_background() -> bool:

@@ -15,14 +15,14 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import models as M
+from . import lista, logo, models as M
 from .engine import Control, DownloadEngine, ProbeError, ProbeResult
 from .files import discard_partials, inside, real_size
 from .subs import SUBS_OPTIONS
 from .options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
-DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60",
+DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60", "logo": {},
                     "download_dir": ""}
 
 
@@ -68,6 +68,8 @@ class Controller:
                         data["music_quality"] = saved["music_quality"]
                     if saved.get("video_quality") in VIDEO_QUALITIES:
                         data["video_quality"] = saved["video_quality"]
+                    if isinstance(saved.get("logo"), dict):
+                        data["logo"] = logo.normalizar(saved["logo"])
                     if saved.get("fps") in FPS_OPTIONS:
                         data["fps"] = saved["fps"]
                     if saved.get("subs") in SUBS_OPTIONS:
@@ -143,6 +145,46 @@ class Controller:
             self._pool.submit(self._probe_job, job, info.maybe_playlist)
         self.touch()
         return added, errors
+
+    # ------------------------------------------------------------------ listas .ytl
+    def _has(self, url: str, kind: str) -> bool:
+        return any(j.url == url and j.kind == kind for j in self.jobs.values()) or \
+            any(p.source_url == url and p.kind == kind for p in self.packages.values())
+
+    def new_in_list(self, data: dict) -> list:
+        return [(title, info) for title, info in data["elementos"] if not self._has(info.url, data["tipo"])]
+
+    def import_list(self, data: dict) -> list[M.Job]:
+        """Añade como carpeta una lista leída con lista.leer(). Devuelve sus tareas nuevas."""
+        kind, quality = data["tipo"], data["calidad"] or self.quality_for(data["tipo"])
+        package = M.Package(pid=next(self._pid), name=data["nombre"], kind=kind)
+        nested = []
+        with self._lock:
+            for title, info in self.new_in_list(data):
+                if info.maybe_playlist and info.site.startswith("YouTube"):
+                    nested.append(info.url)  # una lista de reproducción dentro de la lista: se abre como su propia carpeta
+                    continue
+                job = M.Job(uid=next(self._uid), url=info.url, kind=kind, quality=quality, title=title, meta_state="ok",
+                            package=package, site=info.site, cover=data["caratula"], fps=self.settings["fps"],
+                            subs=self.settings["subs"] if kind == "video" else "")
+                self.jobs[job.uid] = job
+                package.items.append(job)
+            if package.items:
+                self.packages[package.pid] = package
+        if nested:
+            self.add_text("\n".join(nested), kind, quality)
+        self.log(f"Lista «{package.name}» importada: {len(package.items) + len(nested)} enlace(s).")
+        return list(package.items)
+
+    def exportable(self, kind: str) -> tuple[str, list[M.Job]]:
+        """(nombre sugerido, tareas) de una lista .ytl con todo lo de ese tipo: carpetas enteras y lo suelto sin completar."""
+        packages = [p for p in self.packages.values() if p.kind == kind and p.items]
+        loose = [j for j in self.jobs.values() if j.kind == kind and j.package is None and j.status != M.DONE]
+        jobs = list({j.url: j for j in [j for p in packages for j in p.items] + loose}.values())
+        return packages[0].name if len(packages) == 1 and not loose else "Mi lista", jobs
+
+    def export_list(self, name: str, jobs: list[M.Job]) -> bytes:
+        return lista.escribir(name, jobs[0].kind, jobs[0].quality, jobs[0].cover, [(j.title or j.url, j.url) for j in jobs])
 
     def _probe_job(self, job: M.Job, maybe_playlist: bool) -> None:
         try:

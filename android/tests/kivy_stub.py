@@ -43,7 +43,7 @@ class App:
 
 def install():
     mods = {n: types.ModuleType(n) for n in (
-        "kivy", "kivy.app", "kivy.clock", "kivy.core", "kivy.core.clipboard", "kivy.core.window", "kivy.graphics", "kivy.metrics",
+        "kivy", "kivy.app", "kivy.clock", "kivy.core", "kivy.core.clipboard", "kivy.core.window", "kivy.graphics", "kivy.graphics.texture", "kivy.metrics", "kivy.uix.behaviors", "kivy.uix.image",
         "kivy.uix", "kivy.uix.boxlayout", "kivy.uix.button", "kivy.uix.checkbox", "kivy.uix.label", "kivy.uix.popup",
         "kivy.uix.scrollview", "kivy.uix.textinput", "kivy.uix.widget")}
     mods["kivy.app"].App = App
@@ -52,8 +52,11 @@ def install():
     window = _Window(); mods["kivy.core.window"].Window = window
     mods["kivy.graphics"].Color = lambda *a: types.SimpleNamespace(rgba=a)
     mods["kivy.graphics"].RoundedRectangle = lambda **kw: types.SimpleNamespace(**kw)
+    mods["kivy.graphics.texture"].Texture = types.SimpleNamespace(create=lambda size, colorfmt: types.SimpleNamespace(
+        size=size, blit_buffer=lambda *a, **k: None, flip_vertical=lambda: None))
+    mods["kivy.uix.behaviors"].ButtonBehavior = type("ButtonBehavior", (), {})
     mods["kivy.metrics"].dp = lambda v: v
-    for mod, cls in (("boxlayout", "BoxLayout"), ("button", "Button"), ("checkbox", "CheckBox"), ("label", "Label"),
+    for mod, cls in (("boxlayout", "BoxLayout"), ("button", "Button"), ("checkbox", "CheckBox"), ("label", "Label"), ("image", "Image"),
                      ("popup", "Popup"), ("scrollview", "ScrollView"),
                      ("textinput", "TextInput"), ("widget", "Widget")):
         setattr(mods[f"kivy.uix.{mod}"], cls, Popup if cls == "Popup" else W)
