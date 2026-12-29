@@ -81,7 +81,7 @@ jobs:
       - name: Compilar
         working-directory: android
         env:
-          # Desde la 3.5 trae un paquete compilado para Android que python-for-android elige pero no sabe instalar
+          # Versiones de Python puro: las nuevas traen piezas compiladas que python-for-android no sabe instalar
           PIP_CONSTRAINT: ${{ github.workspace }}/android/pip-limites.txt
         run: yes | buildozer android debug
       - name: Comprobar que ffmpeg y Whisper van dentro
