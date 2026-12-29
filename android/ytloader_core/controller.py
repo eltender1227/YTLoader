@@ -23,7 +23,7 @@ from .options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
 DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60", "logo": {},
-                    "download_dir": "", "music_folder": {}}
+                    "download_dir": "", "music_folder": {}, "welcome_done": False}
 
 
 def safe_dirname(name: str, fallback: str = "Lista") -> str:
@@ -76,6 +76,7 @@ class Controller:
                         data["subs"] = saved["subs"]
                     if isinstance(saved.get("music_cover"), bool):
                         data["music_cover"] = saved["music_cover"]
+                    data["welcome_done"] = saved.get("welcome_done") is True
                     folder = saved.get("music_folder")
                     if isinstance(folder, dict) and all(isinstance(folder.get(k), str) and folder[k] for k in ("uri", "name")):
                         data["music_folder"] = {"uri": folder["uri"], "name": folder["name"]}

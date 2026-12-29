@@ -16,6 +16,7 @@ from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.carousel import Carousel
 from kivy.uix.checkbox import CheckBox
 from kivy.uix.image import Image
 from kivy.uix.label import Label
@@ -178,6 +179,20 @@ class Wrap(Label):
                   texture_size=lambda *_: setattr(self, "height", self.texture_size[1] + dp(4)))
 
 
+class Dot(Widget):
+    """Punto que indica en qué página de la bienvenida estás."""
+
+    def __init__(self, **kw):
+        super().__init__(size_hint=(None, None), size=(dp(9), dp(9)), pos_hint={"center_y": .5}, **kw)
+        with self.canvas.before:
+            self._fill = Color(1, 1, 1, 1)
+            self._rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(4.5)])
+        self.bind(pos=lambda *_: setattr(self._rect, "pos", self.pos))
+
+    def paint(self, color):
+        self._fill.rgba = color
+
+
 class Card(BoxLayout):
     def __init__(self, color, **kw):
         kw.setdefault("orientation", "vertical")
@@ -293,10 +308,14 @@ class YTLoaderApp(App):
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None
         self._auto = []  # enlaces compartidos que se descargan solos en cuanto se leen sus datos
         self.container = BoxLayout()
+        self.welcome = None  # carrusel de bienvenida, mientras está abierto
         self._build_ui()
         Window.bind(on_keyboard=self._on_key, on_request_close=self._on_request_close)
         Clock.schedule_interval(self._tick, 0.4)
-        bridge.request_permissions()
+        if self.ctl.settings["welcome_done"]:
+            bridge.request_permissions()
+        else:
+            self.show_welcome()
         bridge.bind_new_intent(lambda data: Clock.schedule_once(lambda _dt: self.receive(data), 0))
         return self.container
 
@@ -307,6 +326,8 @@ class YTLoaderApp(App):
 
     def receive(self, data):
         """Lo que llega de otra app: enlaces (texto) o una lista .ytl (bytes)."""
+        if data and self.welcome:
+            self.close_welcome(done=False)  # primero lo compartido; la bienvenida sale la próxima vez
         self.ask_import(data) if isinstance(data, bytes) else self.ask_format(data)
 
     def on_pause(self):
@@ -314,6 +335,91 @@ class YTLoaderApp(App):
 
     def on_resume(self):
         self._seen = -1
+
+    # ------------------------------------------------------------ bienvenida
+    def show_welcome(self, page=0):
+        """Carrusel de la primera vez. Se vuelve a ver desde «Más»."""
+        t = self.t
+        self.welcome = Carousel(direction="right", loop=False)
+        self.folder_text = Wrap(text="", color=t["muted"], font_size=dp(14), halign="center")
+        self._paint_folder()
+        dark = self.ctl.settings["theme"] == "dark"
+        themes = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+        themes.add_widget(self._button("Oscuro", lambda: self._welcome_theme("dark"), primary=dark))
+        themes.add_widget(self._button("Claro", lambda: self._welcome_theme("light"), primary=not dark))
+        for picture, title, text, extra in (
+                ("", "Bienvenido a YTLoader", "Guarda música y videos en tu celular para disfrutarlos sin internet.", []),
+                ("compartir", "Comparte y descarga", "En YouTube u otra app, toca Compartir y elige YTLoader. También puedes pegar el enlace aquí.", []),
+                ("musica", "Tu música, donde quieras", "Elige la carpeta donde se guardan tus canciones.",
+                 [self.folder_text, self._button("Elegir carpeta", self.pick_music_folder, size_hint_y=None, height=dp(48))]),
+                ("tema", "A tu gusto", "Elige el tema. Lo demás está en el engranaje: logo, carátulas y subtítulos.", [themes])):
+            slide = BoxLayout(orientation="vertical", padding=(dp(28), 0), spacing=dp(14))
+            slide.add_widget(Widget())
+            if picture:
+                image = Image(source=os.path.join(os.path.dirname(self.icon), f"bienvenida_{picture}.png"), color=t["accent"], mipmap=True)
+            elif logo.PI:
+                image = Image(texture=to_texture(self.build_logo(self.ctl.settings["logo"], 256)))
+            else:
+                image = Image(source=self.icon)
+            image.fit_mode, image.size_hint_y, image.height = "contain", None, dp(120)
+            slide.add_widget(image)
+            slide.add_widget(Widget(size_hint_y=None, height=dp(6)))
+            slide.add_widget(Wrap(text=title, bold=True, color=t["fg"], font_size=dp(24), halign="center"))
+            slide.add_widget(Wrap(text=text, color=t["muted"], font_size=dp(16), halign="center"))
+            for widget in extra:
+                slide.add_widget(widget)
+            slide.add_widget(Widget())
+            self.welcome.add_widget(slide)
+
+        root = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(10))
+        root.add_widget(self.welcome)
+        bar = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(10))
+        self.skip_btn = self._button("Saltar", self.close_welcome, size_hint_x=None, width=dp(110))
+        self.next_btn = self._button("", self._welcome_next, primary=True, size_hint_x=None, width=dp(110))
+        self.dots = [Dot() for _ in self.welcome.slides]
+        bar.add_widget(self.skip_btn)
+        bar.add_widget(Widget())
+        for dot in self.dots:
+            bar.add_widget(dot)
+        bar.add_widget(Widget())
+        bar.add_widget(self.next_btn)
+        root.add_widget(bar)
+        self.container.clear_widgets()
+        self.container.add_widget(root)
+        self.welcome.bind(index=lambda *_: self._paint_welcome())
+        self.welcome.index = page
+        self._paint_welcome()
+
+    def _paint_welcome(self):
+        page, last = self.welcome.index or 0, len(self.dots) - 1
+        for n, dot in enumerate(self.dots):
+            dot.paint(self.t["accent"] if n == page else self.t["btn"])
+        self.next_btn.text = "Empezar" if page == last else "Siguiente"
+        self.skip_btn.disabled = page == last
+        self.skip_btn.opacity = 0 if page == last else 1
+
+    def _paint_folder(self):
+        self.folder_text.text = "Ahora: " + (self.ctl.settings["music_folder"].get("name") or bridge.default_music_name())
+
+    def _welcome_next(self):
+        if self.welcome.index >= len(self.dots) - 1:
+            self.close_welcome()
+        else:
+            self.welcome.load_next()
+
+    def _welcome_theme(self, theme):
+        if theme != self.ctl.settings["theme"]:
+            page = self.welcome.index
+            self.toggle_theme()
+            self.show_welcome(page)
+
+    def close_welcome(self, done=True):
+        self.welcome = None
+        if done:
+            self.ctl.settings["welcome_done"] = True
+            self.ctl.save_settings()
+        self._build_ui()
+        bridge.request_permissions()
 
     # ------------------------------------------------------------ interfaz
     def _button(self, text, callback, primary=False, **kw):
@@ -594,6 +700,7 @@ class YTLoaderApp(App):
             ("Limpiar completados", self.ctl.clear_done),
             ("Cancelar y borrar parciales", lambda: self.confirm_discard()),
             ("Ver registro", self.show_log),
+            ("Ver la bienvenida", self.show_welcome),
             ("Cerrar", None)], vertical=True)
 
     def show_settings(self):
@@ -630,6 +737,9 @@ class YTLoaderApp(App):
     def set_music_folder(self, folder):
         self.ctl.settings["music_folder"] = folder
         self.ctl.save_settings()
+        if self.welcome:
+            self._paint_folder()  # se ve en la propia página
+            return
         self.message("Carpeta de la música", f"Tu música se guardará en: {folder.get('name') or bridge.default_music_name()}")
 
     # ------------------------------------------------------------ listas .ytl (las mismas del YTLoader de PC)
@@ -896,6 +1006,9 @@ class YTLoaderApp(App):
     # ------------------------------------------------------------ cerrar / segundo plano
     def _on_key(self, _window, key, *_args):
         if key == 27:  # botón «atrás» de Android
+            if self.welcome and self.welcome.index and self._popup is None:
+                self.welcome.load_previous()
+                return True
             return self._ask_close()
         return False
 

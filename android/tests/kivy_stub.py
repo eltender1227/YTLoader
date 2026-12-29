@@ -26,6 +26,12 @@ class W:
         for c in self.children:
             if hasattr(c, "walk"): yield from c.walk()
             else: yield c
+class Carousel(W):
+    index = 0
+    slides = property(lambda self: self.children)
+    def _go(self, n): self.index = n; self.fire("index", n)
+    def load_next(self): self._go(self.index + 1)
+    def load_previous(self): self._go(self.index - 1)
 class Popup(W):
     opened = []
     def open(self): Popup.opened.append(self)
@@ -44,7 +50,7 @@ class App:
 def install():
     mods = {n: types.ModuleType(n) for n in (
         "kivy", "kivy.app", "kivy.clock", "kivy.core", "kivy.core.clipboard", "kivy.core.window", "kivy.graphics", "kivy.graphics.texture", "kivy.metrics", "kivy.uix.behaviors", "kivy.uix.image",
-        "kivy.uix", "kivy.uix.boxlayout", "kivy.uix.button", "kivy.uix.checkbox", "kivy.uix.label", "kivy.uix.popup",
+        "kivy.uix", "kivy.uix.boxlayout", "kivy.uix.button", "kivy.uix.carousel", "kivy.uix.checkbox", "kivy.uix.label", "kivy.uix.popup",
         "kivy.uix.scrollview", "kivy.uix.textinput", "kivy.uix.widget")}
     mods["kivy.app"].App = App
     clock = _Clock(); mods["kivy.clock"].Clock = clock
@@ -60,5 +66,6 @@ def install():
                      ("popup", "Popup"), ("scrollview", "ScrollView"),
                      ("textinput", "TextInput"), ("widget", "Widget")):
         setattr(mods[f"kivy.uix.{mod}"], cls, Popup if cls == "Popup" else W)
+    mods["kivy.uix.carousel"].Carousel = Carousel
     sys.modules.update(mods)
     return clock, window
