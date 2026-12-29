@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as td:
     tick(main_app); tick(main_app)
     check(not any(j.job.uid == first.job.uid and first.job.status == M.DONE for j in [first]), "la canción excluida NO se descargó")
     p = last_popup(); txt = popup_text(p)
-    check(p.title == "Descargas completadas" and "Tamaño final" in txt and "Carpeta:" in txt, "diálogo «Descargas completadas» con tamaño real y carpeta")
+    check(p.title == "Descargas completadas" and "Tamaño final" in txt and "Carpeta: Música/YTLoader" in txt, "diálogo «Descargas completadas» con tamaño real y carpeta")
     real = sum(os.path.getsize(f) for j in main_app.ctl.jobs.values() for f in j.files)
     check(f"{M.human_size(real, 2)}" in txt, f"el tamaño mostrado coincide con el de los archivos en disco ({M.human_size(real, 2)})"); close_popups()
 

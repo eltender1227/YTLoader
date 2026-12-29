@@ -289,6 +289,14 @@ def default_video_name() -> str:
         return "la carpeta de la app"
 
 
+def needs_public_copy() -> bool:
+    """Android 10+: lo descargado queda dentro de la app y hay que copiarlo fuera para que se vea."""
+    try:
+        return IS_ANDROID and _sdk() >= 29
+    except Exception:
+        return False
+
+
 def tree_name(authority: str, ident: str) -> str:
     """Nombre legible de una carpeta elegida: «primary:Music/Rock» -> «Music/Rock»."""
     volume, colon, path = ident.partition(":")

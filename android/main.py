@@ -1537,10 +1537,10 @@ class YTLoaderApp(App):
         for item in self.ctl.describe_batch(notice):
             if item["type"] == "complete":
                 kinds = {j.kind for j in notice["finished"]}
-                if len(kinds) == 1:
-                    chosen = self.ctl.settings[f"{kinds.pop()}_folder"].get("name")
-                    if chosen:
-                        item["folder"] = chosen
+                # La carpeta donde se VE el archivo: la de la app (Android/data) no se puede abrir sin root
+                names = [self._folder_name(kind) for kind in sorted(kinds)]
+                if names and "la carpeta de la app" not in names:
+                    item["folder"] = " y ".join(names)
                 self._completed.append(item)
             elif item["type"] == "live":
                 job = item["job"]
@@ -1607,6 +1607,7 @@ class YTLoaderApp(App):
     def _publish(self, jobs):
         folders = {kind: self.ctl.settings[f"{kind}_folder"] for kind in ("music", "video")}
         failed = {"music": 0, "video": 0}
+        hidden = 0
         for job in jobs:
             folder = folders.get(job.kind)
             for path in job.files:
@@ -1614,7 +1615,12 @@ class YTLoaderApp(App):
                     if bridge.copy_to_folder(path, folder["uri"]):
                         continue
                     failed[job.kind] += 1  # la carpeta ya no está, sin espacio…: al menos queda donde siempre
-                bridge.publish_to_media_store(path, job.kind)
+                if not bridge.publish_to_media_store(path, job.kind) and bridge.needs_public_copy() and not folder:
+                    hidden += 1
+        if hidden:
+            Clock.schedule_once(lambda _dt: self.message(
+                "No se pudo copiar a tu carpeta", f"{hidden} archivo(s) se quedaron dentro de la app y no se ven sin root.",
+                "Elige una carpeta en Ajustes y descárgalos otra vez."), 0)
         for kind, count in failed.items():
             if count:
                 default = bridge.default_music_name() if kind == "music" else bridge.default_video_name()
