@@ -29,6 +29,8 @@ Para probar con yt-dlp REAL en el PC: `pip install yt-dlp mutagen kivy` y `pytho
 ## Cómo se comporta en Android
 - Descarga a la carpeta propia de la app (no pide permisos) y, al terminar, COPIA a Música/YTLoader o
   Películas/YTLoader (Android 10+). El original se conserva en la carpeta de la app.
+- **YTLBOT y YTLBETTY** acompañan como en el PC: tocar = consejo, mantener = menú y bailes, arrastrar = moverlo. Sus archivos
+  (`companeros/`) salen de `juego/` con `preparar_companeros.py`. No traen la IA con la que se habla en el PC.
 - Al terminar todo sale «Descargas completadas»; si la app está en segundo plano, llega como notificación.
 - La primera vez sale un carrusel de bienvenida (se repite desde **Más → Ver la bienvenida**).
 - **Ajustes → Carpeta de la música** cambia Música/YTLoader por la carpeta que elijas (también en la tarjeta SD).

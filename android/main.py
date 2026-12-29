@@ -4,11 +4,13 @@ YTLoader para Android (Kivy). Solo interfaz: toda la lógica está en ytloader_c
 Sin emojis a propósito: la fuente por defecto de Kivy no los dibuja (saldrían cuadrados).
 """
 import os
+import random
 import threading
 
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
+from kivy.core.image import Image as CoreImage
 from kivy.core.window import Window
 from kivy.graphics import Color, RoundedRectangle
 from kivy.graphics.texture import Texture
@@ -18,6 +20,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.carousel import Carousel
 from kivy.uix.checkbox import CheckBox
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
@@ -26,7 +29,7 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
 import android_bridge as bridge
-from ytloader_core import lista, logo, models as M
+from ytloader_core import companero, lista, logo, models as M
 from ytloader_core.controller import Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES
@@ -35,6 +38,7 @@ from ytloader_core.urls import extract_urls
 
 UI_STATUS = {M.PENDING: "Pendiente", M.RUNNING: "Descargando", M.DONE: "Completado", M.ERROR: "Error",
              M.PAUSED: "Pausado", M.CANCELLED: "Cancelado"}
+BASE = os.path.dirname(os.path.abspath(__file__))
 THEMES = {
     "dark": dict(bg=(.07, .07, .08, 1), card=(.14, .14, .16, 1), fg=(.93, .93, .94, 1), muted=(.62, .64, .68, 1),
                  accent=(.17, .83, .65, 1), accent_fg=(.04, .07, .12, 1), btn=(.22, .22, .25, 1),
@@ -193,6 +197,104 @@ class Dot(Widget):
         self._fill.rgba = color
 
 
+class Robot(Image):
+    """YTLBOT o YTLBETTY animado. La app llama a tick() 12 veces por segundo."""
+
+    def __init__(self, who="ytlbot", **kw):
+        super().__init__(fit_mode="contain", **kw)
+        self.who, self._sheets = who, {}
+        self.play("Reposo")
+
+    def play(self, anim, loops=1):
+        if anim not in self._sheets:
+            self._sheets[anim] = CoreImage(companero.hoja(BASE, self.who, anim)).texture
+        self.anim, self.frame, self.loops = anim, 0, loops
+        self._show()
+
+    def _show(self):
+        sheet = self._sheets[self.anim]
+        self.texture = sheet.get_region(*companero.region(self.frame, sheet.height))
+
+    def tick(self):
+        self.frame += 1
+        if self.frame >= companero.ANIMS[self.anim]:
+            self.frame, self.loops = 0, self.loops - 1
+            if self.anim != "Reposo" and self.loops <= 0:
+                self._sheets.pop(self.anim)  # libera memoria; «Reposo» se queda
+                self.play("Reposo")
+                return
+        self._show()
+
+
+class PickRobot(ButtonBehavior, Robot):
+    """El de la bienvenida, para elegirlo."""
+
+
+class Companion(Robot):
+    """El que vive en la pantalla: tocar = consejo, mantener = menú, arrastrar = moverlo."""
+
+    def __init__(self, app, who):
+        super().__init__(who=who, size_hint=(None, None), size=(dp(92), dp(110)))
+        self.app, self._hold, self._from = app, None, None
+
+    def on_touch_down(self, touch):
+        if not self.collide_point(*touch.pos):
+            return False
+        touch.grab(self)
+        self._from = (touch.x, touch.y, self.x, self.y)
+        self._hold = Clock.schedule_once(self._held, 0.6)
+        return True
+
+    def _held(self, _dt):
+        self._hold = self._from = None
+        self.app.show_companion()
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is not self or self._from is None:
+            return False
+        tx, ty, x, y = self._from
+        if self._hold is None or abs(touch.x - tx) + abs(touch.y - ty) > dp(10):
+            self._cancel_hold()
+            self.app.move_companion(x + touch.x - tx, y + touch.y - ty)
+        return True
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is not self:
+            return False
+        touch.ungrab(self)
+        if self._hold is not None:  # ni se arrastró ni se mantuvo: fue un toque
+            self._cancel_hold()
+            self.app.say(self.app.tips.otro(), "Saludar")
+        self._from = None
+        return True
+
+    def _cancel_hold(self):
+        if self._hold is not None:
+            self._hold.cancel()
+            self._hold = None
+
+
+class Bubble(Wrap):
+    """El globo amarillo del compañero. Se cierra al tocarlo."""
+
+    def __init__(self, close, **kw):
+        super().__init__(color=(0, 0, 0, 1), font_size=dp(14), padding=(dp(12), dp(10)), size_hint=(None, None), **kw)
+        self._close = close
+        with self.canvas.before:
+            Color(1, 1, .8, 1)
+            self._rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(12)])
+        self.bind(pos=self._sync, size=self._sync)
+
+    def _sync(self, *_):
+        self._rect.pos, self._rect.size = self.pos, self.size
+
+    def on_touch_down(self, touch):
+        if not self.collide_point(*touch.pos):
+            return False
+        self._close()
+        return True
+
+
 class Card(BoxLayout):
     def __init__(self, color, **kw):
         kw.setdefault("orientation", "vertical")
@@ -310,11 +412,17 @@ class YTLoaderApp(App):
         self.t = THEMES[self.ctl.settings["theme"]]
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None
         self._auto = []  # enlaces compartidos que se descargan solos en cuanto se leen sus datos
-        self.container = BoxLayout()
+        self.container = FloatLayout()
+        self.companion = self.bubble = self._hush = self._sound = None
+        self._robots = []  # los que se están moviendo
+        self._spot = (1, 0)  # dónde está el compañero: 0-1 de izquierda a derecha y de abajo arriba
+        self.tips = companero.Consejos()
+        self.container.bind(size=lambda *_: self._place_companion())
         self.welcome = None  # carrusel de bienvenida, mientras está abierto
         self._build_ui()
         Window.bind(on_keyboard=self._on_key, on_request_close=self._on_request_close)
         Clock.schedule_interval(self._tick, 0.4)
+        Clock.schedule_interval(lambda _dt: [robot.tick() for robot in self._robots], 1 / companero.FPS)
         if self.ctl.settings["welcome_done"]:
             bridge.request_permissions()
         else:
@@ -326,6 +434,8 @@ class YTLoaderApp(App):
         shared = bridge.get_shared()
         if shared:
             self.receive(shared)
+        elif not self.welcome:
+            self.say(f"¡Hola! Soy {self.companion_name}. Pega o comparte un enlace y pulsa «Iniciar»: yo te aviso.", "Saludar")
 
     def receive(self, data):
         """Lo que llega de otra app: enlaces (texto) o una lista .ytl (bytes)."""
@@ -346,14 +456,27 @@ class YTLoaderApp(App):
         """Carrusel de la primera vez. Se vuelve a ver desde «Más»."""
         t = self.t
         self.welcome = Carousel(direction="right", loop=False)
+        self._leave_companion()
         self.folder_text = Wrap(text="", color=t["muted"], font_size=dp(14), halign="center")
         self._paint_folder()
         dark = self.ctl.settings["theme"] == "dark"
         themes = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         themes.add_widget(self._button("Oscuro", lambda: self._welcome_theme("dark"), primary=dark))
         themes.add_widget(self._button("Claro", lambda: self._welcome_theme("light"), primary=not dark))
+        chosen = self.ctl.settings["companion"]
+        pair = BoxLayout(size_hint_y=None, height=dp(170), spacing=dp(8))
+        names = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+        for who, (name, _about) in companero.COMPANEROS.items():
+            robot = PickRobot(who=who)
+            robot.bind(on_release=lambda _w, w=who: self._welcome_companion(w))
+            self._robots.append(robot)
+            pair.add_widget(robot)
+            names.add_widget(self._button(name, lambda w=who: self._welcome_companion(w), primary=who == chosen))
+            if who == chosen:
+                robot.play("Saludar")
         for picture, title, text, extra in (
                 ("", "Bienvenido a YTLoader", "Guarda música y videos en tu celular para disfrutarlos sin internet.", []),
+                (None, "Tu compañero de descarga", companero.COMPANEROS[chosen][1], [names]),
                 ("compartir", "Comparte y descarga", "En YouTube u otra app, toca Compartir y elige YTLoader. También puedes pegar el enlace aquí.", []),
                 ("musica", "Tu música, donde quieras", "Elige la carpeta donde se guardan tus canciones.",
                  [self.folder_text, self._button("Elegir carpeta", self.pick_music_folder, size_hint_y=None, height=dp(48))]),
@@ -362,11 +485,14 @@ class YTLoaderApp(App):
             slide.add_widget(Widget())
             if picture:
                 image = Image(source=os.path.join(os.path.dirname(self.icon), f"bienvenida_{picture}.png"), color=t["accent"], mipmap=True)
+            elif picture is None:
+                image = pair
             elif logo.PI:
                 image = Image(texture=to_texture(self.build_logo(self.ctl.settings["logo"], 256)))
             else:
                 image = Image(source=self.icon)
-            image.fit_mode, image.size_hint_y, image.height = "contain", None, dp(120)
+            if image is not pair:
+                image.fit_mode, image.size_hint_y, image.height = "contain", None, dp(120)
             slide.add_widget(image)
             slide.add_widget(Widget(size_hint_y=None, height=dp(6)))
             slide.add_widget(Wrap(text=title, bold=True, color=t["fg"], font_size=dp(24), halign="center"))
@@ -418,13 +544,118 @@ class YTLoaderApp(App):
             self.toggle_theme()
             self.show_welcome(page)
 
+    def _welcome_companion(self, who):
+        self.ctl.settings["companion"] = who
+        self.ctl.save_settings()
+        self.show_welcome(self.welcome.index)
+
     def close_welcome(self, done=True):
         self.welcome = None
         if done:
             self.ctl.settings["welcome_done"] = True
             self.ctl.save_settings()
         self._build_ui()
+        if done:
+            self.say(companero.AQUI.format(self.companion_name), "Saludar")
         bridge.request_permissions()
+
+    # ------------------------------------------------------------ compañero (YTLBOT o YTLBETTY)
+    @property
+    def companion_name(self):
+        return companero.COMPANEROS[self.ctl.settings["companion"]][0]
+
+    def _leave_companion(self):
+        """Lo saca de la pantalla (y al globo)."""
+        self.hush()
+        if self.companion:
+            self.container.remove_widget(self.companion)
+        self.companion, self._robots = None, []
+
+    def _enter_companion(self):
+        self._leave_companion()
+        on = self.ctl.settings["companion_on"] and not self.welcome
+        self.list_box.padding = (0, 0, 0, dp(116) if on else 0)  # que lo último de la lista no quede debajo de él
+        if on:
+            self.companion = Companion(self, self.ctl.settings["companion"])
+            self._robots = [self.companion]
+            self.container.add_widget(self.companion)
+            self._place_companion()
+
+    def _room(self):
+        """(izquierda, abajo, ancho, alto) por donde se puede mover: sin tapar los botones de abajo."""
+        left, bottom = dp(8), dp(70)
+        return left, bottom, max(1, self.container.width - left * 2 - self.companion.width), \
+            max(1, self.container.height - bottom - dp(8) - self.companion.height)
+
+    def _place_companion(self):
+        if self.companion:
+            left, bottom, width, height = self._room()
+            self.companion.pos = (left + self._spot[0] * width, bottom + self._spot[1] * height)
+            self._place_bubble()
+
+    def move_companion(self, x, y):
+        left, bottom, width, height = self._room()
+        self._spot = (min(1, max(0, (x - left) / width)), min(1, max(0, (y - bottom) / height)))
+        self._place_companion()
+
+    def _place_bubble(self, *_):
+        if self.bubble and self.companion:
+            bubble, robot = self.bubble, self.companion
+            bubble.width = min(dp(270), self.container.width - dp(16))
+            above = robot.top + bubble.height + dp(4) <= self.container.height
+            bubble.pos = (max(dp(8), robot.right - bubble.width), robot.top if above else robot.y - bubble.height)
+
+    def say(self, text, anim="Reposo", loops=1):
+        """Globo + animación, y la voz si esa frase está grabada."""
+        if not self.companion:
+            return
+        self.hush()
+        self.companion.play(anim, loops)
+        self.bubble = Bubble(self.hush, text=text)
+        self.bubble.bind(height=self._place_bubble)
+        self.container.add_widget(self.bubble)
+        self._place_bubble()
+        self._hush = Clock.schedule_once(lambda _dt: self.hush(), 10)
+        path = companero.voz(BASE, self.ctl.settings["companion"], text) if self.ctl.settings["companion_voice"] else None
+        if path:
+            try:
+                from kivy.core.audio import SoundLoader
+
+                self._sound = SoundLoader.load(path)
+                if self._sound:
+                    self._sound.play()
+            except Exception as exc:  # noqa: BLE001 - sin voz, pero el globo sale igual
+                self.ctl.log(f"Voz del compañero: {exc}")
+
+    def hush(self):
+        if self._hush:
+            self._hush.cancel()
+        if self._sound:
+            self._sound.stop()
+            self._sound.unload()
+        if self.bubble:
+            self.container.remove_widget(self.bubble)
+        self._hush = self._sound = self.bubble = None
+
+    def show_companion(self):
+        cfg = self.ctl.settings
+        other = next(w for w in companero.COMPANEROS if w != cfg["companion"])
+        buttons = [("Dame un consejo", lambda: self.say(self.tips.otro(), "Saludar")),
+                   ("Bailar", lambda: self.companion.play(random.choice(companero.BAILES), 3))] if self.companion else []
+        self.dialog(self.companion_name, [companero.COMPANEROS[cfg["companion"]][1]], buttons + [
+            (f"Cambiar a {companero.COMPANEROS[other][0]}", lambda: self._set_companion("companion", other)),
+            ("Voz: " + ("sí" if cfg["companion_voice"] else "no"), lambda: self._set_companion("companion_voice", not cfg["companion_voice"])),
+            ("Ocultar" if cfg["companion_on"] else "Mostrar", lambda: self._set_companion("companion_on", not cfg["companion_on"])),
+            ("Cerrar", None)], vertical=True)
+
+    def _set_companion(self, key, value):
+        self.ctl.settings[key] = value
+        self.ctl.save_settings()
+        if key == "companion_voice":
+            self.show_companion()
+            return
+        self._enter_companion()
+        self.say(companero.OTRO if key == "companion" else companero.AQUI.format(self.companion_name), "Saludar")
 
     # ------------------------------------------------------------ interfaz
     def _button(self, text, callback, primary=False, **kw):
@@ -490,8 +721,10 @@ class YTLoaderApp(App):
         bar.add_widget(self._button("Detener", self.stop_downloads))
         bar.add_widget(self._button("Más", self.show_menu, size_hint_x=None, width=dp(70)))
         root.add_widget(bar)
+        self._leave_companion()
         self.container.clear_widgets()
         self.container.add_widget(root)
+        self._enter_companion()
         self.cards.clear()
         self._order, self._seen = None, -1
 
@@ -515,6 +748,7 @@ class YTLoaderApp(App):
         added, errors = self.ctl.add_text(text, self.ctl.settings["kind"])
         if added:
             self.url.text = ""
+            self.say(f"¡Anotado! {added} enlace(s) en la lista. Cuando quieras, pulsa «Iniciar».")
         if errors and not added:
             self.dialog("No se pudo añadir", errors[:4], [("Aceptar", None)])
         self._seen = -1
@@ -641,11 +875,13 @@ class YTLoaderApp(App):
             else:
                 ready.append(job)
         self._auto = waiting
-        if ready:
-            self.ctl.start(ready)
+        if ready and self.ctl.start(ready):
+            self._say_start()
 
     def stop_downloads(self):
         self._auto = []
+        if self.ctl.running:
+            self.say(companero.CANCELADAS)
         self.ctl.stop()
 
     def set_kind(self, kind):
@@ -664,6 +900,11 @@ class YTLoaderApp(App):
     def start(self):
         if not self.ctl.start():
             self.dialog("Nada que descargar", ["Añade enlaces o pulsa Reanudar si hay descargas pausadas."], [("Aceptar", None)])
+        else:
+            self._say_start()
+
+    def _say_start(self):
+        self.say(f"¡Allá vamos! Descargando {len(self.ctl.batch)} archivo(s)…", "Saludar")
 
     def pause_or_resume(self):
         if self.ctl.running:
@@ -671,6 +912,8 @@ class YTLoaderApp(App):
             reason = self.ctl.pause()
             if reason:
                 self.dialog("No se puede pausar", [reason], [("Aceptar", None)])
+            else:
+                self.say(companero.PAUSA)
         else:
             self.ctl.resume()
 
@@ -719,6 +962,7 @@ class YTLoaderApp(App):
             ("Carátula en la música: " + ("sí" if cfg["music_cover"] else "no"), self.toggle_cover),
             ("Tema: " + ("oscuro" if cfg["theme"] == "dark" else "claro"), self.toggle_theme)] + (
             [("Logo de la app", self.show_logo)] if logo.PI else []) + [
+            (f"Compañero: {self.companion_name}" + ("" if cfg["companion_on"] else " (oculto)"), self.show_companion),
             ("Cerrar", None)], vertical=True)
 
     def show_music_folder(self):
@@ -1149,6 +1393,7 @@ class YTLoaderApp(App):
                             default=None)  # cerrar sin elegir = conservar
             elif item["type"] == "error":
                 lines = ["No se pudo completar la descarga:", ""] + [f"- {(j.title or j.url)[:50]}: {j.error}" for j in item["jobs"][:4]]
+                self.say(f"No pude con {len(item['jobs'])} descarga(s). Mira qué pasó en el mensaje.")
                 self.dialog("Error en la descarga", lines, [("Aceptar", None)])
 
     def _announce_completed(self):
@@ -1163,6 +1408,8 @@ class YTLoaderApp(App):
         lines += [f"Carpeta: {folder}" for folder in folders[:3]]
         if failed:
             lines.append(f"{failed} elemento(s) fallaron.")
+        self.say(f"¡Listo! {len(names)} descarga(s) terminadas. ¡A disfrutar!" if not failed else
+                 f"Terminé, pero {failed} descarga(s) fallaron.", "Bailar" if not failed else "Reposo", 3)
         self.dialog("Descargas completadas", lines, [("Aceptar", None)])
 
     def _batch_finished(self, notice):

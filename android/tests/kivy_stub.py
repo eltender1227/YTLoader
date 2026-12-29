@@ -11,7 +11,7 @@ class W:
     def __init__(self, **kw):
         self.children = []; self._b = {}; self.canvas = _Canvas()
         self.width, self.height, self.size, self.pos, self.texture_size, self.minimum_height = 100, 20, (100, 20), (0, 0), (10, 10), 0
-        self.text = ""; self.state = "normal"; self.value = 0; self.active = False
+        self.x = self.y = self.top = self.right = 0; self.text = ""; self.state = "normal"; self.value = 0; self.active = False
         for k, v in kw.items(): setattr(self, k, v)
     def add_widget(self, w): self.children.append(w)
     def remove_widget(self, w): self.children.remove(w)
@@ -39,7 +39,8 @@ class Popup(W):
 class _Clock:
     def __init__(self): self.intervals = []; self.once = []
     def schedule_interval(self, fn, dt): self.intervals.append(fn); return fn
-    def schedule_once(self, fn, dt=0): self.once.append(fn); return fn
+    def schedule_once(self, fn, dt=0):
+        self.once.append(fn); return types.SimpleNamespace(cancel=lambda: self.once.remove(fn) if fn in self.once else None)
 class _Window(W):
     clearcolor = None
 class App:
@@ -49,7 +50,7 @@ class App:
 
 def install():
     mods = {n: types.ModuleType(n) for n in (
-        "kivy", "kivy.app", "kivy.clock", "kivy.core", "kivy.core.clipboard", "kivy.core.window", "kivy.graphics", "kivy.graphics.texture", "kivy.metrics", "kivy.uix.behaviors", "kivy.uix.image",
+        "kivy", "kivy.app", "kivy.clock", "kivy.core", "kivy.core.clipboard", "kivy.core.window", "kivy.graphics", "kivy.graphics.texture", "kivy.metrics", "kivy.uix.behaviors", "kivy.uix.image", "kivy.uix.floatlayout", "kivy.core.image",
         "kivy.uix", "kivy.uix.boxlayout", "kivy.uix.button", "kivy.uix.carousel", "kivy.uix.checkbox", "kivy.uix.label", "kivy.uix.popup",
         "kivy.uix.scrollview", "kivy.uix.textinput", "kivy.uix.widget")}
     mods["kivy.app"].App = App
@@ -62,10 +63,12 @@ def install():
         size=size, blit_buffer=lambda *a, **k: None, flip_vertical=lambda: None))
     mods["kivy.uix.behaviors"].ButtonBehavior = type("ButtonBehavior", (), {})
     mods["kivy.metrics"].dp = lambda v: v
-    for mod, cls in (("boxlayout", "BoxLayout"), ("button", "Button"), ("checkbox", "CheckBox"), ("label", "Label"), ("image", "Image"),
+    for mod, cls in (("boxlayout", "BoxLayout"), ("button", "Button"), ("checkbox", "CheckBox"), ("label", "Label"), ("image", "Image"), ("floatlayout", "FloatLayout"),
                      ("popup", "Popup"), ("scrollview", "ScrollView"),
                      ("textinput", "TextInput"), ("widget", "Widget")):
         setattr(mods[f"kivy.uix.{mod}"], cls, Popup if cls == "Popup" else W)
+    mods["kivy.core.image"].Image = lambda path: types.SimpleNamespace(texture=types.SimpleNamespace(
+        path=open(path, "rb").name, height=720, get_region=lambda *a: a))
     mods["kivy.uix.carousel"].Carousel = Carousel
     sys.modules.update(mods)
     return clock, window

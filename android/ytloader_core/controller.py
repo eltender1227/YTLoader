@@ -17,13 +17,15 @@ from pathlib import Path
 
 from . import lista, logo, models as M
 from .engine import Control, DownloadEngine, ProbeError, ProbeResult
+from .companero import COMPANEROS
 from .files import discard_partials, inside, real_size
 from .subs import SUBS_OPTIONS
 from .options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
 DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60", "logo": {},
-                    "download_dir": "", "music_folder": {}, "welcome_done": False}
+                    "download_dir": "", "music_folder": {}, "welcome_done": False,
+                    "companion": "ytlbot", "companion_on": True, "companion_voice": True}
 
 
 def safe_dirname(name: str, fallback: str = "Lista") -> str:
@@ -78,6 +80,11 @@ class Controller:
                     if isinstance(saved.get("music_cover"), bool):
                         data["music_cover"] = saved["music_cover"]
                     data["welcome_done"] = saved.get("welcome_done") is True
+                    if saved.get("companion") in COMPANEROS:
+                        data["companion"] = saved["companion"]
+                    for key in ("companion_on", "companion_voice"):
+                        if isinstance(saved.get(key), bool):
+                            data[key] = saved[key]
                     folder = saved.get("music_folder")
                     if isinstance(folder, dict) and all(isinstance(folder.get(k), str) and folder[k] for k in ("uri", "name")):
                         data["music_folder"] = {"uri": folder["uri"], "name": folder["name"]}
