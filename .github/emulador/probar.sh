@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Celular virtual: instala un APK ya compilado, comparte un enlace como lo haría YouTube y exige que la app entregue un MP3.
 set -uo pipefail
-APP=org.ytloader.ytloader
+APP=com.eltender1227.YTLoader
 mkdir -p capturas
 exec > >(tee capturas/resultado.txt) 2>&1
 foto() { adb exec-out screencap -p > "capturas/$1.png"; }

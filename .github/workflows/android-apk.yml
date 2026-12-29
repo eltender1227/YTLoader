@@ -66,6 +66,11 @@ jobs:
           sudo apt-get install -y git zip unzip autoconf automake libtool libtool-bin pkg-config cmake nasm yasm \
             zlib1g-dev libncurses5-dev libffi-dev libssl-dev libsqlite3-dev libbz2-dev liblzma-dev gettext
           pip install buildozer==1.6.0 cython setuptools wheel pillow
+      - name: Respetar las mayúsculas del nombre del paquete (buildozer lo pasa todo a minúsculas)
+        run: |
+          F=$(python -c 'import buildozer.targets.android as a; print(a.__file__)')
+          sed -i '/def _get_package/,/return/ s/return package\.lower()/return package/' "$F"
+          grep -A8 'def _get_package' "$F" | grep -qx ' *return package'
       - uses: actions/download-artifact@v4
         with:
           name: npu

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Instala el APK en el emulador, comparte un enlace como lo haría YouTube y guarda capturas y registro.
 set -euo pipefail
-APP=org.ytloader.ytloader
+APP=com.eltender1227.YTLoader
 mkdir -p capturas
 foto() { adb exec-out screencap -p > "capturas/$1.png"; }
 trap 'adb logcat -d -s python:* AndroidRuntime:* > capturas/registro.txt || true' EXIT

@@ -1,7 +1,7 @@
 [app]
 title = YTLoader
-package.name = ytloader
-package.domain = org.ytloader
+package.name = YTLoader
+package.domain = com.eltender1227
 source.dir = .
 source.include_exts = py,png,jpg,json,xml,mp3,txt
 source.exclude_dirs = tests, recipes, java, npu, libs, bin, .buildozer
