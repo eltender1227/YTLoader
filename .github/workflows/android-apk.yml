@@ -23,6 +23,12 @@ jobs:
       - run: python android/tests/test_core.py
       - run: python android/tests/test_ui_smoke.py
       - run: python android/tests/test_mp3.py
+      - name: Whisper de verdad (modelo real, voz real)
+        run: |
+          git clone -q --depth 1 -b v1.8.3 https://github.com/ggml-org/whisper.cpp w
+          cmake -S w -B w/b -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF
+          cmake --build w/b -j4 --target whisper-cli
+          WHISPER_CLI=w/b/bin/whisper-cli WHISPER_AUDIO=w/samples/jfk.wav python android/tests/test_subs.py
 
   apk:
     needs: pruebas
@@ -46,8 +52,9 @@ jobs:
       - name: Compilar
         working-directory: android
         run: yes | buildozer android debug
-      - name: Comprobar que ffmpeg va dentro
-        run: unzip -l android/bin/*.apk | grep libffmpegbin.so
+      - name: Comprobar que ffmpeg y Whisper van dentro
+        run: |
+          for f in libffmpegbin.so libwhisperbin.so libwhisperfast.so; do unzip -l android/bin/*.apk | grep $f; done
       - uses: actions/upload-artifact@v4
         with:
           name: YTLoader-Android-apk

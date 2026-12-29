@@ -26,6 +26,7 @@ from ytloader_core import models as M
 from ytloader_core.controller import Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.options import MUSIC_QUALITIES, VIDEO_QUALITIES
+from ytloader_core.subs import MODEL_MB, SUBS_OPTIONS, model_path
 from ytloader_core.urls import extract_urls
 
 UI_STATUS = {M.PENDING: "Pendiente", M.RUNNING: "Descargando", M.DONE: "Completado", M.ERROR: "Error",
@@ -149,7 +150,9 @@ class JobCard(Card):
         j, t = self.job, self.app.t
         name = j.title if j.meta_state == "ok" else ("Leyendo datos…" if j.meta_state == "loading" else "Sin datos: " + j.url)
         self.title.text = name or j.url
-        if j.status == M.RUNNING and j.converting:
+        if j.status == M.RUNNING and j.phase:
+            info = j.phase
+        elif j.status == M.RUNNING and j.converting:
             info = "Convirtiendo a MP3…"
         elif j.status == M.RUNNING and j.live:
             info = f"Grabando {M.hms(j.rec_seconds)} · {M.human_size(j.loaded)}"
@@ -162,6 +165,8 @@ class JobCard(Card):
             info = f"{UI_STATUS[j.status]} · {self.app.format_name(j)}" + (f" · {M.human_size(M.job_total_bytes(j))}" if M.job_total_bytes(j) else "")
             if j.status == M.DONE and j.cover_embedded:
                 info += " · con carátula"
+            if j.status == M.DONE and j.note:
+                info += " · " + j.note
         self.info.text = info
         self.info.color = t["error"] if j.status == M.ERROR else (t["ok"] if j.status == M.DONE else t["muted"])
         self.bar.set(100 if j.status == M.DONE else j.progress)
@@ -206,7 +211,10 @@ class YTLoaderApp(App):
 
     # ------------------------------------------------------------ arranque
     def build(self):
+        bridge.use_certifi()
         engine = DownloadEngine(ffmpeg=bridge.find_ffmpeg())
+        engine.whisper = bridge.find_whisper()
+        engine.models_dir = os.path.join(self.user_data_dir, "whisper")
         self.ctl = Controller(engine, bridge.default_download_dir(), os.path.join(self.user_data_dir, "settings.json"))
         self.t = THEMES[self.ctl.settings["theme"]]
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None
@@ -330,7 +338,7 @@ class YTLoaderApp(App):
             return
         t, cfg = self.t, self.ctl.settings
         choice = {"kind": cfg["kind"], "music": cfg["music_quality"], "video": cfg["video_quality"],
-                  "cover": cfg["music_cover"]}
+                  "cover": cfg["music_cover"], "subs": cfg["subs"]}
         box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8))
         box.bind(minimum_height=box.setter("height"))
         kinds = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(6))
@@ -344,14 +352,28 @@ class YTLoaderApp(App):
             choice[key] = value
             paint()
 
+        def add_choices(key, items, columns=2):
+            for i in range(0, len(items), columns):
+                row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+                for value, label in items[i:i + columns]:
+                    btn = self._button(label, lambda v=value: pick(key, v))
+                    mark(btn, choice[key] == value)
+                    row.add_widget(btn)
+                options.add_widget(row)
+
         def add_cover_row():
             options.add_widget(Line(height=26, text="Carátula", color=t["fg"], font_size=dp(14)))
-            row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
-            for value, label in ((True, "Con carátula"), (False, "Sin carátula")):
-                btn = self._button(label, lambda v=value: pick("cover", v))
-                mark(btn, choice["cover"] == value)
-                row.add_widget(btn)
-            options.add_widget(row)
+            add_choices("cover", [(True, "Con carátula"), (False, "Sin carátula")])
+
+        def add_subs_rows():
+            options.add_widget(Line(height=26, text="Subtítulos con IA (Whisper)", color=t["fg"], font_size=dp(14)))
+            add_choices("subs", [("", "No"), ("base", "Rápido"), ("small", "Preciso")], columns=3)
+            model = choice["subs"]
+            if model:
+                need = not model_path(self.ctl.engine.models_dir, model).is_file()
+                options.add_widget(Wrap(text="En el idioma del video. Tarda más y gasta batería." +
+                                        (f" La primera vez descarga unos {MODEL_MB[model]} MB." if need else ""),
+                                        color=t["muted"], font_size=dp(13)))
 
         def paint():
             kind = choice["kind"]
@@ -363,15 +385,11 @@ class YTLoaderApp(App):
                 add_cover_row()
                 return
             items = list((MUSIC_QUALITIES if kind == "music" else VIDEO_QUALITIES).items())
-            for i in range(0, len(items), 2):
-                row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
-                for value, label in items[i:i + 2]:
-                    btn = self._button(label, lambda v=value: pick(kind, v))
-                    mark(btn, choice[kind] == value)
-                    row.add_widget(btn)
-                options.add_widget(row)
+            add_choices(kind, items)
             if kind == "music":
                 add_cover_row()
+            elif self.ctl.engine.can_subtitle:
+                add_subs_rows()
 
         video = self._button("Video MP4", lambda: pick("kind", "video"))
         music = self._button(f"Música {self.audio_name()}", lambda: pick("kind", "music"))
@@ -386,7 +404,7 @@ class YTLoaderApp(App):
         def accept(download):
             kind = choice["kind"]
             cfg.update(kind=kind, music_quality=choice["music"], video_quality=choice["video"],
-                       music_cover=choice["cover"])  # se recuerda
+                       music_cover=choice["cover"], subs=choice["subs"])  # se recuerda
             self.ctl.save_settings()
             self._paint_mode()
             before = set(self.ctl.jobs)
@@ -459,8 +477,16 @@ class YTLoaderApp(App):
         self.ctl.save_settings()
         self.show_menu()  # se reabre para ver el cambio
 
+    def cycle_subs(self):
+        keys = list(SUBS_OPTIONS)
+        self.ctl.settings["subs"] = keys[(keys.index(self.ctl.settings["subs"]) + 1) % len(keys)]
+        self.ctl.save_settings()
+        self.show_menu()
+
     def show_menu(self):
-        self.dialog("Opciones", [], [
+        subs = [("Subtítulos en el video: " + (SUBS_OPTIONS[self.ctl.settings["subs"]] if self.ctl.settings["subs"] else "no"),
+                 self.cycle_subs)] if self.ctl.engine.can_subtitle else []
+        self.dialog("Opciones", [], subs + [
             ("Cambiar tema claro / oscuro", self.toggle_theme),
             ("Carátula en la música: " + ("sí" if self.ctl.settings["music_cover"] else "no"), self.toggle_cover),
             ("Limpiar completados", self.ctl.clear_done),

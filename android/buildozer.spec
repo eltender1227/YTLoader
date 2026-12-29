@@ -4,12 +4,12 @@ package.name = ytloader
 package.domain = org.ytloader
 source.dir = .
 source.include_exts = py,png,jpg,json,xml
-source.exclude_dirs = tests, bin, .buildozer
+source.exclude_dirs = tests, recipes, bin, .buildozer
 version = 0.2.0
 
 # yt-dlp y mutagen son Python puro. «ffmpeg» + «av_codecs» compilan ffmpeg con libshine (MP3) dentro del APK:
 # permite MP3 y video 1080p. Sin esas dos recetas la app sigue funcionando (música en M4A, video ya mezclado).
-requirements = python3,kivy==2.3.1,pyjnius,android,openssl,certifi,mutagen,yt-dlp,av_codecs,ffmpeg
+requirements = python3,kivy==2.3.1,pyjnius,android,openssl,certifi,mutagen,yt-dlp,av_codecs,ffmpeg,whispercpp
 
 orientation = portrait
 fullscreen = 0
@@ -22,6 +22,8 @@ android.archs = arm64-v8a
 android.accept_sdk_license = True
 # versión fija de python-for-android, para que la compilación no cambie sola
 p4a.branch = v2026.05.09
+# whisper.cpp (subtítulos con IA)
+p4a.local_recipes = ./recipes
 android.manifest.intent_filters = intent_filters.xml
 
 [buildozer]

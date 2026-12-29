@@ -35,6 +35,12 @@ Para probar con yt-dlp REAL en el PC: `pip install yt-dlp mutagen kivy` y `pytho
   estuviera, la app ofrece M4A en vez de MP3 y video ya mezclado.
 - Pausar = detener conservando el .part; Reanudar continúa. Un directo no se pausa: «Detener» lo finaliza (.ts).
 
+## Subtítulos con IA
+Al compartir un video se puede elegir **Subtítulos con IA**: whisper.cpp va dentro del APK (receta `recipes/whispercpp`), escucha
+el video sin internet y ffmpeg añade el texto como pista del MP4, en el idioma que se habla (no traduce). El modelo se descarga una
+vez: Rápido (`base`, ~60 MB) o Preciso (`small`, ~190 MB). La pista se activa en el reproductor (VLC, MX Player…); no va dibujada
+en la imagen. Si algo falla, el video se conserva sin subtítulos y la tarjeta dice por qué.
+
 ## Limitaciones conocidas (léelas)
 1. **YouTube**: yt-dlp necesita un runtime de JavaScript (deno/node) que Android NO incluye. Algunos videos
    o formatos pueden fallar. Otras plataformas (TikTok, SoundCloud, Vimeo, X, Reddit, Twitch, Bilibili,

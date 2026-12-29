@@ -52,6 +52,32 @@ def find_ffmpeg() -> str | None:
         return None
 
 
+def find_whisper() -> str | None:
+    """whisper.cpp incluido en el APK (receta recipes/whispercpp). La versión rápida exige fp16 y dotprod."""
+    if not IS_ANDROID:
+        return os.environ.get("YTLOADER_WHISPER") or shutil.which("whisper-cli")
+    try:
+        folder = str(_activity().getApplicationInfo().nativeLibraryDir)
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as fh:
+            features = fh.read().split()
+        names = (["libwhisperfast.so"] if "asimddp" in features and "asimdhp" in features else []) + ["libwhisperbin.so"]
+        return next((p for p in (os.path.join(folder, n) for n in names) if os.path.isfile(p)), None)
+    except Exception:
+        log.exception("No se pudo localizar Whisper")
+        return None
+
+
+def use_certifi() -> None:
+    """Android no expone sus certificados a Python: sin esto fallan las carátulas y la descarga de Whisper."""
+    if IS_ANDROID:
+        try:
+            import certifi
+
+            os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+        except ImportError:
+            log.warning("Falta certifi")
+
+
 def request_permissions() -> None:
     """Android 13+: permiso para mostrar notificaciones (no hace falta ninguno para descargar a la carpeta propia)."""
     if not IS_ANDROID:

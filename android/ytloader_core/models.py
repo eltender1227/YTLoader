@@ -16,6 +16,7 @@ class Job:
     kind: str  # "music" | "video"
     quality: str = "max"
     cover: bool = True  # música: ¿incrustar la carátula?
+    subs: str = ""  # video: modelo de Whisper para los subtítulos ("" = sin subtítulos)
     status: str = PENDING
     title: str = ""
     site: str = ""
@@ -27,6 +28,8 @@ class Job:
     est_bytes: float = 0.0  # tamaño estimado por los metadatos (0 = desconocido)
     # Progreso real (lo informa yt-dlp)
     progress: float = 0.0
+    phase: str = ""  # trabajo posterior a la descarga, p. ej. «Creando subtítulos 40%»
+    note: str = ""  # resultado secundario que conviene contar
     converting: bool = False  # descargado; ffmpeg lo está pasando a MP3
     speed: float = 0.0
     eta: float = 0.0

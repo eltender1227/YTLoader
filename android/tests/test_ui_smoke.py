@@ -32,7 +32,7 @@ def close_popups():
 with tempfile.TemporaryDirectory() as td:
     tmp = Path(td)
     main.bridge.default_download_dir = lambda: str(tmp / "dl")
-    main.bridge.find_ffmpeg = lambda: None
+    main.bridge.find_ffmpeg = main.bridge.find_whisper = lambda: None
     main_app = main.YTLoaderApp(); main_app.user_data_dir = str(tmp / "cfg")
     root = main_app.build(); main_app.ctl.engine._yt = fake_ytdlp
     print("== 1. Arranque ==")
@@ -107,12 +107,16 @@ with tempfile.TemporaryDirectory() as td:
     press(p.content, "Música MP3"); check("192 kbps" in popup_text(p) and "720p" not in popup_text(p), "MP3 → calidades en kbps")
     check("Con carátula" in popup_text(p), "la música pregunta por la carátula"); press(p.content, "Sin carátula")
     press(p.content, "Video MP4"); check("Con carátula" not in popup_text(p), "el video no"); check("720p" in popup_text(p) and "192 kbps" not in popup_text(p), "MP4 → calidades en p")
-    press(p.content, "720p"); press(p.content, "Descargar")
+    check("Whisper" not in popup_text(p), "sin Whisper instalado no se ofrecen subtítulos")
+    main_app._popup.dismiss(); ctl.engine.whisper = "/x/whisper"; main_app.ask_format("https://youtu.be/SHAREVID001"); p = last_popup()
+    press(p.content, "Música MP3"); press(p.content, "Sin carátula"); press(p.content, "Video MP4"); press(p.content, "Preciso"); check("190 MB" in popup_text(p), "avisa de la descarga del modelo")
+    press(p.content, "720p"); press(p.content, "Descargar"); ctl.engine.whisper = None
     job = next(j for j in ctl.jobs.values() if "SHAREVID001" in j.url)
+    check(job.subs == "small" and ctl.settings["subs"] == "small", "los subtítulos elegidos se aplican y se recuerdan")
     check(ctl.settings["music_cover"] is False and job.cover is False, "«Sin carátula» se aplica y se recuerda"); main_app.toggle_cover(); check(ctl.settings["music_cover"], "el menú la vuelve a activar"); main_app._popup.dismiss()
     check((job.kind, job.quality) == ("video", "720"), "se añade con el formato y la calidad elegidos")
     def done(): tick(main_app); return job.status == M.DONE
-    check(wait(done), "y se descarga solo, sin pulsar Iniciar"); ctl.engine.ffmpeg = None
+    check(wait(done), "y se descarga solo, sin pulsar Iniciar"); check("Sin subtítulos" in job.note, f"si no se pueden crear, el video vale igual y se explica: «{job.note}»"); ctl.engine.ffmpeg = None
     tick(main_app); main_app._popup = None; main_app._dialogs.clear()
     main_app.ask_format("https://www.youtube.com/playlist?list=PLzzzzzzzzzzzz"); press(last_popup().content, "Video MP4"); press(last_popup().content, "Descargar")
     def pkg_done(): tick(main_app); return any(pk.source_url.endswith("PLzzzzzzzzzzzz") and all(j.status == M.DONE for j in pk.items) for pk in ctl.packages.values())

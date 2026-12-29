@@ -18,10 +18,11 @@ from pathlib import Path
 from . import models as M
 from .engine import Control, DownloadEngine, ProbeError, ProbeResult
 from .files import discard_partials, inside, real_size
+from .subs import SUBS_OPTIONS
 from .options import MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
-DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True,
+DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "",
                     "download_dir": ""}
 
 
@@ -67,6 +68,8 @@ class Controller:
                         data["music_quality"] = saved["music_quality"]
                     if saved.get("video_quality") in VIDEO_QUALITIES:
                         data["video_quality"] = saved["video_quality"]
+                    if saved.get("subs") in SUBS_OPTIONS:
+                        data["subs"] = saved["subs"]
                     if isinstance(saved.get("music_cover"), bool):
                         data["music_cover"] = saved["music_cover"]
                     if isinstance(saved.get("download_dir"), str):
@@ -131,7 +134,8 @@ class Controller:
                     errors.append(f"{info.url[:60]}: ya está en la lista")
                     continue
                 job = M.Job(uid=next(self._uid), url=info.url, kind=kind, quality=quality, site=info.site,
-                            cover=self.settings["music_cover"])
+                            cover=self.settings["music_cover"],
+                            subs=self.settings["subs"] if kind == "video" else "")
                 self.jobs[job.uid] = job
             added += 1
             self._pool.submit(self._probe_job, job, info.maybe_playlist)
@@ -173,7 +177,7 @@ class Controller:
         for item in result.items:
             child = M.Job(uid=next(self._uid), url=item["url"], kind=job.kind, quality=job.quality,
                           title=item["title"], duration=item["duration"], meta_state="ok", package=package,
-                          site=job.site, cover=job.cover)
+                          site=job.site, cover=job.cover, subs=job.subs)
             self.jobs[child.uid] = child
             package.items.append(child)
         self.packages[package.pid] = package
@@ -217,6 +221,9 @@ class Controller:
                     job.error, result = str(exc), "error"
                 job.status = {"ok": M.DONE, "paused": M.PAUSED, "cancelled": M.CANCELLED}.get(result, M.ERROR)
                 job.speed = job.eta = 0.0
+                job.phase = ""
+                if job.note:
+                    self.log(f"{job.title or job.url}: {job.note}")
                 if result == "ok":
                     job.progress = 100.0
                     finished.append(job)

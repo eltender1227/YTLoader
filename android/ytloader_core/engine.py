@@ -20,6 +20,7 @@ from .covers import embed_cover
 from .files import discard_partials, real_size, unique_path
 from .models import Job
 from .options import build_ydl_opts, mp3_bitrate
+from .subs import SubsCancelled, SubsError, add_subtitles
 from .urls import InvalidURL, validate_url
 
 log = logging.getLogger("ytloader.engine")
@@ -118,6 +119,8 @@ class DownloadEngine:
         self._yt = yt_dlp_module
         self.ffmpeg = ffmpeg
         self._encoder: str | None = None
+        self.whisper: str | None = None  # ejecutable de whisper.cpp
+        self.models_dir: str = ""
 
     @property
     def yt_dlp(self):
@@ -177,6 +180,7 @@ class DownloadEngine:
             return "error"
         yt = self.yt_dlp
         job.base_bytes = job.loaded = job.total = 0.0
+        job.note = job.phase = ""
         job.error, job.validated, job.cover_embedded, job.files = "", False, False, []
         started = time.time()
         before = {p.name for p in out_dir.iterdir() if p.is_file()}
@@ -216,11 +220,51 @@ class DownloadEngine:
             if mp3 is None:
                 return "error"
             files = [mp3]
+        if job.kind == "video" and job.subs and not job.live:
+            finished = self._subtitle(job, files[0], control, notify)
+            if not finished and control.mode in ("pause", "discard"):  # «Detener» conserva el video, ya completo
+                if control.mode == "discard" and files[0] not in job.preexisting:
+                    job.artifacts.append(files[0])
+                return self._on_exception(_Cancelled(), job, control, logger, out_dir)
         job.files = files
         job.validated = True
         if job.kind == "music" and not job.live:
             job.cover_embedded = embed_cover(files[0], info, cover=job.cover, ffmpeg=self.ffmpeg)
         return "ok"
+
+    @property
+    def can_subtitle(self) -> bool:
+        return bool(self.whisper and self.ffmpeg and self.models_dir)
+
+    # ------------------------------------------------------------ subtítulos con Whisper
+    def _subtitle(self, job: Job, video: str, control: Control, notify) -> bool:
+        """Nunca estropea la descarga: si no se puede, el video queda igual y job.note dice por qué. False = cancelado."""
+        if not self.can_subtitle:
+            job.note = "Sin subtítulos: esta instalación no trae Whisper."
+            return True
+        last = {"text": ""}
+
+        def progress(text: str, pct: float) -> None:
+            job.phase = f"{text}… {pct:.0f}%"
+            if notify is not None and job.phase != last["text"]:
+                last["text"] = job.phase
+                notify(job)
+
+        try:
+            lang = add_subtitles(video, whisper=self.whisper, ffmpeg=self.ffmpeg, models_dir=self.models_dir, model=job.subs,
+                                 cancelled=control.cancel.is_set, progress=progress)
+            job.note = "Con subtítulos" + (f" ({lang})" if lang != "und" else "")
+        except SubsCancelled:
+            job.note = "Sin subtítulos: se detuvo."
+            return False
+        except SubsError as exc:
+            job.note = f"Sin subtítulos: {exc}."
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Subtítulos")
+            job.note = f"Sin subtítulos: {exc}"
+        finally:
+            job.phase = ""
+        return True
 
     # ------------------------------------------------------------ conversión a MP3
     def _mp3_encoder(self) -> str | None:
