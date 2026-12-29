@@ -67,6 +67,16 @@ jobs:
         with:
           name: npu
           path: android/libs/arm64-v8a
+      - name: SDK de Android con versiones fijas (buildozer elige siempre la última, aunque sea preliminar)
+        run: |
+          SDK=$HOME/.buildozer/android/platform/android-sdk
+          mkdir -p "$SDK"
+          cp -r "$ANDROID_HOME/cmdline-tools/latest" "$SDK/tools"
+          (yes || true) | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" --licenses > /dev/null
+          "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" "platform-tools" "build-tools;35.0.0" "platforms;android-34" > /dev/null
+          ls "$SDK" "$SDK/build-tools" "$SDK/platforms"
+          sed -i 's/^android.api = 34$/&\nandroid.skip_update = True/' android/buildozer.spec
+          grep skip_update android/buildozer.spec
       - name: Compilar
         working-directory: android
         run: yes | buildozer android debug
