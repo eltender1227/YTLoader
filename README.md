@@ -98,7 +98,7 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 > [!WARNING]
 > La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
 
-## Sin publicar todavía
+## Novedades en 1.4.1 (letra de las canciones)
 
 - **Letra de las canciones**: al bajar música se busca en YouTube Music (enlaces de YouTube), LRCLIB, NetEase y Kugou; si nadie la tiene con tiempos, se usa el texto solo (YouTube Music, LRCLIB o lyrics.ovh). Se guarda dentro del MP3 o M4A y, si tiene tiempos, en un `.lrc` junto a la canción (nunca se pisa uno que ya exista). En la columna **Letra** puedes verla, quitarla o, si no es la buena, pedir la de otro servicio con **Probar otra**. A esos servicios solo se les envía el título, el artista o el ID del video. Se desactiva en *Ver → 📝 Letra de las canciones*. Pruebas sin internet: `python pruebas/prueba_letras.py`.
 

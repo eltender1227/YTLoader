@@ -75,7 +75,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 NONBRE_DEL_CHUNCHE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.4.0"              # ← sube este número en cada versión nueva
+APP_VERSION = "1.4.1"              # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
