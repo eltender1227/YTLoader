@@ -33,7 +33,7 @@ from kivy.uix.widget import Widget
 
 import android_bridge as bridge
 import cristal
-from ytloader_core import companero, letras, lista, logo, mds, models as M
+from ytloader_core import companero, halflife, letras, lista, logo, mds, models as M
 from ytloader_core.controller import ENGINES, Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES
@@ -45,7 +45,7 @@ log = logging.getLogger("ytloader.ui")
 UI_STATUS = {M.PENDING: "Pendiente", M.RUNNING: "Descargando", M.DONE: "Completado", M.ERROR: "Error",
              M.PAUSED: "Pausado", M.CANCELLED: "Cancelado"}
 BASE = os.path.dirname(os.path.abspath(__file__))
-HALF_LIFE_3 = "HALF_LIFE_3:HOPE"  # no hace nada
+HALF_LIFE_3 = "HALF_LIFE_3:HOPE"  # al abrir se mira en Steam si por fin salió
 # Los nombres de los colores los eligió el dueño de la app; así se lee cada uno:
 #   fondillo = fondo · tarjetota = tarjeta · letrota = texto · letrita_timida = texto suave · color_presumido = color que
 #   resalta · letra_del_presumido = texto sobre él · boton_gordito = botón · ya_quedo = bien · ya_valio = error ·
@@ -505,7 +505,21 @@ class YTLoaderApp(App):
         bridge.bind_new_intent(lambda data: Clock.schedule_once(lambda _dt: self.receive(data), 0))
         return self.container
 
+    def check_half_life(self):
+        """Avisa una sola vez, el día que Steam diga que Half-Life 3 ya se puede jugar."""
+        if not halflife.salio():
+            return
+
+        def tell(_dt):
+            self.ctl.settings["hl3_avisado"] = True
+            self.ctl.save_settings()
+            self.message("HALF_LIFE_3:TRUE", halflife.MENSAJE)
+
+        Clock.schedule_once(tell, 0)
+
     def on_start(self):
+        if not self.ctl.settings["hl3_avisado"]:
+            threading.Thread(target=self.check_half_life, daemon=True).start()
         shared = bridge.get_shared()
         if shared:
             self.receive(shared)

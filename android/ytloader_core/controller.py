@@ -23,7 +23,7 @@ from .subs import SUBS_OPTIONS
 from .options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
-DEFAULT_SETTINGS = {"theme": "dark", "wall": "aurora", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "lyrics": True, "subs": "", "fps": "60", "logo": {},
+DEFAULT_SETTINGS = {"theme": "dark", "wall": "aurora", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "lyrics": True, "hl3_avisado": False, "subs": "", "fps": "60", "logo": {},
                     "download_dir": "", "music_folder": {}, "video_folder": {}, "welcome_done": False,
                     "companion": "ytlbot", "companion_on": True, "companion_voice": True, "engine": "classic"}
 ENGINES = {"classic": "clásico (yt-dlp)", "ytl-mds": "ytl-mds (experimental)"}
@@ -88,6 +88,7 @@ class Controller:
                     if isinstance(saved.get("lyrics"), bool):
                         data["lyrics"] = saved["lyrics"]
                     data["welcome_done"] = saved.get("welcome_done") is True
+                    data["hl3_avisado"] = saved.get("hl3_avisado") is True
                     if saved.get("companion") in COMPANEROS:
                         data["companion"] = saved["companion"]
                     for key in ("companion_on", "companion_voice"):
