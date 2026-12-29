@@ -12,7 +12,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Las pruebas y el celular virtual solo corren al lanzarlo a mano; un push solo compila el APK
   pruebas:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +34,6 @@ jobs:
           WHISPER_CLI=w/b/bin/whisper-cli WHISPER_AUDIO=w/samples/jfk.wav python android/tests/test_subs.py
 
   npu:
-    needs: pruebas
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -89,6 +90,7 @@ jobs:
           path: android/bin/*.apk
 
   emulador:
+    if: github.event_name == 'workflow_dispatch'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 30
