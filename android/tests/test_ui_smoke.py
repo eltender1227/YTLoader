@@ -99,6 +99,9 @@ with tempfile.TemporaryDirectory() as td:
 
     print("== 8. Compartir: MP4 o MP3 y calidad ==")
     ctl = main_app.ctl; main_app._popup = None; Popup.opened.clear(); ctl.notices.clear()
+    next(w for w in main_app.container.walk() if getattr(w, "name", "") == "Ajustes").fire("on_release"); p = last_popup()
+    check(p.title == "Ajustes" and "Carátula en la música" in popup_text(p) and "Ver registro" not in popup_text(p), "el engranaje abre los ajustes"); press(p.content, "Cerrar")
+    main_app._popup = None; main_app.show_menu(); check("Ver registro" in popup_text(last_popup()), "«Más» abre las acciones"); press(last_popup().content, "Cerrar"); main_app._popup = None; Popup.opened.clear()
     main_app.ask_format(""); check(not Popup.opened, "compartir vacío no molesta")
     main_app.ask_format("mira esto https://youtu.be/SHAREVID001"); p = last_popup(); txt = popup_text(p)
     check(p.title == "¿Cómo lo quieres?" and "Video MP4" in txt and "Música M4A" in txt, "pregunta el formato (sin ffmpeg ofrece M4A, no promete MP3)")

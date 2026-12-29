@@ -334,6 +334,10 @@ class YTLoaderApp(App):
             self.logo_image = Image(source=self.icon, fit_mode="contain", size_hint_x=None, width=dp(36))
         head.add_widget(self.logo_image)
         head.add_widget(Line(text="YTLoader", font_size=dp(22), bold=True, color=t["accent"], height=36))
+        gear = LogoButton("Ajustes", source=os.path.join(os.path.dirname(self.icon), "ajustes.png"), mipmap=True,
+                          color=t["fg"], size_hint_x=None, width=dp(48))
+        gear.bind(on_release=lambda *_: self.show_settings())
+        head.add_widget(gear)
         root.add_widget(head)
 
         row = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(6))
@@ -569,32 +573,39 @@ class YTLoaderApp(App):
         """Vale para lo que se añada a partir de ahora."""
         self.ctl.settings["music_cover"] = not self.ctl.settings["music_cover"]
         self.ctl.save_settings()
-        self.show_menu()  # se reabre para ver el cambio
+        self.show_settings()  # se reabre para ver el cambio
 
     def cycle_fps(self):
         keys = list(FPS_OPTIONS)
         self.ctl.settings["fps"] = keys[(keys.index(self.ctl.settings["fps"]) + 1) % len(keys)]
         self.ctl.save_settings()
-        self.show_menu()
+        self.show_settings()
 
     def cycle_subs(self):
         keys = list(SUBS_OPTIONS)
         self.ctl.settings["subs"] = keys[(keys.index(self.ctl.settings["subs"]) + 1) % len(keys)]
         self.ctl.save_settings()
-        self.show_menu()
+        self.show_settings()
 
     def show_menu(self):
-        subs = [("Subtítulos en el video: " + (SUBS_OPTIONS[self.ctl.settings["subs"]] if self.ctl.settings["subs"] else "no"),
-                 self.cycle_subs)] if self.ctl.engine.can_subtitle else []
-        self.dialog("Opciones", [], subs + [
-            (f"Fluidez del video: hasta {self.ctl.settings['fps']} fps", self.cycle_fps),
-            ("Cambiar tema claro / oscuro", self.toggle_theme),
-            ("Carátula en la música: " + ("sí" if self.ctl.settings["music_cover"] else "no"), self.toggle_cover),
-            ("Listas .ytl: abrir o guardar", self.show_lists)] + (
-            [("Logo de la app", self.show_logo)] if logo.PI else []) + [
+        """Botón «Más»: acciones sobre la lista."""
+        self.dialog("Más", [], [
+            ("Listas .ytl: abrir o guardar", self.show_lists),
             ("Limpiar completados", self.ctl.clear_done),
             ("Cancelar y borrar parciales", lambda: self.confirm_discard()),
             ("Ver registro", self.show_log),
+            ("Cerrar", None)], vertical=True)
+
+    def show_settings(self):
+        """Engranaje: lo que la app recuerda."""
+        cfg = self.ctl.settings
+        subs = [("Subtítulos en el video: " + (SUBS_OPTIONS[cfg["subs"]] if cfg["subs"] else "no"),
+                 self.cycle_subs)] if self.ctl.engine.can_subtitle else []
+        self.dialog("Ajustes", [], subs + [
+            (f"Fluidez del video: hasta {cfg['fps']} fps", self.cycle_fps),
+            ("Carátula en la música: " + ("sí" if cfg["music_cover"] else "no"), self.toggle_cover),
+            ("Tema: " + ("oscuro" if cfg["theme"] == "dark" else "claro"), self.toggle_theme)] + (
+            [("Logo de la app", self.show_logo)] if logo.PI else []) + [
             ("Cerrar", None)], vertical=True)
 
     # ------------------------------------------------------------ listas .ytl (las mismas del YTLoader de PC)

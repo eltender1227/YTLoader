@@ -48,7 +48,7 @@ arranca al abrirse para saber si responde; si no responde o falla a mitad, usa e
 MediaTek, Exynos ni Tensor. Esa parte la compila `npu/compilar.sh` (Docker, herramientas de Qualcomm). **Sin probar en un celular.**
 
 ## Logo de la app
-**Más → Logo de la app**: el mismo sistema que en el PC (`ytloader_core/logo.py`): 20 plantillas, 9 formas, colores, gorro, foto de
+**Ajustes (engranaje) → Logo de la app**: el mismo sistema que en el PC (`ytloader_core/logo.py`): 20 plantillas, 9 formas, colores, gorro, foto de
 fondo y símbolo dibujado. Android solo deja cambiar el icono del menú de apps entre los que ya van en el APK: `logo_hook.py` mete las
 20 plantillas al compilar. Un logo personalizado se ve dentro de la app y en un acceso directo de la pantalla de inicio (Android 8+).
 En Android 7 los iconos son solo la bandeja con el play, sin fondo. La app necesita Android 7 o posterior.
