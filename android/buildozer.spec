@@ -5,7 +5,7 @@ package.domain = org.ytloader
 source.dir = .
 source.include_exts = py,png,jpg,json,xml,mp3,txt
 source.exclude_dirs = tests, recipes, java, npu, libs, bin, .buildozer
-# 0.4.4: certificados para las carátulas, y la app dice por qué si no puede ponerla
+# 0.4.5: letra de las canciones (YouTube Music, LRCLIB, NetEase, Kugou, lyrics.ovh)
 version = 0.4.5
 
 # yt-dlp y mutagen son Python puro. «ffmpeg» + «av_codecs» compilan ffmpeg con libshine (MP3) dentro del APK:
