@@ -1654,5 +1654,7 @@
 "Esta letra no tiene tiempos: no se creó .lrc.": "У этого текста нет временных меток: .lrc не создан.",
 "Ya había un .lrc junto a la canción: no se tocó.": "Рядом с песней уже был .lrc: он не изменён.",
 "No se pudo guardar la letra: {0}": "Не удалось сохранить текст: {0}",
-"No se pudo buscar la letra.": "Не удалось найти текст."
+"No se pudo buscar la letra.": "Не удалось найти текст.",
+"🔁 Probar otra": "🔁 Другой вариант",
+"No hay otra letra en los demás servicios.": "В других сервисах другого текста нет."
 }

@@ -1603,5 +1603,7 @@
 "Esta letra no tiene tiempos: no se creó .lrc.": "Texten saknar tidsangivelser: ingen .lrc skapades.",
 "Ya había un .lrc junto a la canción: no se tocó.": "Det fanns redan en .lrc bredvid låten: den lämnades orörd.",
 "No se pudo guardar la letra: {0}": "Kunde inte spara låttexten: {0}",
-"No se pudo buscar la letra.": "Kunde inte söka låttexten."
+"No se pudo buscar la letra.": "Kunde inte söka låttexten.",
+"🔁 Probar otra": "🔁 Prova en annan",
+"No hay otra letra en los demás servicios.": "Ingen annan text hos de andra tjänsterna."
 }

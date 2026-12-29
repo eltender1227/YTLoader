@@ -1541,5 +1541,7 @@
 "Esta letra no tiene tiempos: no se creó .lrc.": "These lyrics have no timing: no .lrc was created.",
 "Ya había un .lrc junto a la canción: no se tocó.": "There was already an .lrc next to the song: it was left as it was.",
 "No se pudo guardar la letra: {0}": "Could not save the lyrics: {0}",
-"No se pudo buscar la letra.": "Could not search for the lyrics."
+"No se pudo buscar la letra.": "Could not search for the lyrics.",
+"🔁 Probar otra": "🔁 Try another",
+"No hay otra letra en los demás servicios.": "No other lyrics in the other services."
 }

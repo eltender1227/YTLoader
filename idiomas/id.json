@@ -1626,5 +1626,7 @@
 "Esta letra no tiene tiempos: no se creó .lrc.": "Lirik ini tidak punya penanda waktu: .lrc tidak dibuat.",
 "Ya había un .lrc junto a la canción: no se tocó.": "Sudah ada .lrc di samping lagu: tidak diubah.",
 "No se pudo guardar la letra: {0}": "Tidak bisa menyimpan lirik: {0}",
-"No se pudo buscar la letra.": "Tidak bisa mencari lirik."
+"No se pudo buscar la letra.": "Tidak bisa mencari lirik.",
+"🔁 Probar otra": "🔁 Coba yang lain",
+"No hay otra letra en los demás servicios.": "Tidak ada lirik lain di layanan lainnya."
 }

@@ -236,7 +236,7 @@ class SinConexion(Exception):
     """Nadie tenía la letra y algún servicio no contestó; el texto dice cuáles."""
 
 
-def find(info: dict, fetch=_get, detener=lambda: False) -> tuple[str, str]:
+def find(info: dict, fetch=_get, detener=lambda: False, skip=()) -> tuple[str, str]:
     """(letra, servicio). Con marcas de tiempo si alguno la tiene; si no, el texto solo. ("", "") si nadie la tiene.
     Si no se encontró y algún servicio falló, SinConexion. Si detener() dice que sí, no se pregunta a nadie más."""
     title, artist = title_and_artist(info)
@@ -263,7 +263,7 @@ def find(info: dict, fetch=_get, detener=lambda: False) -> tuple[str, str]:
         return memo[key]
 
     for name, service in SYNCED + PLAIN:
-        if not (vid if name == YTM else by_title):
+        if name in skip or not (vid if name == YTM else by_title):
             continue
         try:
             text = service(vid, ask) if name == YTM else service(title, artist, duration, ask)
@@ -355,6 +355,49 @@ def remove(path: str, lrc_file: str = "", lrc: str = "") -> None:
         if tags.tags is not None and "\xa9lyr" in tags:
             del tags["\xa9lyr"]
             tags.save()
+    _drop_lrc(lrc_file, lrc)
+
+
+def _keep(record: dict, text: str, source: str) -> None:
+    """Guarda la letra elegida y apunta en la ficha lo que haya que contar."""
+    path, notes = record["path"], record["notes"]
+    record.update(text=text, source=source)
+    if source not in record["tried"]:
+        record["tried"].append(source)
+    inside, record["lrc"] = save(path, text)
+    ext = os.path.splitext(path)[1].lower()
+    if not inside:
+        notes.append(f"La letra no se puede guardar dentro de un archivo {ext[1:].upper()}."
+                     if ext not in CON_ETIQUETA else "No se pudo guardar la letra dentro del archivo.")
+    if not timed_lines(text):
+        notes.append("Esta letra no tiene tiempos: no se creó .lrc.")
+    elif not record["lrc"]:
+        notes.append("Ya había un .lrc junto a la canción: no se tocó.")
+
+
+def another(record: dict, info: dict, fetch=None, detener=lambda: False) -> bool:
+    """«Probar otra»: la letra de un servicio que aún no se ha probado. Si ninguno la tiene, se queda la que había."""
+    try:
+        try:
+            text, source = find(info, fetch or _get, detener, skip=record["tried"])
+        except SinConexion as exc:
+            record["notes"] = [f"No se pudo preguntar a: {exc}. Revisa tu conexión."]
+            return False
+        if not text:
+            record["notes"] = ["No hay otra letra en los demás servicios."]
+            return False
+        _drop_lrc(record["lrc"], record["text"])
+        record.update(lrc="", notes=[])
+        _keep(record, text, source)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Otra letra para %s", record["path"])
+        record["notes"] = [f"No se pudo guardar la letra: {str(exc)[:120]}"]
+        return False
+
+
+def _drop_lrc(lrc_file: str, lrc: str) -> None:
+    """Borra el .lrc que creó YTLoader, solo si sigue igual: si lo cambiaste, es tuyo."""
     if lrc_file and os.path.isfile(lrc_file):
         with open(lrc_file, encoding="utf-8", errors="replace") as handle:
             same = handle.read().splitlines() == lrc.splitlines()
@@ -364,7 +407,7 @@ def remove(path: str, lrc_file: str = "", lrc: str = "") -> None:
 
 def apply(path: str, info: dict, fetch=None, detener=lambda: False) -> dict:
     """Busca y guarda la letra de una canción ya bajada. Nunca lanza: lo que pasó queda en «notes»."""
-    record = {"path": str(path), "source": "", "text": "", "lrc": "", "notes": []}
+    record = {"path": str(path), "source": "", "text": "", "lrc": "", "notes": [], "tried": []}
     notes = record["notes"]
     try:
         try:
@@ -375,16 +418,7 @@ def apply(path: str, info: dict, fetch=None, detener=lambda: False) -> dict:
         if not text:
             notes.append("Búsqueda cancelada." if detener() else "No se encontró la letra de esta canción.")
             return record
-        record.update(text=text, source=source)
-        inside, record["lrc"] = save(str(path), text)
-        ext = os.path.splitext(str(path))[1].lower()
-        if not inside:
-            notes.append(f"La letra no se puede guardar dentro de un archivo {ext[1:].upper()}."
-                         if ext not in CON_ETIQUETA else "No se pudo guardar la letra dentro del archivo.")
-        if not timed_lines(text):
-            notes.append("Esta letra no tiene tiempos: no se creó .lrc.")
-        elif not record["lrc"]:
-            notes.append("Ya había un .lrc junto a la canción: no se tocó.")
+        _keep(record, text, source)
     except Exception as exc:  # noqa: BLE001 (la descarga ya está bien; la letra es un extra)
         log.exception("Letra de %s", path)
         notes.append(f"No se pudo guardar la letra: {str(exc)[:120]}")

@@ -3093,6 +3093,7 @@ class DownloadManager:
                 write_crash_log(traceback.format_exc())
                 ficha = {"path": str(archivo), "source": "", "text": "", "lrc": "",
                          "notes": ["No se pudo buscar la letra."]}
+            ficha["info"] = info
             job.lyrics.append(ficha)
             if ficha["text"]:
                 tiempos = "con tiempos" if letras.timed_lines(ficha["text"]) else "sin tiempos"
@@ -7074,6 +7075,8 @@ class VentanaLetra:
         pie.pack(side="bottom", fill="x", pady=(8, 0))
         self.btn_quitar = ttk.Button(pie, text="🗑 Quitar letra", command=self.quitar)
         self.btn_quitar.pack(side="left")
+        self.btn_otra = ttk.Button(pie, text="🔁 Probar otra", command=self.probar_otra)
+        self.btn_otra.pack(side="left", padx=(6, 0))
         ttk.Button(pie, text="Cerrar", command=v.destroy).pack(side="right")
         cuerpo = ttk.Frame(c)
         cuerpo.pack(fill="both", expand=True)
@@ -7098,7 +7101,41 @@ class VentanaLetra:
         if f["text"]:
             self.texto.insert("1.0", letras.readable(f["text"]))
         self.texto.configure(state="disabled")
-        self.btn_quitar.configure(state="normal" if f["text"] else "disabled")
+        buscando = f.get("buscando", False)
+        if buscando:
+            self.lbl_notas.configure(text="Buscando la letra…")
+        self.btn_quitar.configure(state="normal" if f["text"] and not buscando else "disabled")
+        self.btn_otra.configure(state="normal" if f.get("info") and not buscando else "disabled")
+
+    def probar_otra(self) -> None:
+        """Las demás fuentes son de repuesto: busca en la siguiente que no se haya probado."""
+        f = self.ficha()
+        if f.get("buscando") or not f.get("info"):
+            return
+        if not Path(f["path"]).is_file():
+            messagebox.showerror(NONBRE_DEL_CHUNCHE, "El archivo ya no está donde se descargó.", parent=self.v)
+            return
+        f["buscando"] = True
+        self.mostrar()
+
+        def trabajo() -> None:
+            limite = time.monotonic() + 40
+            try:
+                letras.another(f, f["info"], detener=lambda: time.monotonic() > limite)
+            finally:
+                f["buscando"] = False
+
+        hilo = threading.Thread(target=trabajo, daemon=True)
+        hilo.start()
+
+        def mirar() -> None:                      # sigue aunque se cierre la ventana: la fila se actualiza igual
+            if hilo.is_alive():
+                self.app.root.after(150, mirar)
+                return
+            self.app.rows(self.job.kind).refresh_job(self.job)
+            if self.v.winfo_exists():
+                self.mostrar()
+        mirar()
 
     def quitar(self) -> None:
         f = self.ficha()

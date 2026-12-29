@@ -166,6 +166,19 @@ with tempfile.TemporaryDirectory() as td:
     comprobar("sin red: la ficha trae el motivo", any("conexión" in n for n in letras.apply(
         mp3, cancion, servicios(lrclib=OSError("x")))["notes"]))
 
+print("== Las demás son de repuesto")
+with tempfile.TemporaryDirectory() as td:
+    mp3 = f"{td}/c.mp3"
+    audio(mp3)
+    red = servicios(lrclib=[bueno], **netease)
+    ficha = letras.apply(mp3, cancion, red)
+    comprobar("primero la de LRCLIB", ficha["source"] == "LRCLIB")
+    comprobar("«Probar otra» pasa a la siguiente", letras.another(ficha, cancion, red) and ficha["source"] == "NetEase"
+              and ID3(mp3).getall("USLT")[0].text == largo and Path(ficha["lrc"]).read_text(encoding="utf-8") == largo)
+    comprobar("sin más opciones, se queda la que había", not letras.another(ficha, cancion, red)
+              and ficha["source"] == "NetEase" and ID3(mp3).getall("USLT")[0].text == largo
+              and "No hay otra" in ficha["notes"][0])
+
 # ------------------------------------------------------------ dentro de YTLoader
 print("== Dentro de YTLoader (descarga de 127.0.0.1)")
 tmp = Path(tempfile.mkdtemp(prefix="ytl_prueba_letras_"))
@@ -265,6 +278,16 @@ for w in nuevas:
 ventana = yt.VentanaLetra(app, tarea)
 comprobar("dice de qué servicio salió", str(ventana.lbl_fuente.cget("text")) == "Servicio: LRCLIB")
 comprobar("y enseña la letra sin marcas", ventana.texto.get("1.0", "end").strip() == "Hola\nAdiós")
+yt.letras._get = servicios(lrclib=[duracion], search_get={"result": {"songs": [{"id": 2, "name": "B", "duration": 2000}]}},
+                           song_lyric={"lrc": {"lyric": largo}})
+ventana.probar_otra()
+for _ in range(100):
+    root.update()
+    if str(ventana.lbl_fuente.cget("text")) == "Servicio: NetEase":
+        break
+    threading.Event().wait(0.05)
+comprobar("botón «Probar otra»", str(ventana.lbl_fuente.cget("text")) == "Servicio: NetEase"
+          and ID3(mp3).getall("USLT")[0].text == largo)
 ventana.quitar()
 root.update()
 comprobar("«Quitar letra» la quita de todo", not avisos and not ID3(mp3).getall("USLT")

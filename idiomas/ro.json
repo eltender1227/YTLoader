@@ -1619,5 +1619,7 @@
 "Esta letra no tiene tiempos: no se creó .lrc.": "Aceste versuri nu au marcaje de timp: nu s-a creat .lrc.",
 "Ya había un .lrc junto a la canción: no se tocó.": "Exista deja un .lrc lângă melodie: nu a fost modificat.",
 "No se pudo guardar la letra: {0}": "Nu s-au putut salva versurile: {0}",
-"No se pudo buscar la letra.": "Nu s-au putut căuta versurile."
+"No se pudo buscar la letra.": "Nu s-au putut căuta versurile.",
+"🔁 Probar otra": "🔁 Încearcă altele",
+"No hay otra letra en los demás servicios.": "Nu există alte versuri în celelalte servicii."
 }

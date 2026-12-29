@@ -1616,5 +1616,7 @@
 "Esta letra no tiene tiempos: no se creó .lrc.": "Questo testo non ha i tempi: nessun .lrc creato.",
 "Ya había un .lrc junto a la canción: no se tocó.": "C'era già un .lrc accanto alla canzone: non è stato toccato.",
 "No se pudo guardar la letra: {0}": "Impossibile salvare il testo: {0}",
-"No se pudo buscar la letra.": "Impossibile cercare il testo."
+"No se pudo buscar la letra.": "Impossibile cercare il testo.",
+"🔁 Probar otra": "🔁 Prova un altro",
+"No hay otra letra en los demás servicios.": "Nessun altro testo negli altri servizi."
 }

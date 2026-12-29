@@ -100,7 +100,7 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 
 ## Sin publicar todavía
 
-- **Letra de las canciones**: al bajar música se busca en YouTube Music (enlaces de YouTube), LRCLIB, NetEase y Kugou; si nadie la tiene con tiempos, se usa el texto solo (YouTube Music, LRCLIB o lyrics.ovh). Se guarda dentro del MP3 o M4A y, si tiene tiempos, en un `.lrc` junto a la canción (nunca se pisa uno que ya exista). En la columna **Letra** puedes verla y quitarla. A esos servicios solo se les envía el título, el artista o el ID del video. Se desactiva en *Ver → 📝 Letra de las canciones*. Pruebas sin internet: `python pruebas/prueba_letras.py`.
+- **Letra de las canciones**: al bajar música se busca en YouTube Music (enlaces de YouTube), LRCLIB, NetEase y Kugou; si nadie la tiene con tiempos, se usa el texto solo (YouTube Music, LRCLIB o lyrics.ovh). Se guarda dentro del MP3 o M4A y, si tiene tiempos, en un `.lrc` junto a la canción (nunca se pisa uno que ya exista). En la columna **Letra** puedes verla, quitarla o, si no es la buena, pedir la de otro servicio con **Probar otra**. A esos servicios solo se les envía el título, el artista o el ID del video. Se desactiva en *Ver → 📝 Letra de las canciones*. Pruebas sin internet: `python pruebas/prueba_letras.py`.
 
 ## Novedades en 1.4.0 (modo cool)
 

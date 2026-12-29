@@ -1621,5 +1621,7 @@
 "Esta letra no tiene tiempos: no se creó .lrc.": "Aquesta lletra no té temps: no s'ha creat .lrc.",
 "Ya había un .lrc junto a la canción: no se tocó.": "Ja hi havia un .lrc al costat de la cançó: no s'ha tocat.",
 "No se pudo guardar la letra: {0}": "No s'ha pogut desar la lletra: {0}",
-"No se pudo buscar la letra.": "No s'ha pogut cercar la lletra."
+"No se pudo buscar la letra.": "No s'ha pogut cercar la lletra.",
+"🔁 Probar otra": "🔁 Provar-ne una altra",
+"No hay otra letra en los demás servicios.": "No hi ha cap altra lletra als altres serveis."
 }
