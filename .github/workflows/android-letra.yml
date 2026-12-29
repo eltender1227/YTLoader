@@ -1,0 +1,25 @@
+name: YTLoader Android (probar letra)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/android-letra.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  letra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cd android
+          python3 - <<'P'
+          from ytloader_core import letras
+          for info in ({"title": "Gorillaz - 19-2000 (Official Video)", "duration": 207},
+                       {"track": "19-2000", "artist": "Gorillaz", "duration": 208}):
+              lrc = letras.find(info)
+              print("LETRA:", len(letras.timed_lines(lrc)), "lineas")
+          P
