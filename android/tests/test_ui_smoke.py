@@ -110,6 +110,18 @@ with tempfile.TemporaryDirectory() as td:
     main_app._batch_finished(batch); check(not sent, "con la app abierta no hay notificación")
     main_app.on_pause(); main_app._batch_finished(batch); main_app.on_resume()
     check(sent == [("Descargas completadas", "1 archivo(s) listos")], f"de fondo → notificación {sent}")
+    seen, hidden, button = [], [], [""]
+    def show(title, text, percent): seen.append((title, text, percent)); return button.pop() if button else ""
+    main.bridge.show_progress = show; main.bridge.hide_progress = lambda: hidden.append(1)
+    main.time = type("T", (), {"sleep": staticmethod(lambda s: time.sleep(.05))})
+    ctl = main_app.ctl; job = next(iter(ctl.jobs.values())); kept, job.status = job.status, M.RUNNING
+    job.title, job.kind, job.loaded, job.total, job.base_bytes, job.est_bytes, job.speed, old = "Tema", "music", 5 << 20, 10 << 20, 0, 0, 1 << 20, (ctl.batch, job.est_bytes)
+    ctl.batch = [job]; check(ctl.notification() == ("Tema", "50 % · 5.0 MiB de 10.0 MiB · quedan 5s", 50.0), f"texto de la notificación {ctl.notification()}")
+    job.converting = True; check(ctl.notification() == ("Tema", "Convirtiendo a MP3…", None), "al convertir, barra sin fin"); job.converting = False
+    job.status = kept; ctl.batch = old[0]
+    ctl.jobs.clear(); ctl.packages.clear(); ctl.add_text("https://www.youtube.com/watch?v=SLOWnotif01", "music"); button[:] = ["pausar"]
+    ctl.start(); wait(lambda: hidden)
+    check(seen and hidden == [1] and ctl.last_batch["paused"], f"la notificación sigue la descarga, «Pausar» funciona y luego se quita ({len(seen)} avisos)"); close_popups(); main_app.tick_all() if hasattr(main_app, "tick_all") else tick(main_app)
 
     print("== 5. Cerrar con una descarga en curso ==")
     main_app.add_links("https://youtu.be/SLOWSLOW001"); wait(lambda: any(j.url.endswith("SLOWSLOW001") and j.meta_state == "ok" for j in main_app.ctl.jobs.values()))

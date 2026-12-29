@@ -4,7 +4,7 @@ package.name = ytloader
 package.domain = org.ytloader
 source.dir = .
 source.include_exts = py,png,jpg,json,xml,mp3,txt
-source.exclude_dirs = tests, recipes, npu, libs, bin, .buildozer
+source.exclude_dirs = tests, recipes, java, npu, libs, bin, .buildozer
 version = 0.4.1
 
 # yt-dlp y mutagen son Python puro. «ffmpeg» + «av_codecs» compilan ffmpeg con libshine (MP3) dentro del APK:
@@ -19,7 +19,9 @@ icon.adaptive_background.filename = %(source.dir)s/icon_fondo.png
 presplash.filename = %(source.dir)s/icon.png
 android.presplash_color = #121214
 
-android.permissions = INTERNET,ACCESS_NETWORK_STATE,POST_NOTIFICATIONS
+android.permissions = INTERNET,ACCESS_NETWORK_STATE,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,WAKE_LOCK
+# notificación con el avance (el servicio lo declara logo_hook.py)
+android.add_src = java
 android.api = 34
 android.minapi = 24
 android.archs = arm64-v8a

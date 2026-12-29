@@ -6,6 +6,7 @@ Sin emojis a propósito: la fuente por defecto de Kivy no los dibuja (saldrían 
 import os
 import random
 import threading
+import time
 
 from kivy.app import App
 from kivy.clock import Clock
@@ -409,7 +410,10 @@ class YTLoaderApp(App):
             threading.Thread(target=engine.check_npu, daemon=True).start()
         engine.models_dir = os.path.join(self.user_data_dir, "whisper")
         self.ctl = Controller(engine, bridge.default_download_dir(), os.path.join(self.user_data_dir, "settings.json"))
+        self.ctl.on_start = self._batch_started
         self.ctl.on_finish = self._batch_finished
+        self._saver = self._notifier = None  # hilos: el que copia a la música o los videos y el de la notificación de avance
+        bridge.prepare_progress()
         self._background = False
         self._completed = []  # tandas completas aún sin anunciar: se anuncian juntas cuando no queda nada
         self.t = THEMES[self.ctl.settings["theme"]]
@@ -1422,9 +1426,29 @@ class YTLoaderApp(App):
                  f"Terminé, pero {failed} descarga(s) fallaron.", "Bailar" if not failed else "Reposo", 3)
         self.dialog("Descargas completadas", lines, [("Aceptar", None)])
 
+    def _batch_started(self):
+        self._notifier = threading.Thread(target=self._show_progress, daemon=True)  # el anterior se retira solo
+        self._notifier.start()
+
+    def _show_progress(self):
+        """Notificación de avance. Va en su hilo porque con la app de fondo la interfaz está parada."""
+        me = threading.current_thread()
+        while self.ctl.running or (self._saver and self._saver.is_alive()):
+            button = bridge.show_progress(*self.ctl.notification())
+            if button == "pausar":
+                self.ctl.pause()
+            elif button == "cancelar":
+                self.ctl.stop()
+            time.sleep(1)
+            if self._notifier is not me:
+                return  # empezó otra tanda y ya la lleva otro hilo
+        if self._notifier is me:
+            bridge.hide_progress()
+
     def _batch_finished(self, notice):
         """Desde el hilo de descarga: con la app de fondo la interfaz está parada, pero esto sí corre."""
-        threading.Thread(target=self._publish, args=(notice["finished"],), daemon=True).start()
+        self._saver = threading.Thread(target=self._publish, args=(notice["finished"],), daemon=True)
+        self._saver.start()
         done = next((i for i in self.ctl.describe_batch(notice) if i["type"] == "complete"), None)
         if done and self._background:
             text = f"{len(done['files'])} archivo(s) listos"
@@ -1433,6 +1457,8 @@ class YTLoaderApp(App):
                 bridge.notify("Descarga completada", text + ". Abre YTLoader para seguir con lo demás.")
             else:
                 bridge.notify("Descargas completadas", text)
+        elif notice.get("paused") and self._background:
+            bridge.notify("Descarga en pausa", "Abre YTLoader para reanudarla.")
 
     def _publish(self, jobs):
         folder = self.ctl.settings["music_folder"]

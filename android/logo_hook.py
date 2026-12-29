@@ -2,6 +2,7 @@
 """
 Gancho de python-for-android. Android solo deja cambiar el icono del menú de apps entre los que ya van en el APK, así que
 mete las 20 plantillas del logo, cada una como un «alias» de la actividad principal. bridge.set_launcher_icon() activa uno.
+También declara el servicio de la notificación de avance: buildozer no tiene opción para los que no son de Python.
 """
 import os
 import re
@@ -42,6 +43,15 @@ def poner_alias(xml: str) -> str:
     return xml.replace("</application>", alias + "\n    </application>", 1)
 
 
+SERVICIO = """
+        <service android:name="org.ytloader.Descargando" android:exported="false"
+                 android:foregroundServiceType="dataSync" />"""
+
+
+def poner_servicio(xml: str) -> str:
+    return xml if "org.ytloader.Descargando" in xml else xml.replace("</application>", SERVICIO + "\n    </application>", 1)
+
+
 def clase(ident: str) -> str:
     return "Logo_" + ident.replace("-", "_")
 
@@ -67,7 +77,7 @@ def poner_imagenes(res: str) -> None:
 def before_apk_assemble(_toolchain) -> None:  # la carpeta actual es la del proyecto de Gradle
     ruta = os.path.join("src", "main", "AndroidManifest.xml")
     with open(ruta, encoding="utf-8") as fh:
-        xml = poner_alias(fh.read())
+        xml = poner_servicio(poner_alias(fh.read()))
     with open(ruta, "w", encoding="utf-8") as fh:
         fh.write(xml)
     poner_imagenes(os.path.join("src", "main", "res"))

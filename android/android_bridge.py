@@ -413,8 +413,43 @@ def notify(title: str, text: str) -> bool:
         return False
 
 
+_progress_class = None
+
+
+def prepare_progress() -> None:
+    """Llamar desde el hilo principal: Android no encuentra las clases de la app desde los demás."""
+    global _progress_class
+    if IS_ANDROID:
+        try:
+            from jnius import autoclass
+
+            _progress_class = autoclass("org.ytloader.Descargando")
+        except Exception:
+            log.exception("Sin notificación de avance")
+
+
+def show_progress(title: str, text: str, percent: float | None) -> str:
+    """Notificación con barra, que además mantiene viva la descarga con la app cerrada. Devuelve el botón tocado o ''."""
+    if _progress_class is None:
+        return ""
+    try:
+        _progress_class.mostrar(_activity().getApplicationContext(), title, text, -1 if percent is None else int(percent))
+        return str(_progress_class.tocado() or "")
+    except Exception:
+        log.exception("No se pudo mostrar el avance")
+        return ""
+
+
+def hide_progress() -> None:
+    if _progress_class is not None:
+        try:
+            _progress_class.quitar()
+        except Exception:
+            log.exception("No se pudo quitar el avance")
+
+
 def move_to_background() -> bool:
-    """Envía la app al fondo (como pulsar Inicio). Sin servicio en primer plano Android puede cerrarla."""
+    """Envía la app al fondo (como pulsar Inicio). La notificación de avance la mantiene viva mientras descarga."""
     if not IS_ANDROID:
         return False
     try:

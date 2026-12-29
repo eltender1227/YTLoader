@@ -45,6 +45,7 @@ class Controller:
         self.version = 0
         self.log_lines: deque[str] = deque(maxlen=300)
         self.notices: deque[dict] = deque()  # avisos para la interfaz (fin de tarea, errores…)
+        self.on_start = None  # función() al empezar una tanda
         self.on_finish = None  # función(aviso) al acabar una tanda; se llama desde el hilo de descarga, también con la app de fondo
         self.batch: list[M.Job] = []
         self.last_batch: dict = {}
@@ -262,6 +263,8 @@ class Controller:
             self.engine.motor = self.settings["engine"]  # un cambio de motor vale desde la tanda siguiente
             self._thread = threading.Thread(target=self._run, args=(list(pending), self._control), daemon=True)
         self._thread.start()
+        if self.on_start is not None:
+            self.on_start()
         self.log(f"=== Iniciando {len(pending)} descarga(s) ===")
         return True
 
@@ -401,6 +404,27 @@ class Controller:
             return self._peak, text
         extra = f" · 🔴 {M.hms(running[0].rec_seconds)}" if running and running[0].live else ""
         return None, f"{done}/{len(batch)} archivos · {M.human_speed(speed)} · tamaño total desconocido{extra}"
+
+    def notification(self) -> tuple[str, str, float | None]:
+        """(título, texto, porcentaje | None) para la notificación de avance."""
+        batch = [j for j in list(self.batch) if j.uid in self.jobs and j.include]
+        job = next((j for j in batch if j.status == M.RUNNING), None)
+        if job is None:
+            return "YTLoader", "Guardando…" if batch else "Preparando…", None
+        name = job.title or job.site or "Descarga"
+        many = f"{batch.index(job) + 1} de {len(batch)} · " if len(batch) > 1 else ""
+        if self.pausing:
+            return name, many + "Pausando…", None
+        if job.phase or job.converting:
+            return name, many + (job.phase or "Convirtiendo a MP3…"), None
+        if job.live:
+            return name, f"{many}Grabando · {M.hms(job.rec_seconds)}", None
+        total, loaded = M.job_total_bytes(job), M.job_loaded_bytes(job)
+        if total <= 0:
+            return name, many + (M.human_size(loaded) if loaded else "Preparando…"), None
+        percent = min(loaded / total * 100, 100)
+        eta = f" · quedan {M.human_eta((total - loaded) / job.speed)}" if job.speed > 0 and total > loaded else ""
+        return name, f"{many}{percent:.0f} % · {M.human_size(min(loaded, total))} de {M.human_size(total)}{eta}", percent
 
     def describe_batch(self, batch: dict) -> list[dict]:
         """Qué debe anunciar la interfaz al terminar una tarea (solo lo realmente completado y validado)."""

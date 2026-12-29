@@ -99,6 +99,7 @@ jobs:
       - name: Comprobar que ffmpeg, Whisper, QuickJS y ytl-mds van dentro
         run: |
           for f in libffmpegbin.so libqjsbin.so libwhisperbin.so libwhisperfast.so libwhispernpu.so libggml-htp-v73.so; do unzip -l android/bin/*.apk | grep $f; done
+          unzip -p android/bin/*.apk 'classes*.dex' | grep -a -c org/ytloader/Descargando
           unzip -p android/bin/*.apk assets/private.tar > /tmp/privado.tar
           tar tf /tmp/privado.tar > /tmp/privado.txt
           for f in ytl_mds/motor ytl_mds/bloqueo_dominios.txt bienvenida_tema.png companeros/ytlbot_Reposo.png companeros/ytlbetty_Bailar.png companeros/voz/ytlbot_ba582f6c66c8aba9.mp3; do grep $f /tmp/privado.txt; done

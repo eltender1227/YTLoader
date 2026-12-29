@@ -71,8 +71,9 @@ siempre con el clásico. Para compilar a mano: `cp -r ../ytl_mds ytl_mds` antes 
 ## Limitaciones conocidas (léelas)
 1. **YouTube** cambia a menudo. El APK trae QuickJS (`recipes/quickjs`) para resolver su protección y, si responde 403,
    repite y prueba otras vías. Si todas fallan, el registro (**Más → Ver registro**) dice qué respondió cada una.
-2. **Segundo plano**: sin un servicio en primer plano Android puede cerrar la app con la pantalla apagada.
-   «Seguir en segundo plano» solo la envía al fondo. Un servicio (p4a `services`) es la mejora pendiente.
+2. **Segundo plano**: mientras descarga hay una notificación con el avance y los botones Pausar y Cancelar
+   (`java/org/ytloader/Descargando.java`); es la que evita que Android congele la app. Si cierras la app deslizándola
+   en «Recientes», la descarga se detiene; al volver a añadir el enlace sigue desde lo ya bajado.
 3. **Google Play** suele rechazar descargadores de YouTube: distribuye el APK por instalación directa.
 4. No se probó en un dispositivo: `android_bridge.py` y el dibujado de Kivy están SIN verificar.
 
