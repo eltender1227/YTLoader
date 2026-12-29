@@ -16,6 +16,8 @@ class Job:
     kind: str  # "music" | "video"
     quality: str = "max"
     cover: bool = True  # música: ¿incrustar la carátula?
+    lyrics: bool = True  # música: ¿buscar letra sincronizada?
+    lyrics_file: str = ""  # el .lrc escrito junto a la canción
     subs: str = ""  # video: modelo de Whisper para los subtítulos ("" = sin subtítulos)
     fps: str = "60"  # video: máximo de fps preferido
     got: str = ""  # video: lo que de verdad se descargó, p. ej. «4K 60 fps»
@@ -47,6 +49,9 @@ class Job:
     detail: list = field(default_factory=list)  # qué respondió el sitio en cada intento (para el registro)
     validated: bool = False
     cover_embedded: bool = False
+    has_lyrics: bool = False
+    copies: list = field(default_factory=list)  # [(archivo, dirección)] de las copias visibles fuera de la app
+    lyrics_copy: str = ""  # dirección de la copia del .lrc
 
 
 @dataclass(eq=False)

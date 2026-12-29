@@ -101,6 +101,18 @@ with tempfile.TemporaryDirectory() as td:
     real = sum(os.path.getsize(f) for j in main_app.ctl.jobs.values() for f in j.files)
     check(f"{M.human_size(real, 2)}" in txt, f"el tamaño mostrado coincide con el de los archivos en disco ({M.human_size(real, 2)})"); close_popups()
 
+    print("== 4a. Ver y quitar la letra ==")
+    song = next(j for j in main_app.ctl.jobs.values() if j.status == M.DONE and j.kind == "music")
+    lrc = os.path.splitext(song.files[0])[0] + ".lrc"
+    open(lrc, "w", encoding="utf-8").write("[00:01.00]Primera línea\n[00:02.00]Segunda")
+    song.has_lyrics, song.lyrics_file = True, lrc
+    quitadas = []; keep_remove = main.letras.remove; main.letras.remove = quitadas.append
+    main_app.show_lyrics(song)
+    check("Primera línea" in popup_text(last_popup()) and "[00:" not in popup_text(last_popup()), "se ve la letra sin las marcas de tiempo"); close_popups()
+    main_app.remove_lyrics(song)
+    check(quitadas == song.files and not song.has_lyrics and not os.path.exists(lrc), "«Quitar letra» la quita de la canción y borra el .lrc"); close_popups()
+    main.letras.remove = keep_remove
+
     print("== 4b. Un solo mensaje al terminar TODO, y notificación si la app está de fondo ==")
     sent = []; main.bridge.notify = lambda title, text: sent.append((title, text))
     item = lambda n: {"type": "complete", "files": [f"/x/{n}.mp3"], "size": 10, "folder": "/x", "failed": 0}

@@ -23,7 +23,7 @@ from .subs import SUBS_OPTIONS
 from .options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
-DEFAULT_SETTINGS = {"theme": "dark", "wall": "aurora", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60", "logo": {},
+DEFAULT_SETTINGS = {"theme": "dark", "wall": "aurora", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "lyrics": True, "subs": "", "fps": "60", "logo": {},
                     "download_dir": "", "music_folder": {}, "video_folder": {}, "welcome_done": False,
                     "companion": "ytlbot", "companion_on": True, "companion_voice": True, "engine": "classic"}
 ENGINES = {"classic": "clásico (yt-dlp)", "ytl-mds": "ytl-mds (experimental)"}
@@ -85,6 +85,8 @@ class Controller:
                         data["subs"] = saved["subs"]
                     if isinstance(saved.get("music_cover"), bool):
                         data["music_cover"] = saved["music_cover"]
+                    if isinstance(saved.get("lyrics"), bool):
+                        data["lyrics"] = saved["lyrics"]
                     data["welcome_done"] = saved.get("welcome_done") is True
                     if saved.get("companion") in COMPANEROS:
                         data["companion"] = saved["companion"]
@@ -157,7 +159,7 @@ class Controller:
                     errors.append(f"{info.url[:60]}: ya está en la lista")
                     continue
                 job = M.Job(uid=next(self._uid), url=info.url, kind=kind, quality=quality, site=info.site,
-                            cover=self.settings["music_cover"],
+                            cover=self.settings["music_cover"], lyrics=self.settings["lyrics"],
                             fps=self.settings["fps"], subs=self.settings["subs"] if kind == "video" else "")
                 self.jobs[job.uid] = job
             added += 1
@@ -184,7 +186,7 @@ class Controller:
                     nested.append(info.url)  # una lista de reproducción dentro de la lista: se abre como su propia carpeta
                     continue
                 job = M.Job(uid=next(self._uid), url=info.url, kind=kind, quality=quality, title=title, meta_state="ok",
-                            package=package, site=info.site, cover=data["caratula"], fps=self.settings["fps"],
+                            package=package, site=info.site, cover=data["caratula"], lyrics=self.settings["lyrics"], fps=self.settings["fps"],
                             subs=self.settings["subs"] if kind == "video" else "")
                 self.jobs[job.uid] = job
                 package.items.append(job)
@@ -240,7 +242,7 @@ class Controller:
         for item in result.items:
             child = M.Job(uid=next(self._uid), url=item["url"], kind=job.kind, quality=job.quality,
                           title=item["title"], duration=item["duration"], meta_state="ok", package=package,
-                          site=job.site, cover=job.cover, subs=job.subs, fps=job.fps)
+                          site=job.site, cover=job.cover, lyrics=job.lyrics, subs=job.subs, fps=job.fps)
             self.jobs[child.uid] = child
             package.items.append(child)
         self.packages[package.pid] = package

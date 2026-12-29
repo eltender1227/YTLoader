@@ -3,6 +3,7 @@
 YTLoader para Android (Kivy). Solo interfaz: toda la lógica está en ytloader_core (probada sin Kivy).
 Sin emojis a propósito: la fuente por defecto de Kivy no los dibuja (saldrían cuadrados).
 """
+import logging
 import os
 import random
 import threading
@@ -32,12 +33,14 @@ from kivy.uix.widget import Widget
 
 import android_bridge as bridge
 import cristal
-from ytloader_core import companero, lista, logo, mds, models as M
+from ytloader_core import companero, letras, lista, logo, mds, models as M
 from ytloader_core.controller import ENGINES, Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES
 from ytloader_core.subs import MODEL_MB, SUBS_OPTIONS, model_path
 from ytloader_core.urls import extract_urls
+
+log = logging.getLogger("ytloader.ui")
 
 UI_STATUS = {M.PENDING: "Pendiente", M.RUNNING: "Descargando", M.DONE: "Completado", M.ERROR: "Error",
              M.PAUSED: "Pausado", M.CANCELLED: "Cancelado"}
@@ -385,10 +388,16 @@ class JobCard(Card):
         self.bar = Bar(app.t)
         self.add_widget(self.info)
         self.add_widget(self.bar)
+        self.lyrics_btn = app._button("Ver letra", lambda: app.show_lyrics(job), size_hint_y=None, height=dp(36))
+        self._lyrics_shown = False
         self.update()
 
     def update(self):
         j, t = self.job, self.app.t
+        wants = j.status == M.DONE and j.has_lyrics
+        if wants != self._lyrics_shown:
+            (self.add_widget if wants else self.remove_widget)(self.lyrics_btn)
+            self._lyrics_shown = wants
         name = j.title if j.meta_state == "ok" else ("Leyendo datos…" if j.meta_state == "loading" else "Sin datos: " + j.url)
         self.title.text = name or j.url
         if j.status == M.RUNNING and j.phase:
@@ -406,6 +415,8 @@ class JobCard(Card):
             info = f"{UI_STATUS[j.status]} · {self.app.format_name(j)}" + (f" · {M.human_size(M.job_total_bytes(j))}" if M.job_total_bytes(j) else "")
             if j.status == M.DONE and j.cover_embedded:
                 info += " · con carátula"
+            if j.status == M.DONE and j.has_lyrics:
+                info += " · con letra"
             if j.status == M.DONE and j.note:
                 info += " · " + j.note
         self.info.text = info
@@ -1051,6 +1062,41 @@ class YTLoaderApp(App):
         self.ctl.save_settings()
         self.show_settings()  # se reabre para ver el cambio
 
+    def show_lyrics(self, job):
+        try:
+            text = letras.read(job.lyrics_file)
+        except OSError:
+            self.message("Letra", "No se pudo leer la letra.")
+            return
+        self.dialog("Letra", text.splitlines(), [("Cerrar", None), ("Quitar letra", lambda: self.remove_lyrics(job))])
+
+    def remove_lyrics(self, job):
+        """Para cuando la letra no es la de la canción: se quita de la canción y de sus copias."""
+        if self._saver and self._saver.is_alive():
+            self.message("Un momento", "Todavía se están guardando las canciones. Prueba otra vez en unos segundos.")
+            return
+        try:
+            for path in job.files:
+                letras.remove(path)
+        except Exception:
+            log.exception("No se pudo quitar la letra")
+            self.message("No se pudo quitar", "La letra sigue en la canción.")
+            return
+        failed = [uri for path, uri in job.copies if not bridge.replace_copy(uri, path)]
+        if job.lyrics_copy:
+            bridge.delete_copy(job.lyrics_copy)
+        if job.lyrics_file and os.path.isfile(job.lyrics_file):
+            os.remove(job.lyrics_file)
+        job.has_lyrics, job.lyrics_file, job.lyrics_copy = False, "", ""
+        self.ctl.touch()
+        self.message("Letra quitada", "La copia de tu carpeta no se pudo cambiar." if failed else "La canción quedó sin letra.")
+
+    def toggle_lyrics(self):
+        """Vale para lo que se añada a partir de ahora."""
+        self.ctl.settings["lyrics"] = not self.ctl.settings["lyrics"]
+        self.ctl.save_settings()
+        self.show_settings()
+
     def cycle_fps(self):
         keys = list(FPS_OPTIONS)
         self.ctl.settings["fps"] = keys[(keys.index(self.ctl.settings["fps"]) + 1) % len(keys)]
@@ -1089,6 +1135,7 @@ class YTLoaderApp(App):
             ("Carpeta de la música: " + self._folder_name("music"), self.show_music_folder),
             ("Carpeta de los videos: " + self._folder_name("video"), self.show_video_folder),
             ("Carátula en la música: " + ("sí" if cfg["music_cover"] else "no"), self.toggle_cover),
+            ("Letra sincronizada: " + ("sí" if cfg["lyrics"] else "no"), self.toggle_lyrics),
             ("Tema: " + THEME_NAMES[cfg["theme"]], self.toggle_theme)] + (
             [("Fondo del cristal: " + cristal.PAREDES[cfg["wall"]], self.cycle_wall)] if self.wall else []) + (
             [("Logo de la app", self.show_logo)] if logo.PI else []) + (
@@ -1612,11 +1659,18 @@ class YTLoaderApp(App):
             folder = folders.get(job.kind)
             for path in job.files:
                 if folder:
-                    if bridge.copy_to_folder(path, folder["uri"]):
+                    copy = bridge.copy_to_folder(path, folder["uri"])
+                    if copy:
+                        job.copies.append((path, copy))
                         continue
                     failed[job.kind] += 1  # la carpeta ya no está, sin espacio…: al menos queda donde siempre
-                if not bridge.publish_to_media_store(path, job.kind) and bridge.needs_public_copy() and not folder:
+                copy = bridge.publish_to_media_store(path, job.kind)
+                if copy:
+                    job.copies.append((path, copy))
+                elif bridge.needs_public_copy() and not folder:
                     hidden += 1
+            if job.lyrics_file and folder:  # Android no admite .lrc en Música/YTLoader: solo en una carpeta elegida
+                job.lyrics_copy = bridge.copy_to_folder(job.lyrics_file, folder["uri"])
         if hidden:
             Clock.schedule_once(lambda _dt: self.message(
                 "No se pudo copiar a tu carpeta", f"{hidden} archivo(s) se quedaron dentro de la app y no se ven sin root.",

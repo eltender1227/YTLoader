@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import mds
+from . import letras
 from .covers import embed_cover, why_missing
 from .files import discard_partials, real_size, unique_path
 from .models import Job
@@ -218,6 +219,7 @@ class DownloadEngine:
         job.note = job.phase = job.got = ""
         job.detail = [] if self.js else ["sin QuickJS"]
         job.error, job.validated, job.cover_embedded, job.files = "", False, False, []
+        job.has_lyrics, job.lyrics_file, job.lyrics_copy, job.copies = False, "", "", []
         started = time.time()
         before = {p.name for p in out_dir.iterdir() if p.is_file()}
         throttle = {"last": 0.0}
@@ -280,7 +282,26 @@ class DownloadEngine:
             if job.cover and not job.cover_embedded:
                 reason = f"Sin carátula: {why_missing(info, self.ffmpeg)}"
                 job.note = f"{job.note} · {reason}" if job.note else reason
+        if job.kind == "music" and job.lyrics and not job.live:
+            self._lyrics(job, files[0], info)
         return "ok"
+
+    def _lyrics(self, job: Job, path: str, info: dict) -> None:
+        """Nunca estropea la descarga: si no hay letra o falla la red, job.note lo dice."""
+        try:
+            lrc = letras.find(info)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("No se pudo buscar la letra: %s", exc)
+            reason = f"Sin letra: {str(exc)[:80]}"
+        else:
+            if lrc:
+                job.lyrics_file = letras.save(path, lrc)
+                if job.lyrics_file:
+                    job.artifacts.append(job.lyrics_file)
+                job.has_lyrics = True
+                return
+            reason = "Sin letra sincronizada para esta canción"
+        job.note = f"{job.note} · {reason}" if job.note else reason
 
     def _fetch(self, yt, job: Job, folder: Path, control: Control, hook, logger: _Logger, notify, extra: dict) -> tuple[dict, list[str]]:
         """Baja con yt-dlp y devuelve (datos, archivos). Si YouTube responde 403, repite y luego prueba otras vías."""

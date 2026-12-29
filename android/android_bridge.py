@@ -333,10 +333,10 @@ def pick_folder(done) -> bool:
         return False
 
 
-def copy_to_folder(path: str, tree: str) -> bool:
-    """Copia el archivo a la carpeta elegida con pick_folder. Si ya hay uno con ese nombre, Android le pone «(1)»."""
+def copy_to_folder(path: str, tree: str) -> str:
+    """Copia el archivo a la carpeta elegida con pick_folder. Devuelve la dirección de la copia ("" si no se pudo). Si ya hay uno con ese nombre, Android le pone «(1)»."""
     if not IS_ANDROID or not os.path.isfile(path):
-        return False
+        return ""
     try:
         from jnius import autoclass
 
@@ -349,7 +349,7 @@ def copy_to_folder(path: str, tree: str) -> bool:
         mime = autoclass("android.webkit.MimeTypeMap").getSingleton().getMimeTypeFromExtension(extension)
         target = Contract.createDocument(resolver, folder, str(mime or "application/octet-stream"), os.path.basename(path))
         if target is None:
-            return False
+            return ""
         try:
             fd = resolver.openFileDescriptor(target, "w").detachFd()
             with open(path, "rb") as source, os.fdopen(fd, "wb") as out:
@@ -357,9 +357,40 @@ def copy_to_folder(path: str, tree: str) -> bool:
         except Exception:
             Contract.deleteDocument(resolver, target)  # la copia a medias que se acaba de crear
             raise
-        return True
+        return str(target.toString())
     except Exception:
         log.exception("No se pudo copiar %s a la carpeta elegida", path)
+        return ""
+
+
+def replace_copy(copy: str, path: str) -> bool:
+    """Vuelve a escribir una copia que hizo esta app (p. ej. tras quitarle la letra)."""
+    if not IS_ANDROID:
+        return False
+    try:
+        from jnius import autoclass
+
+        resolver = _activity().getContentResolver()
+        fd = resolver.openFileDescriptor(autoclass("android.net.Uri").parse(copy), "wt").detachFd()
+        with open(path, "rb") as source, os.fdopen(fd, "wb") as out:
+            shutil.copyfileobj(source, out, 1024 * 1024)
+        return True
+    except Exception:
+        log.exception("No se pudo actualizar la copia %s", copy)
+        return False
+
+
+def delete_copy(copy: str) -> bool:
+    """Borra una copia suelta que hizo esta app en la carpeta elegida (el .lrc)."""
+    if not IS_ANDROID:
+        return False
+    try:
+        from jnius import autoclass
+
+        uri = autoclass("android.net.Uri").parse(copy)
+        return bool(autoclass("android.provider.DocumentsContract").deleteDocument(_activity().getContentResolver(), uri))
+    except Exception:
+        log.exception("No se pudo borrar %s", copy)
         return False
 
 
@@ -498,19 +529,19 @@ def move_to_background() -> bool:
         return False
 
 
-def publish_to_media_store(path: str, kind: str) -> bool:
+def publish_to_media_store(path: str, kind: str) -> str:
     """
     Copia el archivo a Música/YTLoader o Películas/YTLoader (visible para reproductores y galería). Android 10+.
     El original se conserva en la carpeta de la app (así nunca se pierde nada si algo falla).
     """
     if not IS_ANDROID or not os.path.isfile(path):
-        return False
+        return ""
     try:
         from jnius import autoclass
 
         sdk = autoclass("android.os.Build$VERSION").SDK_INT
         if sdk < 29:
-            return False
+            return ""
         Integer = autoclass("java.lang.Integer")  # evita que pyjnius elija otra sobrecarga de put()
         values = autoclass("android.content.ContentValues")()
         resolver = _activity().getContentResolver()
@@ -525,7 +556,7 @@ def publish_to_media_store(path: str, kind: str) -> bool:
         values.put("is_pending", Integer(1))
         uri = resolver.insert(collection, values)
         if uri is None:
-            return False
+            return ""
         source = autoclass("java.io.FileInputStream")(path)
         target = resolver.openOutputStream(uri)
         autoclass("android.os.FileUtils").copy(source, target)
@@ -534,7 +565,7 @@ def publish_to_media_store(path: str, kind: str) -> bool:
         values.clear()
         values.put("is_pending", Integer(0))
         resolver.update(uri, values, None, None)
-        return True
+        return str(uri.toString())
     except Exception:
         log.exception("No se pudo publicar %s en MediaStore", path)
-        return False
+        return ""
