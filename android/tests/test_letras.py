@@ -8,9 +8,33 @@ LRC = "[00:01.50]Hola\n[00:03.00]Adiós"
 assert letras.title_and_artist({"title": "Gorillaz - 19-2000 (Official Video)"}) == ("19-2000", "Gorillaz")
 assert letras.title_and_artist({"track": "19-2000", "artist": "Gorillaz, Miho Hatori"}) == ("19-2000", "Gorillaz")
 assert letras.title_and_artist({"title": "19-2000", "uploader": "Gorillaz - Topic"}) == ("19-2000", "Gorillaz")
+import base64
+largo = "\n".join(f"[00:0{n}.00]línea {n}" for n in range(1, 6))
+def servicios(**caso):
+    def fetch(url):
+        for trozo, value in caso.items():
+            if trozo in url:
+                if isinstance(value, Exception):
+                    raise value
+                return value
+        return None
+    return fetch
+cancion = {"title": "A - B", "duration": 207}
 found = [{"duration": 300, "syncedLyrics": "[00:00.00]otra"}, {"duration": 208, "syncedLyrics": LRC}, {"duration": 207, "syncedLyrics": None}]
-assert letras.find({"title": "A - B", "duration": 207}, fetch=lambda u: found) == LRC
-assert letras.find({"title": "A - B", "duration": 100}, fetch=lambda u: found) == ""
+assert letras.find(cancion, fetch=servicios(lrclib=found)) == (LRC, "LRCLIB")
+netease = {"search/get": {"result": {"songs": [{"id": 1, "name": "Otra cosa", "duration": 207000}, {"id": 2, "name": "B", "duration": 207500}]}},
+           "song/lyric": {"lrc": {"lyric": "[00:00.00] 作词 : X\n" + largo}}}
+assert letras.find(cancion, fetch=servicios(lrclib=OSError("caído"), **netease)) == (largo, "NetEase")
+kugou = {"krcs": {"candidates": [{"id": "1", "accesskey": "k", "duration": 207000, "song": "B"}]},
+         "download": {"content": base64.b64encode(largo.encode()).decode()}}
+assert letras.find(cancion, fetch=servicios(**kugou)) == (largo, "Kugou")
+assert letras.find(cancion, fetch=servicios(ovh={"lyrics": "solo texto"})) == ("solo texto", "lyrics.ovh")
+assert letras.find(cancion, fetch=servicios()) == ("", "")
+try:
+    letras.find(cancion, fetch=servicios(lrclib=OSError("sin internet")))
+    raise AssertionError("debía fallar")
+except OSError:
+    pass
 assert letras.timed_lines(LRC) == [("Hola", 1500), ("Adiós", 3000)]
 with tempfile.TemporaryDirectory() as td:
     mp3 = f"{td}/c.mp3"
@@ -27,3 +51,9 @@ with tempfile.TemporaryDirectory() as td:
     letras.remove(mp3)
     assert not ID3(mp3).getall("USLT") and not ID3(mp3).getall("SYLT")
 print("OK quitar letra")
+with tempfile.TemporaryDirectory() as td:
+    mp3 = f"{td}/c.mp3"
+    subprocess.run([shutil.which("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "sine=d=1", mp3], check=True)
+    assert letras.save(mp3, "solo texto") == "" and not Path(f"{td}/c.lrc").exists()
+    assert ID3(mp3).getall("USLT")[0].text == "solo texto" and not ID3(mp3).getall("SYLT")
+print("OK sin sincronizar")

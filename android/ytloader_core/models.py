@@ -50,6 +50,8 @@ class Job:
     validated: bool = False
     cover_embedded: bool = False
     has_lyrics: bool = False
+    lyrics_text: str = ""
+    lyrics_source: str = ""  # qué servicio la dio
     copies: list = field(default_factory=list)  # [(archivo, dirección)] de las copias visibles fuera de la app
     lyrics_copy: str = ""  # dirección de la copia del .lrc
 

@@ -1063,12 +1063,7 @@ class YTLoaderApp(App):
         self.show_settings()  # se reabre para ver el cambio
 
     def show_lyrics(self, job):
-        try:
-            text = letras.read(job.lyrics_file)
-        except OSError:
-            self.message("Letra", "No se pudo leer la letra.")
-            return
-        self.dialog("Letra", text.splitlines(), [("Cerrar", None), ("Quitar letra", lambda: self.remove_lyrics(job))])
+        self.dialog(f"Letra ({job.lyrics_source})", letras.readable(job.lyrics_text).splitlines(), [("Cerrar", None), ("Quitar letra", lambda: self.remove_lyrics(job))])
 
     def remove_lyrics(self, job):
         """Para cuando la letra no es la de la canción: se quita de la canción y de sus copias."""
@@ -1087,7 +1082,7 @@ class YTLoaderApp(App):
             bridge.delete_copy(job.lyrics_copy)
         if job.lyrics_file and os.path.isfile(job.lyrics_file):
             os.remove(job.lyrics_file)
-        job.has_lyrics, job.lyrics_file, job.lyrics_copy = False, "", ""
+        job.has_lyrics, job.lyrics_file, job.lyrics_copy, job.lyrics_text = False, "", "", ""
         self.ctl.touch()
         self.message("Letra quitada", "La copia de tu carpeta no se pudo cambiar." if failed else "La canción quedó sin letra.")
 
@@ -1135,7 +1130,7 @@ class YTLoaderApp(App):
             ("Carpeta de la música: " + self._folder_name("music"), self.show_music_folder),
             ("Carpeta de los videos: " + self._folder_name("video"), self.show_video_folder),
             ("Carátula en la música: " + ("sí" if cfg["music_cover"] else "no"), self.toggle_cover),
-            ("Letra sincronizada: " + ("sí" if cfg["lyrics"] else "no"), self.toggle_lyrics),
+            ("Letra de las canciones: " + ("sí" if cfg["lyrics"] else "no"), self.toggle_lyrics),
             ("Tema: " + THEME_NAMES[cfg["theme"]], self.toggle_theme)] + (
             [("Fondo del cristal: " + cristal.PAREDES[cfg["wall"]], self.cycle_wall)] if self.wall else []) + (
             [("Logo de la app", self.show_logo)] if logo.PI else []) + (

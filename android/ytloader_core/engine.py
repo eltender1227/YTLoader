@@ -220,6 +220,7 @@ class DownloadEngine:
         job.detail = [] if self.js else ["sin QuickJS"]
         job.error, job.validated, job.cover_embedded, job.files = "", False, False, []
         job.has_lyrics, job.lyrics_file, job.lyrics_copy, job.copies = False, "", "", []
+        job.lyrics_text = job.lyrics_source = ""
         started = time.time()
         before = {p.name for p in out_dir.iterdir() if p.is_file()}
         throttle = {"last": 0.0}
@@ -289,7 +290,7 @@ class DownloadEngine:
     def _lyrics(self, job: Job, path: str, info: dict) -> None:
         """Nunca estropea la descarga: si no hay letra o falla la red, job.note lo dice."""
         try:
-            lrc = letras.find(info)
+            lrc, source = letras.find(info)
         except Exception as exc:  # noqa: BLE001
             log.warning("No se pudo buscar la letra: %s", exc)
             reason = f"Sin letra: {str(exc)[:80]}"
@@ -298,9 +299,12 @@ class DownloadEngine:
                 job.lyrics_file = letras.save(path, lrc)
                 if job.lyrics_file:
                     job.artifacts.append(job.lyrics_file)
-                job.has_lyrics = True
-                return
-            reason = "Sin letra sincronizada para esta canción"
+                job.has_lyrics, job.lyrics_text, job.lyrics_source = True, lrc, source
+                if letras.timed_lines(lrc):
+                    return
+                reason = "Letra sin sincronizar"
+            else:
+                reason = "Sin letra para esta canción"
         job.note = f"{job.note} · {reason}" if job.note else reason
 
     def _fetch(self, yt, job: Job, folder: Path, control: Control, hook, logger: _Logger, notify, extra: dict) -> tuple[dict, list[str]]:

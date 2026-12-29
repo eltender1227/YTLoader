@@ -105,7 +105,8 @@ with tempfile.TemporaryDirectory() as td:
     song = next(j for j in main_app.ctl.jobs.values() if j.status == M.DONE and j.kind == "music")
     lrc = os.path.splitext(song.files[0])[0] + ".lrc"
     open(lrc, "w", encoding="utf-8").write("[00:01.00]Primera línea\n[00:02.00]Segunda")
-    song.has_lyrics, song.lyrics_file = True, lrc
+    song.has_lyrics, song.lyrics_file, song.lyrics_source = True, lrc, "LRCLIB"
+    song.lyrics_text = "[00:01.00]Primera línea\n[00:02.00]Segunda"
     quitadas = []; keep_remove = main.letras.remove; main.letras.remove = quitadas.append
     main_app.show_lyrics(song)
     check("Primera línea" in popup_text(last_popup()) and "[00:" not in popup_text(last_popup()), "se ve la letra sin las marcas de tiempo"); close_popups()
