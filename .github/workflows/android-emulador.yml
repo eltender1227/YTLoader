@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [33, 35]
+        api: [35]  # la 33 no trae traducción ARM y no instala el APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
