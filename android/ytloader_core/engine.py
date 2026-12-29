@@ -372,13 +372,15 @@ class DownloadEngine:
         return self._encoder
 
     def _to_mp3(self, job: Job, source: str, control: Control) -> str | None:
-        """Convierte `source` a MP3 con la calidad elegida. None = cancelado o error (motivo en job.error)."""
+        """Convierte `source` a MP3 con la calidad elegida. None = cancelado o error (motivo en job.error).
+        Si ffmpeg no arranca, devuelve el audio original y lo explica en job.note."""
         if source.lower().endswith(".mp3"):
             return source
         encoder = self._mp3_encoder()
         if encoder is None:
-            job.error = f"No se pudo convertir a MP3: ffmpeg no funciona en este dispositivo ({self._ffmpeg_problem})."
-            return None
+            # la canción ya está bajada: mejor entregarla tal cual que perderla
+            job.note = f"Sin convertir a MP3: ffmpeg no arrancó en este celular ({self._ffmpeg_problem})"
+            return source
         final = unique_path(Path(source).with_suffix(".mp3"))
         temp = str(final) + ".part"
         job.artifacts.append(str(final))

@@ -43,3 +43,6 @@ with tempfile.TemporaryDirectory() as td:
     print("  OK   cancelar a mitad conserva el original y no deja restos")
     bad = os.path.join(td, "malo.m4a"); Path(bad).write_bytes(b"no es audio"); j = Job(3, "u", "music")
     assert engine._to_mp3(j, bad, Control()) is None and "MP3" in j.error; print("  OK   archivo dañado:", j.error)
+    roto = DownloadEngine(object(), ffmpeg=os.path.join(td, "no-existe")); j = Job(4, "u", "music")
+    assert roto._to_mp3(j, m4a, Control()) == m4a and os.path.exists(m4a) and "Sin convertir a MP3" in j.note
+    print("  OK   si ffmpeg no arranca, se entrega el M4A y se explica:", j.note)
