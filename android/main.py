@@ -304,6 +304,9 @@ class YTLoaderApp(App):
             threading.Thread(target=engine.check_npu, daemon=True).start()
         engine.models_dir = os.path.join(self.user_data_dir, "whisper")
         self.ctl = Controller(engine, bridge.default_download_dir(), os.path.join(self.user_data_dir, "settings.json"))
+        self.ctl.on_finish = self._batch_finished
+        self._background = False
+        self._completed = []  # tandas completas aún sin anunciar: se anuncian juntas cuando no queda nada
         self.t = THEMES[self.ctl.settings["theme"]]
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None
         self._auto = []  # enlaces compartidos que se descargan solos en cuanto se leen sus datos
@@ -331,9 +334,11 @@ class YTLoaderApp(App):
         self.ask_import(data) if isinstance(data, bytes) else self.ask_format(data)
 
     def on_pause(self):
+        self._background = True
         return True  # imprescindible en Android: sin esto la app se destruye al pasar a segundo plano
 
     def on_resume(self):
+        self._background = False
         self._seen = -1
 
     # ------------------------------------------------------------ bienvenida
@@ -1105,6 +1110,8 @@ class YTLoaderApp(App):
         self._start_shared()
         while ctl.notices:
             self._handle_notice(ctl.notices.popleft())
+        if self._completed and not self._auto and not ctl.running:
+            self._announce_completed()
 
     def _refresh_list(self):
         ctl = self.ctl
@@ -1127,19 +1134,12 @@ class YTLoaderApp(App):
     def _handle_notice(self, notice):
         if notice.get("type") != "batch":
             return
-        threading.Thread(target=self._publish, args=(notice.get("finished", []),), daemon=True).start()
         for item in self.ctl.describe_batch(notice):
             if item["type"] == "complete":
-                names = [os.path.basename(f) for f in item["files"]]
-                lines = [f"Archivos ({len(names)}):"] + ["  " + n for n in names[:6]]
-                lines += ([f"  ... y {len(names) - 6} más"] if len(names) > 6 else [])
-                lines += ["", f"Tamaño final: {M.human_size(item['size'], 2)}", f"Carpeta: {item['folder']}"]
                 chosen = self.ctl.settings["music_folder"].get("name")
                 if chosen and all(j.kind == "music" for j in notice["finished"]):
-                    lines[-1] = f"Carpeta: {chosen}"
-                if item["failed"]:
-                    lines.append(f"{item['failed']} elemento(s) fallaron.")
-                self.dialog("Descarga completa", lines, [("Aceptar", None)])
+                    item["folder"] = chosen
+                self._completed.append(item)
             elif item["type"] == "live":
                 job = item["job"]
                 lines = [f"Archivo: {os.path.basename(item['files'][0])}", f"Tamaño final: {M.human_size(item['size'], 2)}",
@@ -1150,6 +1150,32 @@ class YTLoaderApp(App):
             elif item["type"] == "error":
                 lines = ["No se pudo completar la descarga:", ""] + [f"- {(j.title or j.url)[:50]}: {j.error}" for j in item["jobs"][:4]]
                 self.dialog("Error en la descarga", lines, [("Aceptar", None)])
+
+    def _announce_completed(self):
+        """Un solo mensaje cuando ya no queda nada descargando ni en espera."""
+        done, self._completed = self._completed, []
+        names = [os.path.basename(f) for item in done for f in item["files"]]
+        folders = list(dict.fromkeys(item["folder"] for item in done))
+        failed = sum(item["failed"] for item in done)
+        lines = [f"Archivos ({len(names)}):"] + ["  " + n for n in names[:6]]
+        lines += ([f"  ... y {len(names) - 6} más"] if len(names) > 6 else [])
+        lines += ["", f"Tamaño final: {M.human_size(sum(item['size'] for item in done), 2)}"]
+        lines += [f"Carpeta: {folder}" for folder in folders[:3]]
+        if failed:
+            lines.append(f"{failed} elemento(s) fallaron.")
+        self.dialog("Descargas completadas", lines, [("Aceptar", None)])
+
+    def _batch_finished(self, notice):
+        """Desde el hilo de descarga: con la app de fondo la interfaz está parada, pero esto sí corre."""
+        threading.Thread(target=self._publish, args=(notice["finished"],), daemon=True).start()
+        done = next((i for i in self.ctl.describe_batch(notice) if i["type"] == "complete"), None)
+        if done and self._background:
+            text = f"{len(done['files'])} archivo(s) listos"
+            text += f", {done['failed']} con error" if done["failed"] else ""
+            if self._auto:
+                bridge.notify("Descarga completada", text + ". Abre YTLoader para seguir con lo demás.")
+            else:
+                bridge.notify("Descargas completadas", text)
 
     def _publish(self, jobs):
         folder = self.ctl.settings["music_folder"]

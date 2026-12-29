@@ -29,6 +29,7 @@ Para probar con yt-dlp REAL en el PC: `pip install yt-dlp mutagen kivy` y `pytho
 ## Cómo se comporta en Android
 - Descarga a la carpeta propia de la app (no pide permisos) y, al terminar, COPIA a Música/YTLoader o
   Películas/YTLoader (Android 10+). El original se conserva en la carpeta de la app.
+- Al terminar todo sale «Descargas completadas»; si la app está en segundo plano, llega como notificación.
 - La primera vez sale un carrusel de bienvenida (se repite desde **Más → Ver la bienvenida**).
 - **Ajustes → Carpeta de la música** cambia Música/YTLoader por la carpeta que elijas (también en la tarjeta SD).
 - **Compartir → YTLoader** pregunta el formato (Video MP4 o Música MP3) y la calidad, y descarga al momento. En música también

@@ -42,6 +42,7 @@ class Controller:
         self.version = 0
         self.log_lines: deque[str] = deque(maxlen=300)
         self.notices: deque[dict] = deque()  # avisos para la interfaz (fin de tarea, errores…)
+        self.on_finish = None  # función(aviso) al acabar una tanda; se llama desde el hilo de descarga, también con la app de fondo
         self.batch: list[M.Job] = []
         self.last_batch: dict = {}
         self.pausing = False
@@ -287,8 +288,11 @@ class Controller:
             self.last_batch = {"finished": finished, "paused": control.mode == "pause",
                                "cancelled": control.cancel.is_set() and control.mode != "pause",
                                "failed": [j for j in batch if j.status == M.ERROR]}
-            self.notices.append({"type": "batch", **self.last_batch})
+            notice = {"type": "batch", **self.last_batch}
+            self.notices.append(notice)
             self.touch()
+            if self.on_finish is not None:
+                self.on_finish(notice)
 
     def pause(self) -> str:
         """'' si se pidió la pausa, o el motivo por el que no se puede."""

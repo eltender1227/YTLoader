@@ -368,6 +368,37 @@ def pin_shortcut(png: str) -> bool:
         return False
 
 
+def notify(title: str, text: str) -> bool:
+    """Notificación de Android; al tocarla se abre la app."""
+    if not IS_ANDROID:
+        return False
+    try:
+        from jnius import autoclass, cast
+
+        activity = _activity()
+        chars = lambda value: cast("java.lang.CharSequence", autoclass("java.lang.String")(value))
+        manager = cast("android.app.NotificationManager", activity.getSystemService("notification"))
+        Builder = autoclass("android.app.Notification$Builder")
+        if _sdk() >= 26:
+            manager.createNotificationChannel(autoclass("android.app.NotificationChannel")("descargas", chars("Descargas"), 3))
+            builder = Builder(activity, "descargas")
+        else:
+            builder = Builder(activity)
+        intent = autoclass("android.content.Intent")("android.intent.action.MAIN")
+        intent.setClassName(str(activity.getPackageName()), "org.kivy.android.PythonActivity")
+        opener = autoclass("android.app.PendingIntent").getActivity(activity, 0, intent, 0x0C000000)  # UPDATE_CURRENT | IMMUTABLE
+        builder.setSmallIcon(autoclass("android.R$drawable").stat_sys_download_done)
+        builder.setContentTitle(chars(title))
+        builder.setContentText(chars(text))
+        builder.setContentIntent(opener)
+        builder.setAutoCancel(True)
+        manager.notify(1, builder.build())
+        return True
+    except Exception:
+        log.exception("No se pudo mostrar la notificación")
+        return False
+
+
 def move_to_background() -> bool:
     """Envía la app al fondo (como pulsar Inicio). Sin servicio en primer plano Android puede cerrarla."""
     if not IS_ANDROID:

@@ -78,9 +78,22 @@ with tempfile.TemporaryDirectory() as td:
     tick(main_app); tick(main_app)
     check(not any(j.job.uid == first.job.uid and first.job.status == M.DONE for j in [first]), "la canción excluida NO se descargó")
     p = last_popup(); txt = popup_text(p)
-    check(p.title == "Descarga completa" and "Tamaño final" in txt and "Carpeta:" in txt, "diálogo «Descarga completa» con tamaño real y carpeta")
+    check(p.title == "Descargas completadas" and "Tamaño final" in txt and "Carpeta:" in txt, "diálogo «Descargas completadas» con tamaño real y carpeta")
     real = sum(os.path.getsize(f) for j in main_app.ctl.jobs.values() for f in j.files)
     check(f"{M.human_size(real, 2)}" in txt, f"el tamaño mostrado coincide con el de los archivos en disco ({M.human_size(real, 2)})"); close_popups()
+
+    print("== 4b. Un solo mensaje al terminar TODO, y notificación si la app está de fondo ==")
+    sent = []; main.bridge.notify = lambda title, text: sent.append((title, text))
+    item = lambda n: {"type": "complete", "files": [f"/x/{n}.mp3"], "size": 10, "folder": "/x", "failed": 0}
+    count = len(Popup.opened); main_app._completed = [item("a")]; main_app._auto = [(-1, "u", "music")]
+    keep = main_app._start_shared; main_app._start_shared = lambda: None; tick(main_app)
+    check(len(Popup.opened) == count, "si aún falta algo por descargar, todavía no avisa")
+    main_app._completed.append(item("b")); main_app._auto = []; main_app._start_shared = keep; tick(main_app)
+    check(len(Popup.opened) == count + 1 and "Archivos (2)" in popup_text(last_popup()), "al acabar todo, un único mensaje con los dos"); close_popups()
+    done_job = next(j for j in main_app.ctl.jobs.values() if j.status == M.DONE); batch = {"finished": [done_job], "failed": []}
+    main_app._batch_finished(batch); check(not sent, "con la app abierta no hay notificación")
+    main_app.on_pause(); main_app._batch_finished(batch); main_app.on_resume()
+    check(sent == [("Descargas completadas", "1 archivo(s) listos")], f"de fondo → notificación {sent}")
 
     print("== 5. Cerrar con una descarga en curso ==")
     main_app.add_links("https://youtu.be/SLOWSLOW001"); wait(lambda: any(j.url.endswith("SLOWSLOW001") and j.meta_state == "ok" for j in main_app.ctl.jobs.values()))
