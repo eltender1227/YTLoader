@@ -29,13 +29,10 @@ source "$TRABAJO/venv/bin/activate"
 pip install --upgrade pip
 pip install pyinstaller pillow mutagen psutil pystray yt-dlp yt-dlp-ejs
 # Opcionales: en 32 bits algunos no tienen paquete precompilado; la app arranca igual sin ellos
-for opcional in opencv-python-headless moviepy imageio-ffmpeg; do
+for opcional in opencv-python-headless; do
     pip install "$opcional" || echo "AVISO: «$opcional» no se pudo instalar en $ARQ; se omite"
 done
 OPCIONES=()
-for modulo in moviepy imageio_ffmpeg; do
-    if python3 -c "import $modulo" 2>/dev/null; then OPCIONES+=(--collect-all "$modulo"); fi
-done
 
 # 2) PyInstaller (en Linux el separador de --add-data es «:»)
 pyinstaller --noconfirm --clean --onefile \

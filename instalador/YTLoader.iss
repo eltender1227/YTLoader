@@ -16,7 +16,7 @@
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.3.6"
+  #define AppVersion "1.4.0"
 #endif
 ; Nombre visible de la arquitectura (archivo del instalador y panel de programas): x64 / x32
 #if Arch == "x86"
@@ -26,7 +26,7 @@
 #endif
 #define Raiz AddBackslash(SourcePath) + ".."
 #ifndef ExeDir
-  #define ExeDir Raiz + "\dist\" + Arch
+  #define ExeDir Raiz + "\dist\" + Arch + "\YTLoader"
 #endif
 #define Deps64 Raiz + "\deps\x64"
 #define Deps86 Raiz + "\deps\x86"
@@ -53,7 +53,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir={#Raiz}\instalador\salida
 OutputBaseFilename=YTLoader-{#AppVersion}-setup-{#ArchName}
-SetupIconFile={#Raiz}\icon.ico
+SetupIconFile={#Raiz}\instalador\icono_instalador.ico
 ; Imágenes del asistente (lateral y cabecera), en tamaño normal y para pantallas al 200 %
 WizardImageFile={#Raiz}\instalador\imagen_grande.bmp,{#Raiz}\instalador\imagen_grande_200.bmp
 WizardSmallImageFile={#Raiz}\instalador\imagen_pequena.bmp,{#Raiz}\instalador\imagen_pequena_200.bmp
@@ -75,11 +75,15 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "ia"; Description: "Chat con IA (Gemma 3, se descarga al usarlo). Sin marcar, YTLBOT y YTLBETTY solo dan consejos"; GroupDescription: "Compañero:"
+Name: "subsia"; Description: "Subtítulos con IA (Whisper): escribe los subtítulos cuando el video no trae"; GroupDescription: "Subtítulos:"
 Name: "handbrakeicon"; Description: "Acceso directo a HandBrake en el menú Inicio"; GroupDescription: "{cm:AdditionalIcons}"; Check: IsWin64
 Name: "getcompress"; Description: "Descargar e instalar GetCompress desde getcompress.com (aplicación de pago, requiere licencia propia)"; GroupDescription: "Herramientas opcionales:"; Flags: unchecked; Check: PuedeGetCompress
 
 [Files]
 Source: "{#ExeDir}\YTLoader.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Desde la 1.3.6.1 YTLoader va en carpeta: sus bibliotecas en _internal (ya no se desempaqueta en Temp)
+Source: "{#ExeDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Raiz}\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; Extensión «Enviar a YTLoader» para Chrome/Edge (se carga con «Cargar descomprimida»)
 Source: "{#Raiz}\extension_chromium\*"; DestDir: "{app}\extension_chromium"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -96,13 +100,13 @@ Source: "{#Deps64}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Deps64}\deno.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Deps64}\HandBrake\*"; DestDir: "{app}\HandBrake"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Subtítulos con IA: whisper.cpp (sin internet) y su modelo «small»
-Source: "{#Deps64}\whisper\*"; DestDir: "{app}\whisper"; Flags: ignoreversion
+Source: "{#Deps64}\whisper\*"; DestDir: "{app}\whisper"; Flags: ignoreversion; Tasks: subsia
 #else
 Source: "{#Deps86}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; Runtime de JavaScript para YouTube en 32 bits (deno y bun no tienen versión de 32 bits)
 Source: "{#Deps86}\node.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; Subtítulos con IA: whisper.cpp de 32 bits y su modelo (sin traductor: ctranslate2 no existe en 32 bits)
-Source: "{#Deps86}\whisper\*"; DestDir: "{app}\whisper"; Flags: ignoreversion
+Source: "{#Deps86}\whisper\*"; DestDir: "{app}\whisper"; Flags: ignoreversion; Tasks: subsia
 ; ffmpeg: en Windows de 64 bits se instala el 9.1 de 64 bits; en Windows de 32 bits, el build win32
 Source: "{#Deps64}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64
 Source: "{#Deps64}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64
@@ -111,6 +115,10 @@ Source: "{#Deps86}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: 
 ; HandBrake solo existe para 64 bits
 Source: "{#Deps64}\HandBrake\*"; DestDir: "{app}\HandBrake"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsWin64
 #endif
+
+[InstallDelete]
+; si ahora se desmarcan los subtítulos con IA, se quita el Whisper que instaló una vez anterior
+Type: filesandordirs; Name: "{app}\whisper"; Check: not WizardIsTaskSelected('subsia')
 
 [Icons]
 Name: "{autoprograms}\YTLoader"; Filename: "{app}\YTLoader.exe"
@@ -121,6 +129,8 @@ Name: "{autoprograms}\HandBrake (YTLoader)"; Filename: "{app}\HandBrake\HandBrak
 ; icono elegido en «Ver → Icono de la aplicación…» (lo crea el programa, no el instalador)
 Type: files; Name: "{app}\icono_elegido.ico"
 Type: files; Name: "{app}\icono_fondo.png"
+Type: files; Name: "{app}\sin_ia.txt"
+Type: files; Name: "{app}\sin_subs_ia.txt"
 
 [Registry]
 ; Doble clic en un .ytl (lista de descargas) → se abre en YTLoader (solo para este usuario)
@@ -153,6 +163,7 @@ Filename: "{app}\YTLoader.exe"; Description: "{cm:LaunchProgram,YTLoader}"; Flag
 [Code]
 var
   DownloadPage: TDownloadWizardPage;
+  CasillasIA: Boolean;
 
 function PuedeGetCompress: Boolean;
 begin
@@ -163,6 +174,33 @@ end;
 procedure InitializeWizard;
 begin
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  { Al actualizar, las casillas salen como se dejaron dentro de YTLoader (Ver > Funciones con IA) }
+  if (CurPageID = wpSelectTasks) and not CasillasIA and FileExists(WizardDirValue + '\YTLoader.exe') then
+  begin
+    CasillasIA := True;
+    if FileExists(WizardDirValue + '\sin_ia.txt') then WizardSelectTasks('!ia') else WizardSelectTasks('ia');
+    if FileExists(WizardDirValue + '\sin_subs_ia.txt') then WizardSelectTasks('!subsia') else WizardSelectTasks('subsia');
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { Casilla «Chat con IA»: YTLoader mira si existe sin_ia.txt }
+  if CurStep = ssPostInstall then
+  begin
+    if WizardIsTaskSelected('ia') then
+      DeleteFile(ExpandConstant('{app}\sin_ia.txt'))
+    else
+      SaveStringToFile(ExpandConstant('{app}\sin_ia.txt'), 'Instalado sin el chat con IA.', False);
+    if WizardIsTaskSelected('subsia') then
+      DeleteFile(ExpandConstant('{app}\sin_subs_ia.txt'))
+    else
+      SaveStringToFile(ExpandConstant('{app}\sin_subs_ia.txt'), 'Instalado sin subtitulos con IA.', False);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

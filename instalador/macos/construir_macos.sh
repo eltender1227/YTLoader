@@ -25,13 +25,10 @@ python3 -m venv "$TRABAJO/venv"
 source "$TRABAJO/venv/bin/activate"
 pip install --upgrade pip
 pip install pyinstaller pillow mutagen psutil yt-dlp yt-dlp-ejs
-for opcional in opencv-python-headless moviepy imageio-ffmpeg; do
+for opcional in opencv-python-headless; do
     pip install "$opcional" || echo "AVISO: «$opcional» no se pudo instalar; se omite"
 done
 OPCIONES=()
-for modulo in moviepy imageio_ffmpeg; do
-    if python3 -c "import $modulo" 2>/dev/null; then OPCIONES+=(--collect-all "$modulo"); fi
-done
 
 pyinstaller --noconfirm --clean --onefile \
     --name YTLoader \

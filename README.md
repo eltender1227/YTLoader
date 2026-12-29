@@ -56,7 +56,6 @@ YTLoader usa [yt-dlp](https://github.com/yt-dlp/yt-dlp) como motor de descarga y
 | **Formatos** | Audio en MP3, WAV y otros. Video en MP4, MKV, MOV y otros. Carátula incrustada en la música. |
 | **Organización** | Las playlists se guardan como carpetas. Paquetes, mover y renombrar. |
 | **Control** | Descargas en segundo plano con pausa, reanudación y cancelación, con borrado de parciales. |
-| **Cortador de clips** | Quita la intro o el final desde un archivo local o desde una URL, y recorta también los subtítulos. |
 | **Seguridad** | Escaneo de cada descarga con Windows Defender. |
 | **Apariencia** | Modo claro y oscuro, varios temas (incluido «YTLoader azul y amarillo») y una vista al estilo JDownloader 2. |
 | **Temas de la comunidad** | **Ver → Tema → Crear tema…**: editor de 20 colores y de la fuente, con vista previa en vivo. Se comparte como archivo `.ytltema` (un zip con un `tema.json`) y se carga con *Importar tema…* o dejándolo en la carpeta `temas`. Un tema solo lleva datos (colores y nombre de una fuente), nunca código. |
@@ -98,6 +97,23 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 
 > [!WARNING]
 > La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
+
+## Novedades en 1.4.0 (modo cool)
+
+- **YTLBOT COOL y YTLBETTY COOL**: al pasar al modo oscuro, tu compañero se cambia de ropa y de frases; en modo claro vuelve a la normalidad.
+- **Editor de carátulas** (*Herramientas*, o clic derecho sobre una canción): cambia la imagen o el tamaño de la carátula de tus canciones (MP3, M4A, FLAC, OGG, Opus y WAV), o usa la miniatura completa del video.
+- **Carátulas completas**: en *Ver → 🖼 Carátulas completas* las canciones nuevas guardan la miniatura entera, sin recortarla.
+- **La IA es opcional**: el instalador pregunta si quieres el chat con IA y los subtítulos con IA. Después puedes activarlos, desactivarlos, desinstalarlos o volver a instalarlos en *Ver → ✨ Funciones con IA*.
+- **Vista JDownloader**: «Aplicar formato y destino actuales» también está en esta vista.
+- **Arranque más rápido** y modo claro redibujado.
+- **Aviso de REDcania**, otro programa del mismo autor. Se cierra para siempre con «No mostrármelo más» y no sale si ya lo tienes instalado.
+- **Icono nuevo** para el instalador.
+
+**Corregido**
+- En Windows ya no aparece el aviso falso de una actualización que en realidad era la versión de Linux.
+
+**Quitado**
+- El cortador de clips ya no viene en YTLoader.
 
 ## Novedades en 1.3.5 (idiomas)
 
@@ -172,11 +188,11 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 ## Ejecutar desde el código fuente
 
 ```bash
-pip install pillow psutil pystray opencv-python moviepy "yt-dlp[default]" mutagen
+pip install pillow psutil pystray opencv-python "yt-dlp[default]" mutagen
 python YTLoader.pyw
 ```
 
-Las librerías son opcionales: sin ellas se desactivan las miniaturas, las gráficas de disco, el cortador de clips o el motor ytl-mds, según corresponda.
+Las librerías son opcionales: sin ellas se desactivan las miniaturas, las gráficas de disco o el motor ytl-mds, según corresponda.
 
 Pruebas: `python pruebas/prueba_http.py`, `python pruebas/prueba_motor.py` y `python pruebas/prueba_actualizador.py` (sin red). `python pruebas/prueba_interfaz.py <fase> <carpeta>` abre la ventana real y descarga contenido libre de derechos (fases: `menu_descargas`, `pausa`, `playlist`, `respaldo`, `bloqueo`, `4k`).
 

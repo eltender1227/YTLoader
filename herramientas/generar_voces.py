@@ -31,6 +31,8 @@ for n in ast.walk(arbol):
 for n in arbol.body:
     if isinstance(n, (ast.Assign, ast.AnnAssign)) and getattr((n.targets[0] if isinstance(n, ast.Assign) else n.target), "id", "") == "TIPS_YTL":
         tips = [e.value for e in n.value.elts if isinstance(e, ast.Constant)]
+cool = next(ast.literal_eval(n.value) for n in arbol.body        # lo que presume cada uno en modo oscuro
+                 if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "LOS_CONPADRES_FASHEROS")
 cerebro = "Para hablar contigo necesito mi cerebro: la IA {0} de Google (unos {1} GB, se descarga una sola vez). Después funciono sin internet y nada sale de tu PC. ¿La descargo?"
 assert cerebro in src.replace('"\n                          "', "")
 
@@ -49,7 +51,8 @@ k = Kokoro(str(S / "kokoro" / "kokoro-v1.0.int8.onnx"), str(S / "kokoro" / "voic
 for comp, voz, nombre in (("ytlbot", "em_alex", "YTLBOT"), ("ytlbetty", "ef_dora", "YTLBETTY")):
     frases = list(dict.fromkeys(fijas + [t.format(nombre) for t in con_nombre]
                                 + [cerebro.format("Gemma 3 1B", "0,8"), cerebro.format("Gemma 3 4B", "2,5")]
-                                + [mayus(t) for t in tips]))
+                                + [mayus(t) for t in tips]
+                                + [*cool[comp]["entra"], cool[comp]["sale"]]))
     out = B / "juego" / "voz" / comp
     out.mkdir(parents=True, exist_ok=True)
     indice = {}

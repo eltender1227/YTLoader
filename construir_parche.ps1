@@ -29,15 +29,13 @@ foreach ($arch in $archs) {
     $ErrorActionPreference = "Stop"
     if ($hayTraductor) { $extra = @("--collect-all", "ctranslate2", "--collect-all", "sentencepiece", "--collect-all", "sacremoses", "--collect-all", "subword_nmt") }
     else { Write-Host "   (sin traductor de subtítulos en $arch)" -ForegroundColor Yellow }
-    & $py -m PyInstaller --noconfirm --clean --onefile --windowed `
+    & $py -m PyInstaller --noconfirm --clean --onedir --windowed `
         --name YTLoader `
         --distpath $dist --workpath $work --specpath $work `
         --icon "$Raiz\icon.ico" `
         --add-data "$Raiz\banner.png;." `
         --add-data "$Raiz\idiomas;idiomas" `
         --add-data "$Raiz\icon.ico;." `
-        --collect-all moviepy `
-        --collect-all imageio_ffmpeg `
         --collect-all yt_dlp `
         --collect-all yt_dlp_ejs `
         --collect-submodules mutagen `
@@ -48,16 +46,18 @@ foreach ($arch in $archs) {
         --add-data "$Raiz\ytl_mds\bloqueo_dominios.txt;ytl_mds" `
         "$Raiz\YTLoader.pyw"
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló en $arch" }
+    # Desde la 1.3.6.1 YTLoader va en carpeta (YTLoader.exe + _internal): ya no se desempaqueta en Temp al abrirlo
+    $app = "$dist\YTLoader"
 
     # Copia portable: el .exe busca yt-dlp, ffmpeg, deno/node junto a sí mismo
-    Copy-Item "$Raiz\deps\$arch\*.exe" $dist -Force
-    if ($arch -eq "x64") { Copy-Item "$Raiz\deps\x64\HandBrake" $dist -Recurse -Force }
-    Copy-Item "$Raiz\deps\$arch\whisper" $dist -Recurse -Force    # subtítulos con IA (whisper.cpp + modelo)
-    Copy-Item "$Raiz\juego" $dist -Recurse -Force               # juego, animaciones y voces del compañero
+    Copy-Item "$Raiz\deps\$arch\*.exe" $app -Force
+    if ($arch -eq "x64") { Copy-Item "$Raiz\deps\x64\HandBrake" $app -Recurse -Force }
+    Copy-Item "$Raiz\deps\$arch\whisper" $app -Recurse -Force    # subtítulos con IA (whisper.cpp + modelo)
+    Copy-Item "$Raiz\juego" $app -Recurse -Force               # juego, animaciones y voces del compañero
 
     if (-not $SinInstalador) {
         Write-Host "`n=== Inno Setup $arch ===" -ForegroundColor Cyan
-        & $Iscc "/DArch=$arch" "/DAppVersion=$Version" "/DExeDir=$dist" "$Raiz\instalador\YTLoader.iss"
+        & $Iscc "/DArch=$arch" "/DAppVersion=$Version" "/DExeDir=$app" "$Raiz\instalador\YTLoader.iss"
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló en $arch" }
     }
 }
