@@ -92,6 +92,9 @@ jobs:
       - name: Comprobar que ffmpeg y Whisper van dentro
         run: |
           for f in libffmpegbin.so libwhisperbin.so libwhisperfast.so libwhispernpu.so libggml-htp-v73.so; do unzip -l android/bin/*.apk | grep $f; done
+          unzip -p android/bin/*.apk assets/private.tar > /tmp/privado.tar
+          tar tf /tmp/privado.tar > /tmp/privado.txt
+          for f in bienvenida_tema.png companeros/ytlbot_Reposo.png companeros/ytlbetty_Bailar.png companeros/voz/ytlbot_ba582f6c66c8aba9.mp3; do grep $f /tmp/privado.txt; done
       - uses: actions/upload-artifact@v4
         with:
           name: YTLoader-Android-apk
