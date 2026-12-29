@@ -21,7 +21,7 @@ from .files import discard_partials, inside, real_size
 from .options import MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
-DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max",
+DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True,
                     "download_dir": ""}
 
 
@@ -67,6 +67,8 @@ class Controller:
                         data["music_quality"] = saved["music_quality"]
                     if saved.get("video_quality") in VIDEO_QUALITIES:
                         data["video_quality"] = saved["video_quality"]
+                    if isinstance(saved.get("music_cover"), bool):
+                        data["music_cover"] = saved["music_cover"]
                     if isinstance(saved.get("download_dir"), str):
                         data["download_dir"] = saved["download_dir"]
             except (OSError, ValueError):
@@ -128,7 +130,8 @@ class Controller:
                         any(p.source_url == info.url and p.kind == kind for p in self.packages.values()):
                     errors.append(f"{info.url[:60]}: ya está en la lista")
                     continue
-                job = M.Job(uid=next(self._uid), url=info.url, kind=kind, quality=quality, site=info.site)
+                job = M.Job(uid=next(self._uid), url=info.url, kind=kind, quality=quality, site=info.site,
+                            cover=self.settings["music_cover"])
                 self.jobs[job.uid] = job
             added += 1
             self._pool.submit(self._probe_job, job, info.maybe_playlist)
@@ -170,7 +173,7 @@ class Controller:
         for item in result.items:
             child = M.Job(uid=next(self._uid), url=item["url"], kind=job.kind, quality=job.quality,
                           title=item["title"], duration=item["duration"], meta_state="ok", package=package,
-                          site=job.site)
+                          site=job.site, cover=job.cover)
             self.jobs[child.uid] = child
             package.items.append(child)
         self.packages[package.pid] = package

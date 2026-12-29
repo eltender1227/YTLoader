@@ -105,9 +105,11 @@ with tempfile.TemporaryDirectory() as td:
     main_app._popup.dismiss(); check(not any("SHAREVID001" in j.url for j in ctl.jobs.values()), "cancelar no añade nada")
     ctl.engine.ffmpeg = "/x/ffmpeg"; main_app.ask_format("https://youtu.be/SHAREVID001"); p = last_popup()
     press(p.content, "Música MP3"); check("192 kbps" in popup_text(p) and "720p" not in popup_text(p), "MP3 → calidades en kbps")
-    press(p.content, "Video MP4"); check("720p" in popup_text(p) and "192 kbps" not in popup_text(p), "MP4 → calidades en p")
+    check("Con carátula" in popup_text(p), "la música pregunta por la carátula"); press(p.content, "Sin carátula")
+    press(p.content, "Video MP4"); check("Con carátula" not in popup_text(p), "el video no"); check("720p" in popup_text(p) and "192 kbps" not in popup_text(p), "MP4 → calidades en p")
     press(p.content, "720p"); press(p.content, "Descargar")
     job = next(j for j in ctl.jobs.values() if "SHAREVID001" in j.url)
+    check(ctl.settings["music_cover"] is False and job.cover is False, "«Sin carátula» se aplica y se recuerda"); main_app.toggle_cover(); check(ctl.settings["music_cover"], "el menú la vuelve a activar"); main_app._popup.dismiss()
     check((job.kind, job.quality) == ("video", "720"), "se añade con el formato y la calidad elegidos")
     def done(): tick(main_app); return job.status == M.DONE
     check(wait(done), "y se descarga solo, sin pulsar Iniciar"); ctl.engine.ffmpeg = None

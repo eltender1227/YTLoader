@@ -329,7 +329,8 @@ class YTLoaderApp(App):
             self.dialog("No se pudo añadir", ["Lo que compartiste no tiene ningún enlace."], [("Aceptar", None)])
             return
         t, cfg = self.t, self.ctl.settings
-        choice = {"kind": cfg["kind"], "music": cfg["music_quality"], "video": cfg["video_quality"]}
+        choice = {"kind": cfg["kind"], "music": cfg["music_quality"], "video": cfg["video_quality"],
+                  "cover": cfg["music_cover"]}
         box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8))
         box.bind(minimum_height=box.setter("height"))
         kinds = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(6))
@@ -343,6 +344,15 @@ class YTLoaderApp(App):
             choice[key] = value
             paint()
 
+        def add_cover_row():
+            options.add_widget(Line(height=26, text="Carátula", color=t["fg"], font_size=dp(14)))
+            row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+            for value, label in ((True, "Con carátula"), (False, "Sin carátula")):
+                btn = self._button(label, lambda v=value: pick("cover", v))
+                mark(btn, choice["cover"] == value)
+                row.add_widget(btn)
+            options.add_widget(row)
+
         def paint():
             kind = choice["kind"]
             mark(video, kind == "video")
@@ -350,6 +360,7 @@ class YTLoaderApp(App):
             options.clear_widgets()
             if kind == "music" and not self.ctl.engine.ffmpeg:
                 options.add_widget(Wrap(text="Se guarda el audio original, sin convertir.", color=t["muted"], font_size=dp(14)))
+                add_cover_row()
                 return
             items = list((MUSIC_QUALITIES if kind == "music" else VIDEO_QUALITIES).items())
             for i in range(0, len(items), 2):
@@ -359,6 +370,8 @@ class YTLoaderApp(App):
                     mark(btn, choice[kind] == value)
                     row.add_widget(btn)
                 options.add_widget(row)
+            if kind == "music":
+                add_cover_row()
 
         video = self._button("Video MP4", lambda: pick("kind", "video"))
         music = self._button(f"Música {self.audio_name()}", lambda: pick("kind", "music"))
@@ -372,7 +385,8 @@ class YTLoaderApp(App):
 
         def accept(download):
             kind = choice["kind"]
-            cfg.update(kind=kind, music_quality=choice["music"], video_quality=choice["video"])  # se recuerda
+            cfg.update(kind=kind, music_quality=choice["music"], video_quality=choice["video"],
+                       music_cover=choice["cover"])  # se recuerda
             self.ctl.save_settings()
             self._paint_mode()
             before = set(self.ctl.jobs)
@@ -439,9 +453,16 @@ class YTLoaderApp(App):
         self.t = THEMES[self.ctl.settings["theme"]]
         self._build_ui()
 
+    def toggle_cover(self):
+        """Vale para lo que se añada a partir de ahora."""
+        self.ctl.settings["music_cover"] = not self.ctl.settings["music_cover"]
+        self.ctl.save_settings()
+        self.show_menu()  # se reabre para ver el cambio
+
     def show_menu(self):
         self.dialog("Opciones", [], [
             ("Cambiar tema claro / oscuro", self.toggle_theme),
+            ("Carátula en la música: " + ("sí" if self.ctl.settings["music_cover"] else "no"), self.toggle_cover),
             ("Limpiar completados", self.ctl.clear_done),
             ("Cancelar y borrar parciales", lambda: self.confirm_discard()),
             ("Ver registro", self.show_log),

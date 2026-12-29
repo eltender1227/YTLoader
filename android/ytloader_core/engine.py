@@ -219,7 +219,7 @@ class DownloadEngine:
         job.files = files
         job.validated = True
         if job.kind == "music" and not job.live:
-            job.cover_embedded = embed_cover(files[0], info)
+            job.cover_embedded = embed_cover(files[0], info, cover=job.cover, ffmpeg=self.ffmpeg)
         return "ok"
 
     # ------------------------------------------------------------ conversión a MP3

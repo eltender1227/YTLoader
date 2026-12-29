@@ -15,6 +15,7 @@ class Job:
     url: str
     kind: str  # "music" | "video"
     quality: str = "max"
+    cover: bool = True  # música: ¿incrustar la carátula?
     status: str = PENDING
     title: str = ""
     site: str = ""
