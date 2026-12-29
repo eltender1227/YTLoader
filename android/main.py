@@ -29,8 +29,8 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
 import android_bridge as bridge
-from ytloader_core import companero, lista, logo, models as M
-from ytloader_core.controller import Controller
+from ytloader_core import companero, lista, logo, mds, models as M
+from ytloader_core.controller import ENGINES, Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES
 from ytloader_core.subs import MODEL_MB, SUBS_OPTIONS, model_path
@@ -400,7 +400,10 @@ class YTLoaderApp(App):
     def build(self):
         bridge.use_certifi()
         engine = DownloadEngine(ffmpeg=bridge.find_ffmpeg())
+        self.has_mds = mds.available()
         engine.whisper = bridge.find_whisper()
+        engine.js = bridge.find_js()
+        engine.cache_dir = os.path.join(self.user_data_dir, "yt-dlp")
         engine.npu = bridge.find_npu()
         if engine.npu:
             threading.Thread(target=engine.check_npu, daemon=True).start()
@@ -935,6 +938,12 @@ class YTLoaderApp(App):
         self.ctl.save_settings()
         self.show_settings()
 
+    def toggle_engine(self):
+        self.ctl.settings["engine"] = "classic" if self.ctl.settings["engine"] == "ytl-mds" else "ytl-mds"
+        self.ctl.save_settings()
+        self.ctl.log("Motor de descarga: " + ENGINES[self.ctl.settings["engine"]])
+        self.show_settings()
+
     def cycle_subs(self):
         keys = list(SUBS_OPTIONS)
         self.ctl.settings["subs"] = keys[(keys.index(self.ctl.settings["subs"]) + 1) % len(keys)]
@@ -961,7 +970,8 @@ class YTLoaderApp(App):
             ("Carpeta de la música: " + (cfg["music_folder"].get("name") or bridge.default_music_name()), self.show_music_folder),
             ("Carátula en la música: " + ("sí" if cfg["music_cover"] else "no"), self.toggle_cover),
             ("Tema: " + ("oscuro" if cfg["theme"] == "dark" else "claro"), self.toggle_theme)] + (
-            [("Logo de la app", self.show_logo)] if logo.PI else []) + [
+            [("Logo de la app", self.show_logo)] if logo.PI else []) + (
+            [("Motor: " + ENGINES[cfg["engine"]], self.toggle_engine)] if self.has_mds else []) + [
             (f"Compañero: {self.companion_name}" + ("" if cfg["companion_on"] else " (oculto)"), self.show_companion),
             ("Cerrar", None)], vertical=True)
 

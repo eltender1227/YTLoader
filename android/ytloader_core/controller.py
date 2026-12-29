@@ -25,7 +25,8 @@ from .urls import InvalidURL, extract_urls, validate_url
 
 DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60", "logo": {},
                     "download_dir": "", "music_folder": {}, "welcome_done": False,
-                    "companion": "ytlbot", "companion_on": True, "companion_voice": True}
+                    "companion": "ytlbot", "companion_on": True, "companion_voice": True, "engine": "classic"}
+ENGINES = {"classic": "clásico (yt-dlp)", "ytl-mds": "ytl-mds (experimental)"}
 
 
 def safe_dirname(name: str, fallback: str = "Lista") -> str:
@@ -73,6 +74,8 @@ class Controller:
                         data["video_quality"] = saved["video_quality"]
                     if isinstance(saved.get("logo"), dict):
                         data["logo"] = logo.normalizar(saved["logo"])
+                    if saved.get("engine") in ENGINES:
+                        data["engine"] = saved["engine"]
                     if saved.get("fps") in FPS_OPTIONS:
                         data["fps"] = saved["fps"]
                     if saved.get("subs") in SUBS_OPTIONS:
@@ -256,6 +259,7 @@ class Controller:
             self.pausing = False
             self._peak = 0.0
             self._control = Control()
+            self.engine.motor = self.settings["engine"]  # un cambio de motor vale desde la tanda siguiente
             self._thread = threading.Thread(target=self._run, args=(list(pending), self._control), daemon=True)
         self._thread.start()
         self.log(f"=== Iniciando {len(pending)} descarga(s) ===")
@@ -285,6 +289,8 @@ class Controller:
                     finished.append(job)
                 elif result == "error":
                     self.log(f"❌ {job.title or job.url}: {job.error}")
+                    for line in job.detail:
+                        self.log(f"   · {line[:300]}")
                 self.touch()
         finally:
             if control.mode == "discard":

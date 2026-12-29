@@ -44,6 +44,7 @@ class Job:
     artifacts: list = field(default_factory=list)  # lo que ESTA tarea escribe (.part, intermedios…)
     preexisting: list = field(default_factory=list)  # ya existía: NUNCA se borra
     error: str = ""
+    detail: list = field(default_factory=list)  # qué respondió el sitio en cada intento (para el registro)
     validated: bool = False
     cover_embedded: bool = False
 

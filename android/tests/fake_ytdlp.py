@@ -35,6 +35,11 @@ class YoutubeDL:
         out = Path(o["outtmpl"]).parent; out.mkdir(parents=True, exist_ok=True)
         base = _vid(url); ext = "mp4" if "FMT_VIDEO" in url else "m4a"
         final = str(out / f"{base}.{ext}"); part = final + ".part"
+        if "FORBID" in url:  # FORBIDn: las primeras n vías dan 403
+            seen = YoutubeDL.ways = getattr(YoutubeDL, "ways", []) + [o.get("extractor_args", {}).get("youtube", {}).get("player_client")]
+            if len(seen) <= int(url.split("FORBID")[1][0]):
+                logger.error("ERROR: unable to download video data: HTTP Error 403: Forbidden")
+                raise DownloadError("ERROR: unable to download video data: HTTP Error 403: Forbidden")
         if "FAILFMT" in url:
             logger.error("ERROR: [youtube] X: Requested format is not available. Use --list-formats for a list of available formats")
             raise DownloadError("ERROR: [youtube] X: Requested format is not available")

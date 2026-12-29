@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'android/**'
+      - 'ytl_mds/**'
       - '.github/workflows/android-apk.yml'
 
 concurrency:
@@ -25,6 +26,7 @@ jobs:
       - run: python android/tests/test_core.py
       - run: python android/tests/test_ui_smoke.py
       - run: python android/tests/test_mp3.py
+      - run: python android/tests/test_mds.py
       - run: python android/tests/test_logo_listas.py
       - name: Whisper de verdad (modelo real, voz real)
         run: |
@@ -86,18 +88,20 @@ jobs:
             ~/.android/debug.keystore
             ~/.config/.android/debug.keystore
           key: firma-apk-v1
+      - name: Añadir el motor ytl-mds del YTLoader de PC
+        run: cp -r ytl_mds android/ytl_mds
       - name: Compilar
         working-directory: android
         env:
           # Versiones de Python puro: las nuevas traen piezas compiladas que python-for-android no sabe instalar
           PIP_CONSTRAINT: ${{ github.workspace }}/android/pip-limites.txt
         run: yes | buildozer android debug
-      - name: Comprobar que ffmpeg y Whisper van dentro
+      - name: Comprobar que ffmpeg, Whisper, QuickJS y ytl-mds van dentro
         run: |
-          for f in libffmpegbin.so libwhisperbin.so libwhisperfast.so libwhispernpu.so libggml-htp-v73.so; do unzip -l android/bin/*.apk | grep $f; done
+          for f in libffmpegbin.so libqjsbin.so libwhisperbin.so libwhisperfast.so libwhispernpu.so libggml-htp-v73.so; do unzip -l android/bin/*.apk | grep $f; done
           unzip -p android/bin/*.apk assets/private.tar > /tmp/privado.tar
           tar tf /tmp/privado.tar > /tmp/privado.txt
-          for f in bienvenida_tema.png companeros/ytlbot_Reposo.png companeros/ytlbetty_Bailar.png companeros/voz/ytlbot_ba582f6c66c8aba9.mp3; do grep $f /tmp/privado.txt; done
+          for f in ytl_mds/motor ytl_mds/bloqueo_dominios.txt bienvenida_tema.png companeros/ytlbot_Reposo.png companeros/ytlbetty_Bailar.png companeros/voz/ytlbot_ba582f6c66c8aba9.mp3; do grep $f /tmp/privado.txt; done
       - uses: actions/upload-artifact@v4
         with:
           name: YTLoader-Android-apk

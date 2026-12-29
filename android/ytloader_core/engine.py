@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import mds
 from .covers import embed_cover
 from .files import discard_partials, real_size, unique_path
 from .models import Job
@@ -25,6 +26,9 @@ from .urls import InvalidURL, validate_url
 
 log = logging.getLogger("ytloader.engine")
 MAX_ITEMS = 500
+# YouTube a veces rechaza (403) lo que él mismo acaba de ofrecer. None = lo que elija yt-dlp; luego, vía por vía.
+YOUTUBE_WAYS = (None, None, "tv_samsung", "visionos", "web_embedded", "android_vr")
+RETRY_WAIT = 4.0
 
 
 class EngineUnavailable(RuntimeError):
@@ -92,8 +96,9 @@ def friendly_error(text: str) -> str:
     if "requested format is not available" in low:
         return "No hay un formato disponible para este enlace. Actualiza yt-dlp o prueba otra calidad."
     if "javascript runtime" in low or "js runtime" in low or "n challenge" in low:
-        return ("YouTube necesita un runtime de JavaScript que Android no incluye. Prueba con otras plataformas "
-                "o usa la versión Termux (con nodejs).")
+        return "No se pudo resolver la protección JavaScript de YouTube. Puede que haga falta una versión nueva de YTLoader."
+    if "http error 403" in low:
+        return "El sitio rechazó la descarga (error 403), también al reintentar. Prueba más tarde o con otra red."
     if "sign in" in low or "login" in low or "private" in low:
         return "El contenido exige iniciar sesión o es privado."
     return clean if len(clean) <= 160 else clean[:157] + "…"
@@ -132,6 +137,9 @@ class DownloadEngine:
         self._yt = yt_dlp_module
         self.ffmpeg = ffmpeg
         self._encoder: str | None = None
+        self.motor = "classic"  # o "ytl-mds" (ver mds.py)
+        self.js: str | None = None  # ejecutable de QuickJS (YouTube lo necesita)
+        self.cache_dir: str = ""  # aquí yt-dlp guarda lo ya resuelto, para no repetirlo en cada descarga
         self.whisper: str | None = None  # ejecutable de whisper.cpp
         self.models_dir: str = ""
         self.npu: dict | None = None  # {"cli", "probe", "env"}: solo si el celular puede tener NPU compatible
@@ -143,11 +151,22 @@ class DownloadEngine:
             self._yt = import_yt_dlp()
         return self._yt
 
+    def _site_opts(self, way: str | None = None) -> dict:
+        """Opciones comunes para hablar con las páginas."""
+        opts: dict = {}
+        if self.js:
+            opts["js_runtimes"] = {"quickjs": {"path": self.js}}
+        if self.cache_dir:
+            opts["cachedir"] = self.cache_dir
+        if way:
+            opts["extractor_args"] = {"youtube": {"player_client": [way]}}
+        return opts
+
     # ------------------------------------------------------------ lectura de datos
     def probe(self, url: str, maybe_playlist: bool = True) -> ProbeResult:
         logger = _Logger()
         opts = {"quiet": True, "no_warnings": True, "skip_download": True, "extract_flat": "in_playlist",
-                "noplaylist": not maybe_playlist, "socket_timeout": 20, "logger": logger}
+                "noplaylist": not maybe_playlist, "socket_timeout": 20, "logger": logger, **self._site_opts()}
         try:
             with self.yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=False)
@@ -196,6 +215,7 @@ class DownloadEngine:
         yt = self.yt_dlp
         job.base_bytes = job.loaded = job.total = 0.0
         job.note = job.phase = job.got = ""
+        job.detail = [] if self.js else ["sin QuickJS"]
         job.error, job.validated, job.cover_embedded, job.files = "", False, False, []
         started = time.time()
         before = {p.name for p in out_dir.iterdir() if p.is_file()}
@@ -208,33 +228,42 @@ class DownloadEngine:
                 raise cancel_exc()
             self._on_hook(job, d, before, started, notify, throttle)
 
-        opts = build_ydl_opts(job, out_dir, ffmpeg=self.ffmpeg, hook=hook, logger=logger)
-        info: dict = {}
-        try:
-            with yt.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(job.url, download=True) or {}
-                files = self._collect_files(ydl, info)
-        except Exception as exc:  # noqa: BLE001
-            return self._on_exception(exc, job, control, logger, out_dir)
-        if control.cancel.is_set() and job.live and control.mode == "stop_live":
-            return self._finish_live(job, out_dir)
-        bad = [f for f in files if not os.path.isfile(f) or os.path.getsize(f) <= 0 or os.path.exists(f + ".part")]
-        if not files or bad:
-            job.error = "El archivo está incompleto o vacío." if bad else "yt-dlp no generó ningún archivo."
-            return "error"
-        if job.kind == "music" and self.ffmpeg and not job.live:
+        def fetch(folder: Path, extra: dict | None = None) -> tuple[dict, list[str]]:
+            return self._fetch(yt, job, folder, control, hook, logger, notify, extra or {})
+
+        def convert(path: str) -> str:
+            if job.kind != "music" or not self.ffmpeg or job.live:
+                return path
             job.converting = True
             if notify is not None:
                 notify(job)
             try:
-                mp3 = self._to_mp3(job, files[0], control)
+                mp3 = self._to_mp3(job, path, control)
             finally:
                 job.converting = False
-            if control.cancel.is_set() and mp3 is None:
-                return self._on_exception(_Cancelled(), job, control, logger, out_dir)
             if mp3 is None:
-                return "error"
-            files = [mp3]
+                logger.last_error = job.error
+                raise _Cancelled()
+            return mp3
+
+        own = self.motor == "ytl-mds" and not job.live
+        try:
+            if own:
+                before = set()  # se trabaja en una carpeta temporal propia
+                info, final = mds.download(self, job, out_dir, control, notify, fetch, convert)
+                files = [final]
+            else:
+                info, files = fetch(out_dir)
+                if control.cancel.is_set() and job.live and control.mode == "stop_live":
+                    return self._finish_live(job, out_dir)
+                bad = [f for f in files if not os.path.isfile(f) or os.path.getsize(f) <= 0 or os.path.exists(f + ".part")]
+                if not files or bad:
+                    job.error = "El archivo está incompleto o vacío." if bad else "yt-dlp no generó ningún archivo."
+                    return "error"
+                if job.kind == "music":
+                    files = [convert(files[0])]
+        except Exception as exc:  # noqa: BLE001
+            return self._on_exception(exc, job, control, logger, out_dir)
         if job.kind == "video":
             job.got = _describe_video(info, job.quality)
         if job.kind == "video" and job.subs and not job.live:
@@ -245,9 +274,40 @@ class DownloadEngine:
                 return self._on_exception(_Cancelled(), job, control, logger, out_dir)
         job.files = files
         job.validated = True
-        if job.kind == "music" and not job.live:
+        if job.kind == "music" and not job.live and not own:  # ytl-mds ya puso las suyas
             job.cover_embedded = embed_cover(files[0], info, cover=job.cover, ffmpeg=self.ffmpeg)
         return "ok"
+
+    def _fetch(self, yt, job: Job, folder: Path, control: Control, hook, logger: _Logger, notify, extra: dict) -> tuple[dict, list[str]]:
+        """Baja con yt-dlp y devuelve (datos, archivos). Si YouTube responde 403, repite y luego prueba otras vías."""
+        ways = YOUTUBE_WAYS if "youtu" in job.url else (None,)
+        first_error = ""
+        for n, way in enumerate(ways):
+            opts = {**build_ydl_opts(job, folder, ffmpeg=self.ffmpeg, hook=hook, logger=logger), **self._site_opts(way), **extra}
+            try:
+                with yt.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(job.url, download=True) or {}
+                    return info, self._collect_files(ydl, info)
+            except Exception as exc:  # noqa: BLE001
+                text = logger.last_error or str(exc)
+                first_error = first_error or text
+                job.detail.append(f"{way or 'normal'}: {text}")
+                # solo se insiste si lo primero fue un 403; las otras vías pueden fallar por motivos suyos
+                if "403" not in first_error or n == len(ways) - 1 or control.cancel.is_set():
+                    logger.last_error = first_error
+                    raise
+                log.warning("Rechazado (%s) por la vía %s: %s", job.url, way or "normal", text)
+                if ways[n + 1] != way:
+                    discard_partials(job, folder)  # otra vía puede dar otro archivo: no se mezclan trozos
+                logger.last_error, job.base_bytes, job.loaded = "", 0.0, 0.0
+                job.phase = f"YouTube rechazó la descarga. Reintento {n + 1} de {len(ways) - 1}…"
+                if notify is not None:
+                    notify(job)
+                control.cancel.wait(RETRY_WAIT)
+                job.phase = ""
+                if control.cancel.is_set():
+                    raise
+        raise RuntimeError("sin vías")  # inalcanzable
 
     @property
     def can_subtitle(self) -> bool:

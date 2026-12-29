@@ -10,6 +10,7 @@ build/
 !android/buildozer.spec
 android/bin/
 android/libs/
+android/ytl_mds/
 android/npu/obra/
 android/.buildozer/
 instalador/salida/

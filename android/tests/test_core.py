@@ -155,5 +155,22 @@ with tempfile.TemporaryDirectory() as td:
     check(ok and saved.get("covr") and saved["\xa9nam"] == ["Tema"] and saved["\xa9ART"] == ["Artista"] and saved.get("saved"), "con mutagen: portada + título + artista + guardado")
     check(covers.embed_cover(str(tmp / "t.webm"), info, fetch=lambda u: b"J" * 2000) is False, "formatos no m4a → se omite sin error")
 
+    print("== YouTube responde 403 ==")
+    from ytloader_core import engine as E
+    E.RETRY_WAIT = 0.01
+    def forbidden(n, **kw):
+        fake_ytdlp.YoutubeDL.ways = []
+        eng = DownloadEngine(fake_ytdlp); eng.js = kw.get("js")
+        j = M.Job(uid=1, url=f"https://www.youtube.com/watch?v=FORBID{n}", kind="music", quality="max")
+        return eng.download(j, tmp / f"f{n}", Control()), j, fake_ytdlp.YoutubeDL.ways
+    r, j, ways = forbidden(1, js="/x/qjs")
+    check(r == "ok" and ways == [None, None] and not j.phase, "un 403 pasajero: se repite igual y termina")
+    r, j, ways = forbidden(3, js="/x/qjs")
+    check(r == "ok" and ways[2:] == [["tv_samsung"], ["visionos"]], "si insiste, prueba otras vías")
+    r, j, ways = forbidden(9, js="/x/qjs")
+    check(r == "error" and len(ways) == len(E.YOUTUBE_WAYS) and "403" in j.error and len(j.detail) == len(ways), "si ninguna sirve: error claro y detalle de cada intento")
+    eng = DownloadEngine(fake_ytdlp); eng.js = "/x/qjs"
+    check(eng._site_opts()["js_runtimes"] == {"quickjs": {"path": "/x/qjs"}} and DownloadEngine(fake_ytdlp)._site_opts() == {}, "QuickJS se pasa a yt-dlp solo si está")
+
 print("\nRESULTADO:", "TODO OK ✅" if not FAILS else f"{len(FAILS)} FALLO(S): {FAILS}")
 sys.exit(1 if FAILS else 0)

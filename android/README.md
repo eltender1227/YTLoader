@@ -22,6 +22,7 @@ adb install -r bin/ytloader-0.2.0-arm64-v8a-debug.apk
 ```
 python tests/test_core.py        # motor, cola, pausa, cancelar, directos, errores, ajustes (yt-dlp simulado)
 python tests/test_mp3.py         # conversión a MP3 con ffmpeg real
+python tests/test_mds.py         # motor ytl-mds con ffmpeg real
 python tests/test_ui_smoke.py    # lógica de main.py con Kivy simulado
 ```
 Para probar con yt-dlp REAL en el PC: `pip install yt-dlp mutagen kivy` y `python main.py`.
@@ -62,10 +63,14 @@ En Android 7 los iconos son solo la bandeja con el play, sin fondo. La app neces
 **Más → Listas .ytl** abre y guarda las mismas listas que el YTLoader de PC; también se pueden abrir o compartir desde otra app.
 Pregunta antes de añadir y descarta los enlaces de páginas no admitidas. Los temas `.ytltema` no se leen.
 
+## Motor de descarga
+**Ajustes → Motor** cambia entre el clásico y **ytl-mds**, el motor propio del YTLoader de PC (`../ytl_mds`, sin cambios).
+ytl-mds bloquea contenido para adultos, comprueba cada archivo antes de guardarlo y escribe más etiquetas. Los directos van
+siempre con el clásico. Para compilar a mano: `cp -r ../ytl_mds ytl_mds` antes de `buildozer`.
+
 ## Limitaciones conocidas (léelas)
-1. **YouTube**: yt-dlp necesita un runtime de JavaScript (deno/node) que Android NO incluye. Algunos videos
-   o formatos pueden fallar. Otras plataformas (TikTok, SoundCloud, Vimeo, X, Reddit, Twitch, Bilibili,
-   Dailymotion…) no lo necesitan. Si YouTube es lo principal, la vía fiable es Termux con nodejs.
+1. **YouTube** cambia a menudo. El APK trae QuickJS (`recipes/quickjs`) para resolver su protección y, si responde 403,
+   repite y prueba otras vías. Si todas fallan, el registro (**Más → Ver registro**) dice qué respondió cada una.
 2. **Segundo plano**: sin un servicio en primer plano Android puede cerrar la app con la pantalla apagada.
    «Seguir en segundo plano» solo la envía al fondo. Un servicio (p4a `services`) es la mejora pendiente.
 3. **Google Play** suele rechazar descargadores de YouTube: distribuye el APK por instalación directa.

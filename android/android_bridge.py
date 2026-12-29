@@ -71,6 +71,20 @@ def find_whisper() -> str | None:
         return None
 
 
+def find_js() -> str | None:
+    """QuickJS incluido en el APK (receta recipes/quickjs). Sin él, YouTube solo deja una vía y suele dar error 403."""
+    if not IS_ANDROID:
+        return os.environ.get("YTLOADER_QJS") or shutil.which("qjs")
+    try:
+        activity = _activity()
+        os.environ.setdefault("TMPDIR", str(activity.getCacheDir().getAbsolutePath()))  # yt-dlp le pasa el código en un archivo
+        path = os.path.join(str(activity.getApplicationInfo().nativeLibraryDir), "libqjsbin.so")
+        return path if os.path.isfile(path) else None
+    except Exception:
+        log.exception("No se pudo localizar QuickJS")
+        return None
+
+
 def find_npu() -> dict | None:
     """
     Whisper para la NPU Hexagon (Snapdragon 8 Gen 2 en adelante y parecidos). Aquí solo se mira si están las piezas;
