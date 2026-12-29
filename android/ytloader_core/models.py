@@ -17,6 +17,8 @@ class Job:
     quality: str = "max"
     cover: bool = True  # música: ¿incrustar la carátula?
     subs: str = ""  # video: modelo de Whisper para los subtítulos ("" = sin subtítulos)
+    fps: str = "60"  # video: máximo de fps preferido
+    got: str = ""  # video: lo que de verdad se descargó, p. ej. «4K 60 fps»
     status: str = PENDING
     title: str = ""
     site: str = ""

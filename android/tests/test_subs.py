@@ -56,6 +56,18 @@ with tempfile.TemporaryDirectory() as td:
     ok(engine._subtitle(Job(3, "u", "video", subs="base"), v, c, None) is False and Path(v).read_bytes() == before, "se puede cancelar a mitad y el video queda intacto")
     ok([f.name for f in (td / "models").iterdir()] == [p.name] and not list(td.glob("*.ytl-subs*")), "sin archivos temporales olvidados")
 
+    # NPU: la usa si responde; si falla a mitad, repite con el procesador
+    probe = td / "probe"; probe.write_text('#!/bin/sh\n[ "$NPU" = 1 ] && echo "npu: HTP0"\n'); probe.chmod(0o755)
+    good = td / "npu"; good.write_text(FAKE.replace("SLEEP", "0").replace("TEXT", repr(SRT)).replace("import sys, time", "import sys, time, os; assert os.environ['NPU']; print('whisper_backend_init_gpu: using HTP0 backend')")); good.chmod(0o755)
+    dead = td / "npu_mala"; dead.write_text("#!/bin/sh\necho using HTP0 backend\nkill -ABRT $$\n"); dead.chmod(0o755)
+    engine.whisper = fake("w5")
+    engine.npu = {"cli": str(good), "probe": str(probe), "env": {}}; ok(engine.check_npu() is False, "sin NPU que responda no se intenta usar")
+    engine.npu["env"] = {"NPU": "1"}; ok(engine.check_npu(), "NPU detectada")
+    job = Job(5, "u", "video", subs="base"); phases.clear(); engine._subtitle(job, video("n.mp4"), Control(), lambda j: phases.append(j.phase))
+    ok(job.note == "Con subtítulos (es, NPU)" and any("con la NPU… 50%" in x for x in phases), f"los hace la NPU: «{job.note}»")
+    engine.npu["cli"] = str(dead); job = Job(6, "u", "video", subs="base"); engine._subtitle(job, video("n2.mp4"), Control(), None)
+    ok(job.note == "Con subtítulos (es)" and not engine.npu_ready, "si la NPU se cae, termina con el procesador y no se vuelve a intentar")
+
     if os.environ.get("WHISPER_CLI"):
         engine.whisper = os.path.abspath(os.environ["WHISPER_CLI"]); engine.models_dir = str(td / "real")
         v = video("real.mp4", ("-i", os.environ["WHISPER_AUDIO"])); job = Job(4, "u", "video", subs="base"); engine._subtitle(job, v, Control(), None)

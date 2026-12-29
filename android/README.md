@@ -31,8 +31,10 @@ Para probar con yt-dlp REAL en el PC: `pip install yt-dlp mutagen kivy` y `pytho
   Películas/YTLoader (Android 10+). El original se conserva en la carpeta de la app.
 - **Compartir → YTLoader** pregunta el formato (Video MP4 o Música MP3) y la calidad, y descarga al momento. En música también
   pregunta si va con carátula (se recorta cuadrada). Recuerda la última elección.
-- ffmpeg va dentro del APK: la música se convierte a MP3 (libshine) y el video puede llegar a 1080p o más. Si ffmpeg no
+- ffmpeg va dentro del APK: la música se convierte a MP3 (libshine) y el video puede llegar a 4K u 8K. Si ffmpeg no
   estuviera, la app ofrece M4A en vez de MP3 y video ya mezclado.
+- Video: hasta 8K y hasta 30, 60 o 120 fps. Son máximos: si el video no los tiene se baja lo más parecido y la tarjeta muestra la
+  resolución y los fps reales. Manda la resolución. YouTube no pasa de 60 fps, y 4K/8K van en VP9 o AV1 (no todo celular los abre).
 - Pausar = detener conservando el .part; Reanudar continúa. Un directo no se pausa: «Detener» lo finaliza (.ts).
 
 ## Subtítulos con IA
@@ -40,6 +42,10 @@ Al compartir un video se puede elegir **Subtítulos con IA**: whisper.cpp va den
 el video sin internet y ffmpeg añade el texto como pista del MP4, en el idioma que se habla (no traduce). El modelo se descarga una
 vez: Rápido (`base`, ~60 MB) o Preciso (`small`, ~190 MB). La pista se activa en el reproductor (VLC, MX Player…); no va dibujada
 en la imagen. Si algo falla, el video se conserva sin subtítulos y la tarjeta dice por qué.
+
+**NPU.** En Snapdragon con Hexagon v73 o posterior (8 Gen 2 en adelante y parecidos) los subtítulos se calculan en la NPU. La app la
+arranca al abrirse para saber si responde; si no responde o falla a mitad, usa el procesador. whisper.cpp no admite las NPU de
+MediaTek, Exynos ni Tensor. Esa parte la compila `npu/compilar.sh` (Docker, herramientas de Qualcomm). **Sin probar en un celular.**
 
 ## Limitaciones conocidas (léelas)
 1. **YouTube**: yt-dlp necesita un runtime de JavaScript (deno/node) que Android NO incluye. Algunos videos

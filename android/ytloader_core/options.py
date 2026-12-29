@@ -5,7 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 MUSIC_QUALITIES = {"max": "Máxima", "320": "320 kbps", "192": "192 kbps", "128": "128 kbps"}
-VIDEO_QUALITIES = {"max": "Mejor disponible", "1080": "1080p", "720": "720p", "480": "480p", "360": "360p"}
+VIDEO_QUALITIES = {"max": "Máxima", "4320": "8K", "2160": "4K", "1440": "1440p", "1080": "1080p", "720": "720p", "480": "480p", "360": "360p"}
+
+
+FPS_OPTIONS = {"30": "30 fps", "60": "60 fps", "120": "120 fps"}  # «hasta»: si el video no los tiene, el más cercano
 
 
 def mp3_bitrate(quality: str) -> int:
@@ -47,11 +50,13 @@ def build_ydl_opts(job, out_dir: Path, *, ffmpeg: str | None, hook, logger) -> d
         opts["format"] = "bestaudio[ext=m4a]/bestaudio/best"
     else:
         if ffmpeg:
-            # H.264 + AAC primero: es lo que reproduce cualquier celular dentro de un MP4
-            opts["format"] = (f"bv*[height<={height}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={height}]+ba/b[height<={height}]/b"
-                              if height else "bv*+ba[ext=m4a]/bv*+ba/b")
+            # Manda la resolución («res» usa el lado corto: vale para videos verticales), luego los fps y, a igualdad,
+            # H.264 + AAC, que lo reproduce cualquier celular. 4K y 8K solo existen en VP9/AV1.
+            opts["format"] = "bv*+ba/b"
+            opts["format_sort"] = [f"res:{height}" if height else "res", f"fps:{job.fps}", "vcodec:h264", "acodec:m4a"]
             opts["merge_output_format"] = "mp4"
         else:
             opts["format"] = (f"b[ext=mp4][height<={height}]/b[height<={height}]/b[ext=mp4]/b" if height
                               else "b[ext=mp4]/b")
+            opts["format_sort"] = ["res", f"fps:{job.fps}"]
     return opts

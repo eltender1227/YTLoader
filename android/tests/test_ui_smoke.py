@@ -110,11 +110,11 @@ with tempfile.TemporaryDirectory() as td:
     check("Whisper" not in popup_text(p), "sin Whisper instalado no se ofrecen subtítulos")
     main_app._popup.dismiss(); ctl.engine.whisper = "/x/whisper"; main_app.ask_format("https://youtu.be/SHAREVID001"); p = last_popup()
     press(p.content, "Música MP3"); press(p.content, "Sin carátula"); press(p.content, "Video MP4"); press(p.content, "Preciso"); check("190 MB" in popup_text(p), "avisa de la descarga del modelo")
-    press(p.content, "720p"); press(p.content, "Descargar"); ctl.engine.whisper = None
+    check(all(x in popup_text(p) for x in ("8K", "4K", "60 fps", "120 fps")), "ofrece 4K, 8K, 60 y 120 fps"); press(p.content, "120 fps"); press(p.content, "720p"); press(p.content, "Descargar"); ctl.engine.whisper = None
     job = next(j for j in ctl.jobs.values() if "SHAREVID001" in j.url)
     check(job.subs == "small" and ctl.settings["subs"] == "small", "los subtítulos elegidos se aplican y se recuerdan")
     check(ctl.settings["music_cover"] is False and job.cover is False, "«Sin carátula» se aplica y se recuerda"); main_app.toggle_cover(); check(ctl.settings["music_cover"], "el menú la vuelve a activar"); main_app._popup.dismiss()
-    check((job.kind, job.quality) == ("video", "720"), "se añade con el formato y la calidad elegidos")
+    check((job.kind, job.quality, job.fps) == ("video", "720", "120"), "se añade con el formato y la calidad elegidos")
     def done(): tick(main_app); return job.status == M.DONE
     check(wait(done), "y se descarga solo, sin pulsar Iniciar"); check("Sin subtítulos" in job.note, f"si no se pueden crear, el video vale igual y se explica: «{job.note}»"); ctl.engine.ffmpeg = None
     tick(main_app); main_app._popup = None; main_app._dialogs.clear()

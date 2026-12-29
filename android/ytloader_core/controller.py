@@ -19,10 +19,10 @@ from . import models as M
 from .engine import Control, DownloadEngine, ProbeError, ProbeResult
 from .files import discard_partials, inside, real_size
 from .subs import SUBS_OPTIONS
-from .options import MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
+from .options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
-DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "",
+DEFAULT_SETTINGS = {"theme": "dark", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "subs": "", "fps": "60",
                     "download_dir": ""}
 
 
@@ -68,6 +68,8 @@ class Controller:
                         data["music_quality"] = saved["music_quality"]
                     if saved.get("video_quality") in VIDEO_QUALITIES:
                         data["video_quality"] = saved["video_quality"]
+                    if saved.get("fps") in FPS_OPTIONS:
+                        data["fps"] = saved["fps"]
                     if saved.get("subs") in SUBS_OPTIONS:
                         data["subs"] = saved["subs"]
                     if isinstance(saved.get("music_cover"), bool):
@@ -135,7 +137,7 @@ class Controller:
                     continue
                 job = M.Job(uid=next(self._uid), url=info.url, kind=kind, quality=quality, site=info.site,
                             cover=self.settings["music_cover"],
-                            subs=self.settings["subs"] if kind == "video" else "")
+                            fps=self.settings["fps"], subs=self.settings["subs"] if kind == "video" else "")
                 self.jobs[job.uid] = job
             added += 1
             self._pool.submit(self._probe_job, job, info.maybe_playlist)
@@ -177,7 +179,7 @@ class Controller:
         for item in result.items:
             child = M.Job(uid=next(self._uid), url=item["url"], kind=job.kind, quality=job.quality,
                           title=item["title"], duration=item["duration"], meta_state="ok", package=package,
-                          site=job.site, cover=job.cover, subs=job.subs)
+                          site=job.site, cover=job.cover, subs=job.subs, fps=job.fps)
             self.jobs[child.uid] = child
             package.items.append(child)
         self.packages[package.pid] = package

@@ -14,7 +14,7 @@ from pythonforandroid.util import current_directory, ensure_dir
 
 
 class WhisperCppRecipe(Recipe):
-    version = "1.8.3"
+    version = "1.9.6"
     url = "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v{version}.tar.gz"
     built_libraries = {"libwhisperbin.so": "out", "libwhisperfast.so": "out"}
 

@@ -33,6 +33,8 @@ with tempfile.TemporaryDirectory() as td:
     v = M.Job(uid=2, url="u", kind="video", quality="720")
     check("height<=720" in build_ydl_opts(v, tmp, ffmpeg=None, hook=noop, logger=None)["format"] and "merge_output_format" not in build_ydl_opts(v, tmp, ffmpeg=None, hook=noop, logger=None), "video sin ffmpeg → formato YA mezclado ≤720p")
     check(build_ydl_opts(v, tmp, ffmpeg="/f", hook=noop, logger=None)["merge_output_format"] == "mp4", "video con ffmpeg → mezcla a MP4")
+    k8 = build_ydl_opts(M.Job(9, "u", "video", quality="4320", fps="120"), tmp, ffmpeg="/f", hook=noop, logger=None)
+    check(k8["format_sort"][:2] == ["res:4320", "fps:120"], "8K a 120 fps → se pide así, con bajada automática")
     lv = M.Job(uid=3, url="u", kind="video", quality="max", live=True)
     check(build_ydl_opts(lv, tmp, ffmpeg=None, hook=noop, logger=None)["hls_use_mpegts"] is True, "directo → MPEG-TS (el .part es reproducible)")
 

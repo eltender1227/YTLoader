@@ -19,8 +19,8 @@ from pathlib import Path
 from .covers import embed_cover
 from .files import discard_partials, real_size, unique_path
 from .models import Job
-from .options import build_ydl_opts, mp3_bitrate
-from .subs import SubsCancelled, SubsError, add_subtitles
+from .options import VIDEO_QUALITIES, build_ydl_opts, mp3_bitrate, video_height
+from .subs import SubsCancelled, SubsError, add_subtitles, npu_works
 from .urls import InvalidURL, validate_url
 
 log = logging.getLogger("ytloader.engine")
@@ -114,6 +114,19 @@ def _estimate(info: dict, kind: str, height: int) -> float:
     return best
 
 
+def _describe_video(info: dict, asked: str) -> str:
+    """Resolución y fps REALES del archivo («1080p 60 fps»), y si es menos de lo pedido, que el video no tenía más."""
+    source = next((f for f in info.get("requested_formats") or [] if f.get("height")), info)
+    sides = [int(x) for x in (source.get("width"), source.get("height")) if x]
+    if not source.get("height"):
+        return ""
+    side = min(sides)
+    text = VIDEO_QUALITIES[str(side)] if str(side) in VIDEO_QUALITIES else f"{side}p"
+    if source.get("fps"):
+        text += f" {source['fps']:.0f} fps"
+    return text + (" (no había más)" if side < video_height(asked) * 0.7 else "")
+
+
 class DownloadEngine:
     def __init__(self, yt_dlp_module=None, ffmpeg: str | None = None) -> None:
         self._yt = yt_dlp_module
@@ -121,6 +134,8 @@ class DownloadEngine:
         self._encoder: str | None = None
         self.whisper: str | None = None  # ejecutable de whisper.cpp
         self.models_dir: str = ""
+        self.npu: dict | None = None  # {"cli", "probe", "env"}: solo si el celular puede tener NPU compatible
+        self.npu_ready = False
 
     @property
     def yt_dlp(self):
@@ -180,7 +195,7 @@ class DownloadEngine:
             return "error"
         yt = self.yt_dlp
         job.base_bytes = job.loaded = job.total = 0.0
-        job.note = job.phase = ""
+        job.note = job.phase = job.got = ""
         job.error, job.validated, job.cover_embedded, job.files = "", False, False, []
         started = time.time()
         before = {p.name for p in out_dir.iterdir() if p.is_file()}
@@ -220,6 +235,8 @@ class DownloadEngine:
             if mp3 is None:
                 return "error"
             files = [mp3]
+        if job.kind == "video":
+            job.got = _describe_video(info, job.quality)
         if job.kind == "video" and job.subs and not job.live:
             finished = self._subtitle(job, files[0], control, notify)
             if not finished and control.mode in ("pause", "discard"):  # «Detener» conserva el video, ya completo
@@ -236,6 +253,11 @@ class DownloadEngine:
     def can_subtitle(self) -> bool:
         return bool(self.whisper and self.ffmpeg and self.models_dir)
 
+    def check_npu(self) -> bool:
+        """Arranca la NPU de verdad (no se fía del modelo de celular). Bloquea hasta unos segundos: llamar desde un hilo."""
+        self.npu_ready = bool(self.npu) and npu_works(self.npu)
+        return self.npu_ready
+
     # ------------------------------------------------------------ subtítulos con Whisper
     def _subtitle(self, job: Job, video: str, control: Control, notify) -> bool:
         """Nunca estropea la descarga: si no se puede, el video queda igual y job.note dice por qué. False = cancelado."""
@@ -251,9 +273,13 @@ class DownloadEngine:
                 notify(job)
 
         try:
-            lang = add_subtitles(video, whisper=self.whisper, ffmpeg=self.ffmpeg, models_dir=self.models_dir, model=job.subs,
-                                 cancelled=control.cancel.is_set, progress=progress)
-            job.note = "Con subtítulos" + (f" ({lang})" if lang != "und" else "")
+            lang, by_npu = add_subtitles(video, whisper=self.whisper, ffmpeg=self.ffmpeg, models_dir=self.models_dir, model=job.subs,
+                                 cancelled=control.cancel.is_set, progress=progress,
+                                         npu=self.npu if self.npu_ready else None)
+            if self.npu_ready and not by_npu:
+                self.npu_ready = False  # falló: el resto de la sesión va con el procesador
+            extra = ", ".join(x for x in (lang if lang != "und" else "", "NPU" if by_npu else "") if x)
+            job.note = "Con subtítulos" + (f" ({extra})" if extra else "")
         except SubsCancelled:
             job.note = "Sin subtítulos: se detuvo."
             return False

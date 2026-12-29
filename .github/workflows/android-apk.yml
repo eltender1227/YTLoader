@@ -25,13 +25,26 @@ jobs:
       - run: python android/tests/test_mp3.py
       - name: Whisper de verdad (modelo real, voz real)
         run: |
-          git clone -q --depth 1 -b v1.8.3 https://github.com/ggml-org/whisper.cpp w
+          git clone -q --depth 1 -b v1.9.6 https://github.com/ggml-org/whisper.cpp w
           cmake -S w -B w/b -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF
           cmake --build w/b -j4 --target whisper-cli
           WHISPER_CLI=w/b/bin/whisper-cli WHISPER_AUDIO=w/samples/jfk.wav python android/tests/test_subs.py
 
-  apk:
+  npu:
     needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+      - run: bash android/npu/compilar.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npu
+          path: android/libs/arm64-v8a
+
+  apk:
+    needs: npu
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
@@ -49,12 +62,16 @@ jobs:
           sudo apt-get install -y git zip unzip autoconf automake libtool libtool-bin pkg-config cmake nasm yasm \
             zlib1g-dev libncurses5-dev libffi-dev libssl-dev libsqlite3-dev libbz2-dev liblzma-dev gettext
           pip install buildozer==1.6.0 cython setuptools wheel
+      - uses: actions/download-artifact@v4
+        with:
+          name: npu
+          path: android/libs/arm64-v8a
       - name: Compilar
         working-directory: android
         run: yes | buildozer android debug
       - name: Comprobar que ffmpeg y Whisper van dentro
         run: |
-          for f in libffmpegbin.so libwhisperbin.so libwhisperfast.so; do unzip -l android/bin/*.apk | grep $f; done
+          for f in libffmpegbin.so libwhisperbin.so libwhisperfast.so libwhispernpu.so libggml-htp-v73.so; do unzip -l android/bin/*.apk | grep $f; done
       - uses: actions/upload-artifact@v4
         with:
           name: YTLoader-Android-apk

@@ -67,6 +67,26 @@ def find_whisper() -> str | None:
         return None
 
 
+def find_npu() -> dict | None:
+    """
+    Whisper para la NPU Hexagon (Snapdragon 8 Gen 2 en adelante y parecidos). Aquí solo se mira si están las piezas;
+    que funcione lo decide engine.check_npu(). Otras NPU (MediaTek, Exynos, Tensor) no tienen soporte en whisper.cpp.
+    """
+    if not IS_ANDROID:
+        return None
+    try:
+        folder = str(_activity().getApplicationInfo().nativeLibraryDir)
+        cli, probe = os.path.join(folder, "libwhispernpu.so"), os.path.join(folder, "libnpuprobe.so")
+        driver = next((d for d in ("/vendor/lib64", "/system/vendor/lib64") if os.path.exists(d + "/libcdsprpc.so")), None)
+        if driver is None or not (os.path.isfile(cli) and os.path.isfile(probe)):
+            return None
+        return {"cli": cli, "probe": probe, "env": {"LD_LIBRARY_PATH": f"{folder}:{driver}", "ADSP_LIBRARY_PATH": folder,
+                                                    "GGML_HEXAGON_LIBHTP_DIR": folder}}
+    except Exception:
+        log.exception("No se pudo buscar la NPU")
+        return None
+
+
 def use_certifi() -> None:
     """Android no expone sus certificados a Python: sin esto fallan las carátulas y la descarga de Whisper."""
     if IS_ANDROID:

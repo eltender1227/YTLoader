@@ -9,6 +9,8 @@ build/
 *.spec
 !android/buildozer.spec
 android/bin/
+android/libs/
+android/npu/obra/
 android/.buildozer/
 instalador/salida/
 __pycache__/

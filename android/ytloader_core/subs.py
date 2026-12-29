@@ -3,6 +3,7 @@
 Subtítulos con IA: Whisper (whisper.cpp, sin internet) escucha el video y ffmpeg mete el texto como pista del MP4.
 Mismo método que la versión de PC. El modelo se descarga UNA vez y se queda en el almacenamiento de la app.
 Si algo falla, el video queda como estaba.
+Con NPU compatible (Hexagon, Snapdragon) el cálculo va en ella; si falla, se repite con el procesador.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from pathlib import Path
 log = logging.getLogger("ytloader.subs")
 SUBS_OPTIONS = {"": "Sin subtítulos", "base": "Rápido", "small": "Preciso (más lento)"}
 MODEL_MB = {"base": 60, "small": 190}  # tamaño aproximado de la descarga
-MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{}-q5_1.bin"
+MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{}"
 ISO3 = {"es": "spa", "en": "eng", "pt": "por", "fr": "fra", "it": "ita", "de": "deu", "nl": "nld", "ru": "rus",
         "ja": "jpn", "zh": "zho", "ko": "kor", "ar": "ara", "tr": "tur", "pl": "pol", "uk": "ukr", "ca": "cat",
         "sv": "swe", "hi": "hin", "id": "ind", "vi": "vie"}
@@ -51,7 +52,7 @@ def ensure_model(folder, model: str, cancelled, progress, opener=_open) -> Path:
     part = Path(str(final) + ".part")
     try:
         final.parent.mkdir(parents=True, exist_ok=True)
-        with opener(MODEL_URL.format(model)) as response, open(part, "wb") as out:
+        with opener(MODEL_URL.format(final.name)) as response, open(part, "wb") as out:
             total, got = int(response.headers.get("Content-Length") or 0), 0
             while True:
                 if cancelled():
@@ -75,9 +76,18 @@ def ensure_model(folder, model: str, cancelled, progress, opener=_open) -> Path:
             part.unlink()
 
 
-def _run(cmd: list[str], cancelled, on_line=None) -> tuple[int, str]:
+def npu_works(npu: dict) -> bool:
+    try:
+        run = subprocess.run([npu["probe"]], stdin=subprocess.DEVNULL, capture_output=True, timeout=20, env={**os.environ, **npu["env"]})
+        return run.returncode == 0 and b"npu:" in run.stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _run(cmd: list[str], cancelled, on_line=None, env: dict | None = None) -> tuple[int, str]:
     """Ejecuta leyendo la salida; se puede cancelar aunque el programa no escriba nada."""
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            env={**os.environ, **env} if env else None)
     tail: list[str] = []
 
     def read() -> None:
@@ -104,8 +114,8 @@ def _run(cmd: list[str], cancelled, on_line=None) -> tuple[int, str]:
 
 
 def add_subtitles(video: str, *, whisper: str, ffmpeg: str, models_dir, model: str, cancelled, progress,
-                  opener=_open) -> str:
-    """Añade al MP4 una pista de subtítulos en el idioma que se habla. Devuelve el código del idioma."""
+                  opener=_open, npu: dict | None = None) -> tuple[str, bool]:
+    """Añade al MP4 una pista de subtítulos en el idioma que se habla. Devuelve (código del idioma, ¿lo hizo la NPU?)."""
     path = Path(video)
     model_file = ensure_model(models_dir, model, cancelled, progress, opener)
     tmp = Path(tempfile.mkdtemp(prefix="ytl_whisper_", dir=models_dir))
@@ -118,20 +128,38 @@ def add_subtitles(video: str, *, whisper: str, ffmpeg: str, models_dir, model: s
         if code != 0 or not wav.is_file():
             log.warning("ffmpeg (audio): %s", text)
             raise SubsError("el video no tiene audio que se pueda leer")
-        found = {"lang": "und"}
+        found = {"lang": "und", "npu": False}
+        label = {"text": "Creando subtítulos"}
 
         def on_line(line: str) -> None:
             lang = re.search(r"auto-detected language:\s*([a-z]{2,3})", line)
             if lang:
                 found["lang"] = lang.group(1)
+            if re.search(r"using HTP\S* backend", line):
+                found["npu"] = True
             pct = re.search(r"progress\s*=\s*(\d+)%", line)
             if pct:
-                progress("Creando subtítulos", min(int(pct.group(1)), 100))
+                progress(label["text"], min(int(pct.group(1)), 100))
 
-        progress("Creando subtítulos", 0)
         threads = str(max(1, min(4, os.cpu_count() or 2)))  # más hilos usarían los núcleos lentos del celular
-        code, text = _run([whisper, "-m", str(model_file), "-f", str(wav), "-l", "auto", "-osrt", "-of", str(tmp / "subs"),
-                           "-t", threads, "-pp"], cancelled, on_line)
+        args = ["-m", str(model_file), "-f", str(wav), "-l", "auto", "-osrt", "-of", str(tmp / "subs"), "-t", threads, "-pp"]
+        code = 1
+        if npu:
+            label["text"] = "Creando subtítulos con la NPU"
+            progress(label["text"], 0)
+            try:
+                code, text = _run([npu["cli"], *args], cancelled, on_line, npu["env"])
+            except OSError as exc:
+                text = str(exc)
+            if code != 0 or not srt.is_file() or "-->" not in srt.read_text(encoding="utf-8", errors="replace"):
+                log.warning("la NPU falló, se sigue con el procesador: %s", text)
+                code = 1
+                srt.unlink(missing_ok=True)
+        if code != 0:
+            found.update(lang="und", npu=False)
+            label["text"] = "Creando subtítulos"
+            progress(label["text"], 0)
+            code, text = _run([whisper, *args], cancelled, on_line)
         if code != 0 or not srt.is_file():
             log.warning("whisper: %s", text)
             raise SubsError("Whisper falló en este dispositivo (puede faltar memoria)")
@@ -145,7 +173,7 @@ def add_subtitles(video: str, *, whisper: str, ffmpeg: str, models_dir, model: s
             log.warning("ffmpeg (subtítulos): %s", text)
             raise SubsError("no se pudieron meter en el video")
         os.replace(output, path)
-        return lang
+        return lang, found["npu"]
     except OSError as exc:
         raise SubsError(str(exc)) from exc
     finally:
