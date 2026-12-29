@@ -25,6 +25,7 @@ for URL in https://soundcloud.com/ethmusic/lostin-powers-she-so-heavy https://so
   n=$((n+1)); echo "-- enlace $n: $URL"
   adb logcat -c; adb shell am force-stop $APP
   adb shell am start -W -n $APP/org.kivy.android.PythonActivity >/dev/null
+  if [ $n = 1 ]; then sleep 3; foto 0-cargando; mini 0-cargando; fi
   sleep 40; foto $n-1-inicio
   adb shell am start -W -a android.intent.action.SEND -t text/plain \
     --es android.intent.extra.TEXT "$URL" -n $APP/org.kivy.android.PythonActivity >/dev/null
