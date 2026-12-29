@@ -39,6 +39,8 @@
   .marca img { width: 30px; height: 30px; }
   nav.enlaces { display: flex; gap: 20px; flex-wrap: wrap; }
   nav.enlaces a { color: var(--blanco); text-decoration: none; font-weight: 600; font-size: .95rem; }
+  .idioma-web { display: inline-flex; align-items: center; gap: 5px; }
+  .idioma-web select { font: inherit; font-weight: 700; font-size: .9rem; color: var(--azul-profundo); background: var(--amarillo); border: 2px solid var(--azul-profundo); border-radius: 8px; padding: 4px 6px; cursor: pointer; }
   nav.enlaces a:hover { color: var(--amarillo); text-decoration: underline; }
 
   /* Héroe */
@@ -202,6 +204,7 @@
       <a href="#instalacion">Instalación</a>
       <a href="https://github.com/eltender1227/YTLoader" rel="noopener">GitHub</a>
       <a class="btn98" href="https://eltender1227.github.io/YTLoaderFlasher/" rel="noopener">Ve YTLoader Flasher</a>
+      <label class="idioma-web" title="Idioma">🌐 <select id="selIdioma" aria-label="Idioma"></select></label>
     </nav>
   </div>
 </header>
@@ -264,7 +267,7 @@
       <p class="subtitulo">Si no sabes cuál es la tuya, elige la de 64 bits: es la de casi todos los equipos actuales. Puedes bajar también versiones anteriores.</p>
 
       <div class="selectores">
-        <label>Versión
+        <label><span>Versión</span>
           <select id="selVersion" aria-label="Versión de YTLoader"></select>
         </label>
         <div class="so" role="group" aria-label="Sistema operativo">
@@ -337,13 +340,180 @@
 
 <footer>
   <div class="contenedor">
-    Hecho con Python y Tkinter por <a href="https://github.com/eltender1227" rel="noopener">eltender1227</a> ·
+    <span>Hecho con Python y Tkinter por</span> <a href="https://github.com/eltender1227" rel="noopener">eltender1227</a> ·
     <a href="https://github.com/eltender1227/YTLoader/issues" rel="noopener">Reportar un error</a>
     <p style="margin:14px 0 4px"><a class="btn98" href="https://eltender1227.github.io/YTLoaderFlasher/" rel="noopener">Ve YTLoader Flasher</a></p>
     <p class="legal">Usa esta herramienta solo para contenido que tengas derecho a descargar. Respeta los términos de servicio de cada plataforma y las leyes de derechos de autor de tu país.</p>
   </div>
 </footer>
 
+<!-- ===== Idiomas de la web: para añadir uno, agrega su código, su nombre y una columna a cada fila ===== -->
+<script>
+// Traducciones de la web de YTLoader. Cada fila: [español, English, Português, Français, Italiano, Deutsch].
+// El español tiene que ser IGUAL al texto de la página; si no coincide, ese texto se queda en español (no se rompe nada).
+// <a1>, <a2>, <code1>… son las etiquetas con atributos (enlaces), numeradas en el orden en que salen. {0}, {1}: datos.
+window.IDIOMAS_WEB = {
+  codigos: ["es", "en", "pt", "fr", "it", "de"],
+  nombres: ["Español", "English", "Português", "Français", "Italiano", "Deutsch"],
+  filas: [
+["Descargar YTLoader — Fast, Portable & Seamless Downloader", "Download YTLoader — Fast, Portable & Seamless Downloader", "Baixar YTLoader — Fast, Portable & Seamless Downloader", "Télécharger YTLoader — Fast, Portable & Seamless Downloader", "Scarica YTLoader — Fast, Portable & Seamless Downloader", "YTLoader herunterladen — Fast, Portable & Seamless Downloader"],
+["Descargas", "Downloads", "Downloads", "Téléchargements", "Download", "Downloads"],
+["Características", "Features", "Recursos", "Fonctionnalités", "Funzionalità", "Funktionen"],
+["Instalación", "Installation", "Instalação", "Installation", "Installazione", "Installation"],
+["Ve YTLoader Flasher", "See YTLoader Flasher", "Veja o YTLoader Flasher", "Voir YTLoader Flasher", "Vai a YTLoader Flasher", "Zu YTLoader Flasher"],
+["Idioma", "Language", "Idioma", "Langue", "Lingua", "Sprache"],
+["YTLBOT y YTLBETTY sentados en la laptop, mirando los fuegos artificiales", "YTLBOT and YTLBETTY sitting on the laptop, watching the fireworks", "YTLBOT e YTLBETTY sentados no notebook, olhando os fogos de artifício", "YTLBOT et YTLBETTY assis sur l'ordinateur portable, regardant les feux d'artifice", "YTLBOT e YTLBETTY seduti sul portatile a guardare i fuochi d'artificio", "YTLBOT und YTLBETTY sitzen auf dem Laptop und schauen dem Feuerwerk zu"],
+["Anterior", "Previous", "Anterior", "Précédent", "Precedente", "Zurück"],
+["Siguiente", "Next", "Próximo", "Suivant", "Successivo", "Weiter"],
+["días", "days", "dias", "jours", "giorni", "Tage"],
+["horas", "hours", "horas", "heures", "ore", "Std."],
+["min", "min", "min", "min", "min", "Min."],
+["seg", "sec", "seg", "s", "sec", "Sek."],
+["🎄 Faltan para Navidad", "🎄 Countdown to Christmas", "🎄 Faltam para o Natal", "🎄 Avant Noël", "🎄 Mancano a Natale", "🎄 Countdown bis Weihnachten"],
+["¡Feliz Navidad!", "Merry Christmas!", "Feliz Natal!", "Joyeux Noël !", "Buon Natale!", "Frohe Weihnachten!"],
+["🎆 Faltan para el {0}", "🎆 Countdown to {0}", "🎆 Faltam para {0}", "🎆 Avant {0}", "🎆 Mancano al {0}", "🎆 Countdown bis {0}"],
+["¡Feliz {0}!", "Happy {0}!", "Feliz {0}!", "Bonne année {0} !", "Buon {0}!", "Frohes {0}!"],
+["🔔 Villancicos", "🔔 Carols", "🔔 Canções de Natal", "🔔 Chants de Noël", "🔔 Canti di Natale", "🔔 Weihnachtslieder"],
+["🔕 Parar", "🔕 Stop", "🔕 Parar", "🔕 Arrêter", "🔕 Ferma", "🔕 Stopp"],
+["Siguiente villancico", "Next carol", "Próxima canção", "Chant suivant", "Canto successivo", "Nächstes Lied"],
+["⚠ Este video tiene destellos", "⚠ This video has flashing lights", "⚠ Este vídeo tem flashes de luz", "⚠ Cette vidéo contient des flashs", "⚠ Questo video contiene lampi di luce", "⚠ Dieses Video enthält Lichtblitze"],
+["Descarga música y video, rápido y sin complicaciones", "Download music and video, fast and hassle-free", "Baixe música e vídeo, rápido e sem complicações", "Téléchargez musique et vidéo, vite et sans complications", "Scarica musica e video, in fretta e senza complicazioni", "Musik und Videos herunterladen, schnell und unkompliziert"],
+["YTLoader es un descargador para Windows y Linux con interfaz gráfica en 19 idiomas, playlists como carpetas, calidad hasta 8K y dos motores de descarga.", "YTLoader is a downloader for Windows and Linux with a graphical interface in 19 languages, playlists as folders, quality up to 8K and two download engines.", "O YTLoader é um programa de download para Windows e Linux com interface gráfica em 19 idiomas, playlists como pastas, qualidade até 8K e dois motores de download.", "YTLoader est un téléchargeur pour Windows et Linux avec une interface graphique en 19 langues, les playlists en dossiers, une qualité jusqu'à 8K et deux moteurs de téléchargement.", "YTLoader è un downloader per Windows e Linux con interfaccia grafica in 19 lingue, playlist come cartelle, qualità fino a 8K e due motori di download.", "YTLoader ist ein Downloader für Windows und Linux mit grafischer Oberfläche in 19 Sprachen, Playlists als Ordner, Qualität bis 8K und zwei Download-Engines."],
+["Enviar feedback (issues)", "Send feedback (issues)", "Enviar feedback (issues)", "Envoyer un avis (issues)", "Invia feedback (issues)", "Feedback senden (Issues)"],
+["Ver el repositorio en GitHub", "View the repository on GitHub", "Ver o repositório no GitHub", "Voir le dépôt sur GitHub", "Vedi il repository su GitHub", "Repository auf GitHub ansehen"],
+["Descargar {0} para {1} ({2} bits)", "Download {0} for {1} ({2}-bit)", "Baixar {0} para {1} ({2} bits)", "Télécharger la {0} pour {1} ({2} bits)", "Scarica la {0} per {1} ({2} bit)", "{0} für {1} herunterladen ({2} Bit)"],
+["Descargar {0} para macOS ({1}, experimental)", "Download {0} for macOS ({1}, experimental)", "Baixar {0} para macOS ({1}, experimental)", "Télécharger la {0} pour macOS ({1}, expérimental)", "Scarica la {0} per macOS ({1}, sperimentale)", "{0} für macOS herunterladen ({1}, experimentell)"],
+["Linux {0}: próximamente", "Linux {0}: coming soon", "Linux {0}: em breve", "Linux {0} : bientôt", "Linux {0}: in arrivo", "Linux {0}: demnächst"],
+["Elegir versión", "Choose a version", "Escolher versão", "Choisir une version", "Scegli la versione", "Version wählen"],
+["Versión {0} · {1} · gratis", "Version {0} · {1} · free", "Versão {0} · {1} · grátis", "Version {0} · {1} · gratuit", "Versione {0} · {1} · gratis", "Version {0} · {1} · kostenlos"],
+["Windows 10 y 11", "Windows 10 and 11", "Windows 10 e 11", "Windows 10 et 11", "Windows 10 e 11", "Windows 10 und 11"],
+["macOS (experimental)", "macOS (experimental)", "macOS (experimental)", "macOS (expérimental)", "macOS (sperimentale)", "macOS (experimentell)"],
+["Elige tu versión", "Choose your version", "Escolha sua versão", "Choisissez votre version", "Scegli la tua versione", "Wähle deine Version"],
+["Si no sabes cuál es la tuya, elige la de 64 bits: es la de casi todos los equipos actuales. Puedes bajar también versiones anteriores.", "If you're not sure which one is yours, choose 64-bit: almost every current computer uses it. You can also download earlier versions.", "Se não sabe qual é a sua, escolha a de 64 bits: é a de quase todos os computadores atuais. Você também pode baixar versões anteriores.", "Si vous ne savez pas laquelle prendre, choisissez la version 64 bits : c'est celle de presque tous les ordinateurs actuels. Les versions précédentes sont aussi disponibles.", "Se non sai qual è la tua, scegli quella a 64 bit: va bene per quasi tutti i computer attuali. Puoi scaricare anche le versioni precedenti.", "Wenn du unsicher bist, nimm 64 Bit: Das passt für fast alle aktuellen Computer. Auch ältere Versionen stehen bereit."],
+["Versión", "Version", "Versão", "Version", "Versione", "Version"],
+["{0} (última)", "{0} (latest)", "{0} (mais recente)", "{0} (dernière)", "{0} (ultima)", "{0} (neueste)"],
+["Recomendado para tu equipo", "Recommended for your computer", "Recomendado para o seu computador", "Recommandé pour votre ordinateur", "Consigliato per il tuo computer", "Empfohlen für deinen Computer"],
+["Windows 64 bits", "Windows 64-bit", "Windows 64 bits", "Windows 64 bits", "Windows 64 bit", "Windows 64 Bit"],
+["Windows 32 bits", "Windows 32-bit", "Windows 32 bits", "Windows 32 bits", "Windows 32 bit", "Windows 32 Bit"],
+["Linux 64 bits", "Linux 64-bit", "Linux 64 bits", "Linux 64 bits", "Linux 64 bit", "Linux 64 Bit"],
+["Linux 64 bits · Arch", "Linux 64-bit · Arch", "Linux 64 bits · Arch", "Linux 64 bits · Arch", "Linux 64 bit · Arch", "Linux 64 Bit · Arch"],
+["Linux 32 bits", "Linux 32-bit", "Linux 32 bits", "Linux 32 bits", "Linux 32 bit", "Linux 32 Bit"],
+["macOS · Apple Silicon (M1 o posterior)", "macOS · Apple Silicon (M1 or later)", "macOS · Apple Silicon (M1 ou posterior)", "macOS · Apple Silicon (M1 ou ultérieur)", "macOS · Apple Silicon (M1 o successivo)", "macOS · Apple Silicon (M1 oder neuer)"],
+["Incluye yt-dlp, ffmpeg, ffprobe y deno", "Includes yt-dlp, ffmpeg, ffprobe and deno", "Inclui yt-dlp, ffmpeg, ffprobe e deno", "Inclut yt-dlp, ffmpeg, ffprobe et deno", "Include yt-dlp, ffmpeg, ffprobe e deno", "Enthält yt-dlp, ffmpeg, ffprobe und deno"],
+["Conversión de formatos y YouTube listos", "Format conversion and YouTube ready to use", "Conversão de formatos e YouTube prontos para usar", "Conversion de formats et YouTube prêts à l'emploi", "Conversione dei formati e YouTube pronti all'uso", "Formatumwandlung und YouTube sofort einsatzbereit"],
+["Incluye yt-dlp, ffmpeg de 32 bits y node.exe", "Includes yt-dlp, 32-bit ffmpeg and node.exe", "Inclui yt-dlp, ffmpeg de 32 bits e node.exe", "Inclut yt-dlp, ffmpeg 32 bits et node.exe", "Include yt-dlp, ffmpeg a 32 bit e node.exe", "Enthält yt-dlp, ffmpeg (32 Bit) und node.exe"],
+["Conversión de formatos y YouTube funcionan (HandBrake y deno solo existen en 64 bits)", "Format conversion and YouTube work (HandBrake and deno only exist in 64-bit)", "Conversão de formatos e YouTube funcionam (HandBrake e deno só existem em 64 bits)", "La conversion de formats et YouTube fonctionnent (HandBrake et deno n'existent qu'en 64 bits)", "Conversione dei formati e YouTube funzionano (HandBrake e deno esistono solo a 64 bit)", "Formatumwandlung und YouTube funktionieren (HandBrake und deno gibt es nur in 64 Bit)"],
+["Incluye yt-dlp de 32 bits", "Includes 32-bit yt-dlp", "Inclui yt-dlp de 32 bits", "Inclut yt-dlp 32 bits", "Include yt-dlp a 32 bit", "Enthält yt-dlp (32 Bit)"],
+["Sin ffmpeg ni deno: no hay conversión de formatos ni YouTube (se corrigió en la 1.1.1)", "No ffmpeg or deno: no format conversion or YouTube (fixed in 1.1.1)", "Sem ffmpeg nem deno: não há conversão de formatos nem YouTube (corrigido na 1.1.1)", "Sans ffmpeg ni deno : ni conversion de formats ni YouTube (corrigé dans la 1.1.1)", "Senza ffmpeg né deno: niente conversione dei formati né YouTube (corretto nella 1.1.1)", "Ohne ffmpeg und deno: keine Formatumwandlung und kein YouTube (behoben in 1.1.1)"],
+["Incluye yt-dlp, ffmpeg y deno", "Includes yt-dlp, ffmpeg and deno", "Inclui yt-dlp, ffmpeg e deno", "Inclut yt-dlp, ffmpeg et deno", "Include yt-dlp, ffmpeg e deno", "Enthält yt-dlp, ffmpeg und deno"],
+["Compilado en Ubuntu 22.04: sirve para la mayoría de distribuciones", "Built on Ubuntu 22.04: works on most distributions", "Compilado no Ubuntu 22.04: serve para a maioria das distribuições", "Compilé sous Ubuntu 22.04 : convient à la plupart des distributions", "Compilato su Ubuntu 22.04: va bene per la maggior parte delle distribuzioni", "Unter Ubuntu 22.04 gebaut: läuft auf den meisten Distributionen"],
+["Compilado en Arch Linux", "Built on Arch Linux", "Compilado no Arch Linux", "Compilé sous Arch Linux", "Compilato su Arch Linux", "Unter Arch Linux gebaut"],
+["Compilado en Debian (i386)", "Built on Debian (i386)", "Compilado no Debian (i386)", "Compilé sous Debian (i386)", "Compilato su Debian (i386)", "Unter Debian (i386) gebaut"],
+["yt-dlp va en su versión de Python: necesita python3 instalado; para YouTube instala también nodejs", "yt-dlp comes as its Python version: python3 must be installed; for YouTube, install nodejs too", "O yt-dlp vem na versão em Python: precisa do python3 instalado; para o YouTube, instale também o nodejs", "yt-dlp est fourni en version Python : python3 doit être installé ; pour YouTube, installez aussi nodejs", "yt-dlp è nella versione Python: serve python3 installato; per YouTube installa anche nodejs", "yt-dlp liegt als Python-Version bei: python3 muss installiert sein; für YouTube auch nodejs installieren"],
+["Experimental: sin firmar y sin probar en un Mac real", "Experimental: unsigned and untested on a real Mac", "Experimental: sem assinatura e sem teste em um Mac real", "Expérimental : non signé et non testé sur un vrai Mac", "Sperimentale: non firmato e non provato su un Mac reale", "Experimentell: nicht signiert und nicht auf einem echten Mac getestet"],
+["Copiar", "Copy", "Copiar", "Copier", "Copia", "Kopieren"],
+["¡Copiado!", "Copied!", "Copiado!", "Copié !", "Copiato!", "Kopiert!"],
+["Se publica junto al archivo en la release (.sha256).", "Published next to the file in the release (.sha256).", "Publicado junto com o arquivo na release (.sha256).", "Publié avec le fichier dans la release (.sha256).", "Pubblicato insieme al file nella release (.sha256).", "Wird neben der Datei im Release veröffentlicht (.sha256)."],
+["Próximamente", "Coming soon", "Em breve", "Bientôt", "In arrivo", "Demnächst"],
+["🛡 Comprobar en VirusTotal", "🛡 Check on VirusTotal", "🛡 Verificar no VirusTotal", "🛡 Vérifier sur VirusTotal", "🛡 Controlla su VirusTotal", "🛡 Auf VirusTotal prüfen"],
+["Abre el informe de este archivo en VirusTotal", "Opens this file's report on VirusTotal", "Abre o relatório deste arquivo no VirusTotal", "Ouvre le rapport de ce fichier sur VirusTotal", "Apre il rapporto di questo file su VirusTotal", "Öffnet den Bericht zu dieser Datei auf VirusTotal"],
+["Descarga el archivo y súbelo a VirusTotal para analizarlo", "Download the file and upload it to VirusTotal to scan it", "Baixe o arquivo e envie-o ao VirusTotal para analisá-lo", "Téléchargez le fichier et envoyez-le à VirusTotal pour l'analyser", "Scarica il file e caricalo su VirusTotal per analizzarlo", "Lade die Datei herunter und lade sie zum Prüfen bei VirusTotal hoch"],
+["Descargar para {0}", "Download for {0}", "Baixar para {0}", "Télécharger pour {0}", "Scarica per {0}", "Für {0} herunterladen"],
+["Descargar {0} bits", "Download {0}-bit", "Baixar {0} bits", "Télécharger {0} bits", "Scarica {0} bit", "{0} Bit herunterladen"],
+["La versión {0} no tiene versión para {1}. Elige la {2} o una posterior.", "Version {0} is not available for {1}. Choose {2} or later.", "A versão {0} não está disponível para {1}. Escolha a {2} ou posterior.", "La version {0} n'existe pas pour {1}. Choisissez la {2} ou une version ultérieure.", "La versione {0} non è disponibile per {1}. Scegli la {2} o una successiva.", "Version {0} gibt es nicht für {1}. Wähle {2} oder neuer."],
+["<b>Tu sistema no es Windows, Linux ni macOS.</b> YTLoader funciona en Windows 10 y 11, en Linux (64 y 32 bits) y, de forma experimental, en macOS. La versión para Android está en camino.", "<b>Your system isn't Windows, Linux or macOS.</b> YTLoader runs on Windows 10 and 11, on Linux (64 and 32-bit) and, experimentally, on macOS. The Android version is on its way.", "<b>Seu sistema não é Windows, Linux nem macOS.</b> O YTLoader funciona no Windows 10 e 11, no Linux (64 e 32 bits) e, de forma experimental, no macOS. A versão para Android está a caminho.", "<b>Votre système n'est ni Windows, ni Linux, ni macOS.</b> YTLoader fonctionne sous Windows 10 et 11, sous Linux (64 et 32 bits) et, à titre expérimental, sous macOS. La version Android est en préparation.", "<b>Il tuo sistema non è Windows, Linux né macOS.</b> YTLoader funziona su Windows 10 e 11, su Linux (64 e 32 bit) e, in via sperimentale, su macOS. La versione per Android è in arrivo.", "<b>Dein System ist weder Windows noch Linux noch macOS.</b> YTLoader läuft unter Windows 10 und 11, unter Linux (64 und 32 Bit) und experimentell unter macOS. Die Android-Version ist in Arbeit."],
+["<b>Windows SmartScreen puede mostrar una advertencia</b> porque los instaladores desde la 1.3.1 llevan una firma propia (no de una autoridad reconocida) y los anteriores no están firmados. Pulsa «Más información» y luego «Ejecutar de todos modos». Puedes comprobar que el archivo es el original comparando su SHA-256 (en PowerShell: <code1>Get-FileHash .\\YTLoader-setup.exe</code>).", "<b>Windows SmartScreen may show a warning</b> because installers since 1.3.1 are self-signed (not by a recognized authority) and earlier ones are unsigned. Click “More info” and then “Run anyway”. You can check that the file is the original by comparing its SHA-256 (in PowerShell: <code1>Get-FileHash .\\YTLoader-setup.exe</code>).", "<b>O Windows SmartScreen pode mostrar um aviso</b> porque os instaladores desde a 1.3.1 têm assinatura própria (não de uma autoridade reconhecida) e os anteriores não são assinados. Clique em “Mais informações” e depois em “Executar assim mesmo”. Você pode conferir se o arquivo é o original comparando o SHA-256 (no PowerShell: <code1>Get-FileHash .\\YTLoader-setup.exe</code>).", "<b>Windows SmartScreen peut afficher un avertissement</b> car les installateurs depuis la 1.3.1 sont auto-signés (pas par une autorité reconnue) et les précédents ne sont pas signés. Cliquez sur « Informations complémentaires », puis sur « Exécuter quand même ». Vous pouvez vérifier que le fichier est l'original en comparant son SHA-256 (dans PowerShell : <code1>Get-FileHash .\\YTLoader-setup.exe</code>).", "<b>Windows SmartScreen può mostrare un avviso</b> perché gli installer dalla 1.3.1 hanno una firma propria (non di un'autorità riconosciuta) e quelli precedenti non sono firmati. Premi «Ulteriori informazioni» e poi «Esegui comunque». Puoi verificare che il file sia l'originale confrontando il suo SHA-256 (in PowerShell: <code1>Get-FileHash .\\YTLoader-setup.exe</code>).", "<b>Windows SmartScreen kann eine Warnung anzeigen</b>, weil die Installer seit 1.3.1 selbst signiert sind (nicht von einer anerkannten Stelle) und ältere gar nicht. Klicke auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Ob die Datei das Original ist, prüfst du über den SHA-256-Wert (in PowerShell: <code1>Get-FileHash .\\YTLoader-setup.exe</code>)."],
+["¿Es seguro? Compruébalo tú mismo:", "Is it safe? Check for yourself:", "É seguro? Confira você mesmo:", "Est-ce sûr ? Vérifiez par vous-même :", "È sicuro? Verificalo tu stesso:", "Ist es sicher? Prüf es selbst:"],
+["<a1>Analiza el archivo en VirusTotal</a>: sube el instalador que descargaste y verás qué dicen decenas de antivirus. Cada tarjeta de arriba tiene su enlace directo.", "<a1>Scan the file on VirusTotal</a>: upload the installer you downloaded and see what dozens of antivirus engines say. Each card above has its direct link.", "<a1>Analise o arquivo no VirusTotal</a>: envie o instalador que você baixou e veja o que dizem dezenas de antivírus. Cada cartão acima tem o link direto.", "<a1>Analysez le fichier sur VirusTotal</a> : envoyez l'installateur téléchargé et voyez l'avis de dizaines d'antivirus. Chaque carte ci-dessus a son lien direct.", "<a1>Analizza il file su VirusTotal</a>: carica l'installer che hai scaricato e vedi cosa dicono decine di antivirus. Ogni scheda qui sopra ha il suo link diretto.", "<a1>Prüfe die Datei auf VirusTotal</a>: Lade den heruntergeladenen Installer hoch und sieh, was Dutzende Virenscanner sagen. Jede Karte oben hat einen direkten Link."],
+["<b>Compara el SHA-256</b> del archivo descargado con el que aparece en la tarjeta: si coincide, es exactamente el que publicamos.", "<b>Compare the SHA-256</b> of the downloaded file with the one on the card: if they match, it is exactly the file we published.", "<b>Compare o SHA-256</b> do arquivo baixado com o que aparece no cartão: se coincidir, é exatamente o que publicamos.", "<b>Comparez le SHA-256</b> du fichier téléchargé avec celui de la carte : s'ils sont identiques, c'est exactement le fichier que nous avons publié.", "<b>Confronta lo SHA-256</b> del file scaricato con quello della scheda: se coincide, è esattamente quello che abbiamo pubblicato.", "<b>Vergleiche den SHA-256-Wert</b> der heruntergeladenen Datei mit dem auf der Karte: Stimmt er überein, ist es genau die von uns veröffentlichte Datei."],
+["<a1>El código fuente está publicado en GitHub</a>: puedes leer qué hace el programa.", "<a1>The source code is published on GitHub</a>: you can read what the program does.", "<a1>O código-fonte está publicado no GitHub</a>: você pode ler o que o programa faz.", "<a1>Le code source est publié sur GitHub</a> : vous pouvez lire ce que fait le programme.", "<a1>Il codice sorgente è pubblicato su GitHub</a>: puoi leggere cosa fa il programma.", "<a1>Der Quellcode ist auf GitHub veröffentlicht</a>: Du kannst nachlesen, was das Programm macht."],
+["YTLoader se empaqueta con PyInstaller y aún no tiene firma digital, así que algún antivirus puede marcarlo por error (<i>falso positivo</i>). Si ves una alerta, <a1>cuéntanoslo</a> y revisa el informe de VirusTotal.", "YTLoader is packaged with PyInstaller and has no recognized digital signature yet, so some antivirus may flag it by mistake (<i>false positive</i>). If you see an alert, <a1>tell us</a> and check the VirusTotal report.", "O YTLoader é empacotado com PyInstaller e ainda não tem assinatura digital reconhecida, então algum antivírus pode marcá-lo por engano (<i>falso positivo</i>). Se vir um alerta, <a1>conte para nós</a> e confira o relatório do VirusTotal.", "YTLoader est empaqueté avec PyInstaller et n'a pas encore de signature numérique reconnue : un antivirus peut donc le signaler par erreur (<i>faux positif</i>). En cas d'alerte, <a1>dites-le-nous</a> et consultez le rapport VirusTotal.", "YTLoader è impacchettato con PyInstaller e non ha ancora una firma digitale riconosciuta, quindi qualche antivirus può segnalarlo per errore (<i>falso positivo</i>). Se vedi un avviso, <a1>faccelo sapere</a> e controlla il rapporto di VirusTotal.", "YTLoader wird mit PyInstaller gepackt und hat noch keine anerkannte digitale Signatur, daher kann ein Virenscanner fälschlich anschlagen (<i>Fehlalarm</i>). Wenn du eine Warnung siehst, <a1>sag uns Bescheid</a> und schau in den VirusTotal-Bericht."],
+["<b>Instalar en Linux:</b> descomprime con <code>tar -xzf archivo.tar.gz</code>, entra en la carpeta y ejecuta <code>./YTLoader</code> (o <code>./instalar.sh</code> para añadirlo al menú de aplicaciones, sin sudo). Necesita un entorno gráfico. La variante «Arch» se compila en Arch Linux; la «Ubuntu» vale para la mayoría de distribuciones. Comprueba el archivo con el <code>.sha256</code> de la release: <code>sha256sum -c archivo.tar.gz.sha256</code>.", "<b>Installing on Linux:</b> extract with <code>tar -xzf file.tar.gz</code>, enter the folder and run <code>./YTLoader</code> (or <code>./instalar.sh</code> to add it to the applications menu, no sudo). It needs a graphical desktop. The “Arch” build is made on Arch Linux; the “Ubuntu” one works on most distributions. Check the file with the release's <code>.sha256</code>: <code>sha256sum -c file.tar.gz.sha256</code>.", "<b>Instalar no Linux:</b> descompacte com <code>tar -xzf arquivo.tar.gz</code>, entre na pasta e execute <code>./YTLoader</code> (ou <code>./instalar.sh</code> para adicioná-lo ao menu de aplicativos, sem sudo). Precisa de um ambiente gráfico. A variante “Arch” é compilada no Arch Linux; a “Ubuntu” serve para a maioria das distribuições. Confira o arquivo com o <code>.sha256</code> da release: <code>sha256sum -c arquivo.tar.gz.sha256</code>.", "<b>Installer sous Linux :</b> décompressez avec <code>tar -xzf fichier.tar.gz</code>, entrez dans le dossier et lancez <code>./YTLoader</code> (ou <code>./instalar.sh</code> pour l'ajouter au menu des applications, sans sudo). Un environnement graphique est nécessaire. La variante « Arch » est compilée sous Arch Linux ; la variante « Ubuntu » convient à la plupart des distributions. Vérifiez le fichier avec le <code>.sha256</code> de la release : <code>sha256sum -c fichier.tar.gz.sha256</code>.", "<b>Installare su Linux:</b> estrai con <code>tar -xzf file.tar.gz</code>, entra nella cartella ed esegui <code>./YTLoader</code> (o <code>./instalar.sh</code> per aggiungerlo al menu delle applicazioni, senza sudo). Serve un ambiente grafico. La variante «Arch» è compilata su Arch Linux; quella «Ubuntu» va bene per la maggior parte delle distribuzioni. Verifica il file con lo <code>.sha256</code> della release: <code>sha256sum -c file.tar.gz.sha256</code>.", "<b>Unter Linux installieren:</b> Entpacke mit <code>tar -xzf datei.tar.gz</code>, wechsle in den Ordner und starte <code>./YTLoader</code> (oder <code>./instalar.sh</code>, um es ohne sudo ins Anwendungsmenü aufzunehmen). Eine grafische Oberfläche ist nötig. Die Variante „Arch“ wird unter Arch Linux gebaut, „Ubuntu“ passt für die meisten Distributionen. Prüfe die Datei mit der <code>.sha256</code> aus dem Release: <code>sha256sum -c datei.tar.gz.sha256</code>."],
+["<b>macOS (experimental):</b> la versión para Mac se compila automáticamente y <b>no está firmada ni notarizada por Apple, ni se ha probado en todos los Mac</b>. Elige «Apple Silicon» si tu Mac es de 2020 en adelante (M1 o posterior) o «Intel» si es anterior. Descomprime el <code>.zip</code> y haz doble clic en <code>Abrir YTLoader.command</code>; si macOS lo bloquea, usa clic derecho → Abrir, o Ajustes del Sistema → Privacidad y seguridad → «Abrir de todos modos». Si algo falla, <a1>cuéntanoslo</a> con tu versión de macOS y el <code>error_log.txt</code>.", "<b>macOS (experimental):</b> the Mac version is built automatically and is <b>not signed or notarized by Apple, nor tested on every Mac</b>. Choose “Apple Silicon” if your Mac is from late 2020 onwards (M1 or later) or “Intel” if it is older. Unzip the <code>.zip</code> and double-click <code>Abrir YTLoader.command</code>; if macOS blocks it, use right click → Open, or System Settings → Privacy & Security → “Open Anyway”. If something fails, <a1>tell us</a> your macOS version and send the <code>error_log.txt</code>.", "<b>macOS (experimental):</b> a versão para Mac é compilada automaticamente e <b>não é assinada nem autenticada pela Apple, nem foi testada em todos os Macs</b>. Escolha “Apple Silicon” se o seu Mac é de 2020 em diante (M1 ou posterior) ou “Intel” se for anterior. Descompacte o <code>.zip</code> e dê dois cliques em <code>Abrir YTLoader.command</code>; se o macOS bloquear, use clique direito → Abrir, ou Ajustes do Sistema → Privacidade e Segurança → “Abrir Mesmo Assim”. Se algo falhar, <a1>conte para nós</a> com a sua versão do macOS e o <code>error_log.txt</code>.", "<b>macOS (expérimental) :</b> la version Mac est compilée automatiquement et <b>n'est ni signée ni notarisée par Apple, ni testée sur tous les Mac</b>. Choisissez « Apple Silicon » si votre Mac date de fin 2020 ou après (M1 ou ultérieur), ou « Intel » s'il est plus ancien. Décompressez le <code>.zip</code> et double-cliquez sur <code>Abrir YTLoader.command</code> ; si macOS le bloque, faites clic droit → Ouvrir, ou Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ». En cas de problème, <a1>dites-le-nous</a> avec votre version de macOS et le <code>error_log.txt</code>.", "<b>macOS (sperimentale):</b> la versione per Mac è compilata automaticamente e <b>non è firmata né autenticata da Apple, né è stata provata su tutti i Mac</b>. Scegli «Apple Silicon» se il tuo Mac è dal 2020 in poi (M1 o successivo) o «Intel» se è precedente. Estrai lo <code>.zip</code> e fai doppio clic su <code>Abrir YTLoader.command</code>; se macOS lo blocca, usa clic destro → Apri, o Impostazioni di Sistema → Privacy e sicurezza → «Apri comunque». Se qualcosa non va, <a1>faccelo sapere</a> con la tua versione di macOS e l'<code>error_log.txt</code>.", "<b>macOS (experimentell):</b> Die Mac-Version wird automatisch gebaut und ist <b>weder von Apple signiert oder notarisiert noch auf allen Macs getestet</b>. Wähle „Apple Silicon“, wenn dein Mac von Ende 2020 oder neuer ist (M1 oder neuer), sonst „Intel“. Entpacke die <code>.zip</code> und doppelklicke auf <code>Abrir YTLoader.command</code>; blockiert macOS das, nutze Rechtsklick → Öffnen oder Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“. Wenn etwas nicht klappt, <a1>sag uns Bescheid</a>, mit deiner macOS-Version und der <code>error_log.txt</code>."],
+["<b>Novedades de la 1.4.0:</b> al pasar al modo oscuro, <b>YTLBOT y YTLBETTY se ponen COOL</b>. Nuevo <b>editor de carátulas</b> para cambiar la imagen o el tamaño, y la opción de guardar la miniatura completa del video. <b>La IA es opcional</b>: el instalador pregunta si quieres el chat y los subtítulos con IA, y luego se cambian en Ver → ✨ Funciones con IA. Además, arranque más rápido, «Aplicar formato y destino actuales» en la vista JDownloader y corregido el aviso falso de actualización en Windows. El cortador de clips ya no viene. Linux y macOS siguen <b>sin probar</b> en equipos reales.", "<b>What's new in 1.4.0:</b> in dark mode, <b>YTLBOT and YTLBETTY turn COOL</b>. New <b>cover art editor</b> to change the image or its size, plus the option to keep the full video thumbnail. <b>AI is optional</b>: the installer asks whether you want the AI chat and subtitles, and you can change it later in the View menu → ✨ AI features. Also: faster startup, “Apply current format and destination” in the JDownloader view, and a fix for the false update notice on Windows. The clip cutter is no longer included. Linux and macOS are still <b>untested</b> on real computers.", "<b>Novidades da 1.4.0:</b> ao passar para o modo escuro, <b>YTLBOT e YTLBETTY ficam COOL</b>. Novo <b>editor de capas</b> para mudar a imagem ou o tamanho, e a opção de guardar a miniatura completa do vídeo. <b>A IA é opcional</b>: o instalador pergunta se você quer o chat e as legendas com IA, e depois dá para mudar no menu Ver → ✨ Funções com IA. Além disso: início mais rápido, “Aplicar formato e destino atuais” na visualização JDownloader e correção do aviso falso de atualização no Windows. O cortador de clipes não vem mais. Linux e macOS continuam <b>sem teste</b> em computadores reais.", "<b>Nouveautés de la 1.4.0 :</b> en mode sombre, <b>YTLBOT et YTLBETTY deviennent COOL</b>. Nouvel <b>éditeur de pochettes</b> pour changer l'image ou sa taille, et option pour garder la miniature complète de la vidéo. <b>L'IA est facultative</b> : l'installateur demande si vous voulez le chat et les sous-titres par IA, modifiables ensuite dans le menu Affichage → ✨ Fonctions IA. Et aussi : démarrage plus rapide, « Appliquer le format et la destination actuels » dans la vue JDownloader et correction de la fausse alerte de mise à jour sous Windows. Le découpeur de clips n'est plus inclus. Linux et macOS restent <b>non testés</b> sur de vrais ordinateurs.", "<b>Novità della 1.4.0:</b> passando alla modalità scura, <b>YTLBOT e YTLBETTY diventano COOL</b>. Nuovo <b>editor di copertine</b> per cambiare l'immagine o la dimensione, e l'opzione di conservare la miniatura completa del video. <b>L'IA è facoltativa</b>: l'installer chiede se vuoi la chat e i sottotitoli con IA, poi si cambiano nel menu Visualizza → ✨ Funzioni IA. Inoltre: avvio più rapido, «Applica formato e destinazione attuali» nella vista JDownloader e corretto il falso avviso di aggiornamento su Windows. Il tagliaclip non è più incluso. Linux e macOS restano <b>non provati</b> su computer reali.", "<b>Neu in 1.4.0:</b> Im Dunkelmodus werden <b>YTLBOT und YTLBETTY COOL</b>. Neuer <b>Cover-Editor</b>, um Bild oder Größe zu ändern, und die Option, das vollständige Video-Vorschaubild zu behalten. <b>KI ist optional</b>: Der Installer fragt, ob du Chat und Untertitel mit KI möchtest; später änderst du das im Menü Ansicht → ✨ KI-Funktionen. Außerdem: schnellerer Start, „Aktuelles Format und Ziel anwenden“ in der JDownloader-Ansicht und eine Korrektur für den falschen Update-Hinweis unter Windows. Der Clip-Schneider ist nicht mehr dabei. Linux und macOS sind weiterhin <b>nicht</b> auf echten Computern getestet."],
+["Notas en español:", "Notes in Spanish:", "Notas em espanhol:", "Notes en espagnol :", "Note in spagnolo:", "Hinweise auf Spanisch:"],
+["Qué puede hacer", "What it can do", "O que ele faz", "Ce qu'il sait faire", "Cosa può fare", "Was es kann"],
+["Basado en yt-dlp y ffmpeg, hecho en Python y Tkinter.", "Based on yt-dlp and ffmpeg, made with Python and Tkinter.", "Baseado em yt-dlp e ffmpeg, feito em Python e Tkinter.", "Basé sur yt-dlp et ffmpeg, réalisé en Python et Tkinter.", "Basato su yt-dlp e ffmpeg, fatto in Python e Tkinter.", "Basiert auf yt-dlp und ffmpeg, geschrieben in Python und Tkinter."],
+["Música y video", "Music and video", "Música e vídeo", "Musique et vidéo", "Musica e video", "Musik und Video"],
+["Apartados separados, con miniatura, título, tamaño y duración antes de descargar.", "Separate sections, with thumbnail, title, size and length before you download.", "Seções separadas, com miniatura, título, tamanho e duração antes de baixar.", "Des sections séparées, avec miniature, titre, taille et durée avant de télécharger.", "Sezioni separate, con miniatura, titolo, dimensione e durata prima di scaricare.", "Getrennte Bereiche mit Vorschaubild, Titel, Größe und Dauer vor dem Download."],
+["Dos motores", "Two engines", "Dois motores", "Deux moteurs", "Due motori", "Zwei Engines"],
+["El clásico (yt-dlp.exe) o ytl-mds (experimental), que verifica cada archivo y escribe etiquetas y carátula.", "The classic one (yt-dlp.exe) or ytl-mds (experimental), which verifies every file and writes tags and cover art.", "O clássico (yt-dlp.exe) ou o ytl-mds (experimental), que verifica cada arquivo e grava etiquetas e capa.", "Le classique (yt-dlp.exe) ou ytl-mds (expérimental), qui vérifie chaque fichier et écrit les tags et la pochette.", "Il classico (yt-dlp.exe) o ytl-mds (sperimentale), che verifica ogni file e scrive tag e copertina.", "Die klassische (yt-dlp.exe) oder ytl-mds (experimentell), die jede Datei prüft und Tags und Cover schreibt."],
+["Hasta 4K", "Up to 4K", "Até 4K", "Jusqu'à 4K", "Fino a 4K", "Bis zu 4K"],
+["De 360p a 2160p. El 4K es experimental y funciona mejor en MKV o WEBM.", "From 360p to 2160p. 4K is experimental and works best in MKV or WEBM.", "De 360p a 2160p. O 4K é experimental e funciona melhor em MKV ou WEBM.", "De 360p à 2160p. La 4K est expérimentale et marche mieux en MKV ou WEBM.", "Da 360p a 2160p. Il 4K è sperimentale e funziona meglio in MKV o WEBM.", "Von 360p bis 2160p. 4K ist experimentell und klappt am besten in MKV oder WEBM."],
+["Playlists como carpetas", "Playlists as folders", "Playlists como pastas", "Playlists en dossiers", "Playlist come cartelle", "Playlists als Ordner"],
+["Se guardan en una subcarpeta con el nombre de la lista y con álbum y número de pista.", "Saved in a subfolder named after the list, with album and track number.", "São salvas em uma subpasta com o nome da lista, com álbum e número da faixa.", "Enregistrées dans un sous-dossier au nom de la liste, avec album et numéro de piste.", "Salvate in una sottocartella con il nome della lista, con album e numero di traccia.", "Gespeichert in einem Unterordner mit dem Namen der Liste, samt Album und Titelnummer."],
+["Pausa y reanuda", "Pause and resume", "Pause e retome", "Pause et reprise", "Pausa e riprendi", "Pausieren und fortsetzen"],
+["Continúa desde donde se quedó, o cancela y borra los parciales.", "Continues where it left off, or cancels and deletes the partial files.", "Continua de onde parou, ou cancela e apaga os arquivos parciais.", "Reprend là où il s'était arrêté, ou annule et supprime les fichiers partiels.", "Continua da dove si era fermato, o annulla e cancella i file parziali.", "Macht dort weiter, wo es aufgehört hat, oder bricht ab und löscht die Teildateien."],
+["Editor de carátulas", "Cover art editor", "Editor de capas", "Éditeur de pochettes", "Editor di copertine", "Cover-Editor"],
+["Cambia la imagen o el tamaño de la carátula de tus canciones, o usa la miniatura completa del video.", "Change the image or size of your songs' cover art, or use the full video thumbnail.", "Mude a imagem ou o tamanho da capa das suas músicas, ou use a miniatura completa do vídeo.", "Changez l'image ou la taille de la pochette de vos chansons, ou utilisez la miniature complète de la vidéo.", "Cambia l'immagine o la dimensione della copertina delle tue canzoni, o usa la miniatura completa del video.", "Ändere Bild oder Größe der Cover deiner Songs oder nutze das vollständige Video-Vorschaubild."],
+["Seguridad", "Security", "Segurança", "Sécurité", "Sicurezza", "Sicherheit"],
+["Escaneo de cada descarga con Windows Defender y bloqueo de contenido para adultos.", "Every download scanned with Windows Defender, and adult content blocked.", "Verificação de cada download com o Windows Defender e bloqueio de conteúdo adulto.", "Analyse de chaque téléchargement avec Windows Defender et blocage du contenu pour adultes.", "Scansione di ogni download con Windows Defender e blocco dei contenuti per adulti.", "Jeder Download wird mit Windows Defender geprüft, Inhalte für Erwachsene werden blockiert."],
+["Temas de la comunidad", "Community themes", "Temas da comunidade", "Thèmes de la communauté", "Temi della community", "Themes der Community"],
+["Crea tu tema con el creador (colores y fuente), compártelo como archivo <code>.ytltema</code> e importa los de otros. Solo llevan datos, nunca código.", "Make your theme with the creator (colors and font), share it as a <code>.ytltema</code> file and import other people's. They only carry data, never code.", "Crie seu tema com o criador (cores e fonte), compartilhe-o como arquivo <code>.ytltema</code> e importe os de outros. Só levam dados, nunca código.", "Créez votre thème avec l'outil intégré (couleurs et police), partagez-le en fichier <code>.ytltema</code> et importez ceux des autres. Ils ne contiennent que des données, jamais de code.", "Crea il tuo tema con il creatore (colori e carattere), condividilo come file <code>.ytltema</code> e importa quelli degli altri. Contengono solo dati, mai codice.", "Erstelle dein Theme mit dem Editor (Farben und Schrift), teile es als <code>.ytltema</code>-Datei und importiere die von anderen. Sie enthalten nur Daten, nie Code."],
+["Listas .ytl", ".ytl lists", "Listas .ytl", "Listes .ytl", "Liste .ytl", ".ytl-Listen"],
+["Guarda una lista de descargas como <code>musica-cristiana.ytl</code>, pásasela a un amigo e impórtala: se crea la carpeta y queda lista para descargar.", "Save a download list as <code>musica-cristiana.ytl</code>, pass it to a friend and import it: the folder is created and it's ready to download.", "Salve uma lista de downloads como <code>musica-cristiana.ytl</code>, passe para um amigo e importe: a pasta é criada e fica pronta para baixar.", "Enregistrez une liste de téléchargements comme <code>musica-cristiana.ytl</code>, donnez-la à un ami et importez-la : le dossier est créé et tout est prêt à télécharger.", "Salva una lista di download come <code>musica-cristiana.ytl</code>, passala a un amico e importala: la cartella viene creata ed è pronta da scaricare.", "Speichere eine Download-Liste als <code>musica-cristiana.ytl</code>, gib sie weiter und importiere sie: Der Ordner wird angelegt und alles ist bereit zum Herunterladen."],
+["Windows y Linux", "Windows and Linux", "Windows e Linux", "Windows et Linux", "Windows e Linux", "Windows und Linux"],
+["Instaladores para Windows de 64 y 32 bits, y paquetes para Linux de 64 y 32 bits (también para Arch).", "Installers for 64 and 32-bit Windows, and packages for 64 and 32-bit Linux (Arch too).", "Instaladores para Windows de 64 e 32 bits, e pacotes para Linux de 64 e 32 bits (também para Arch).", "Installateurs pour Windows 64 et 32 bits, et paquets pour Linux 64 et 32 bits (Arch aussi).", "Installer per Windows a 64 e 32 bit, e pacchetti per Linux a 64 e 32 bit (anche per Arch).", "Installer für Windows mit 64 und 32 Bit und Pakete für Linux mit 64 und 32 Bit (auch für Arch)."],
+["Tu estilo", "Your style", "Seu estilo", "Votre style", "Il tuo stile", "Dein Stil"],
+["Modo claro y oscuro, varios temas y una vista al estilo JDownloader 2.", "Light and dark mode, several themes and a JDownloader 2-style view.", "Modo claro e escuro, vários temas e uma visualização no estilo JDownloader 2.", "Modes clair et sombre, plusieurs thèmes et une vue façon JDownloader 2.", "Modalità chiara e scura, vari temi e una vista in stile JDownloader 2.", "Hell- und Dunkelmodus, mehrere Themes und eine Ansicht im Stil von JDownloader 2."],
+["Instalación en 3 pasos", "Install in 3 steps", "Instalação em 3 passos", "Installation en 3 étapes", "Installazione in 3 passi", "Installation in 3 Schritten"],
+["No necesitas permisos de administrador.", "You don't need administrator rights.", "Você não precisa de permissões de administrador.", "Aucun droit d'administrateur nécessaire.", "Non servono permessi di amministratore.", "Du brauchst keine Administratorrechte."],
+["<b>Descarga el instalador</b> de tu Windows (arriba).", "<b>Download the installer</b> for your Windows (above).", "<b>Baixe o instalador</b> do seu Windows (acima).", "<b>Téléchargez l'installateur</b> pour votre Windows (ci-dessus).", "<b>Scarica l'installer</b> per il tuo Windows (sopra).", "<b>Lade den Installer</b> für dein Windows herunter (oben)."],
+["<b>Ábrelo y sigue el asistente.</b> Se instala para tu usuario en <code>%LOCALAPPDATA%\\Programs\\YTLoader</code>.", "<b>Open it and follow the wizard.</b> It installs for your user in <code>%LOCALAPPDATA%\\Programs\\YTLoader</code>.", "<b>Abra-o e siga o assistente.</b> Ele é instalado para o seu usuário em <code>%LOCALAPPDATA%\\Programs\\YTLoader</code>.", "<b>Ouvrez-le et suivez l'assistant.</b> Il s'installe pour votre utilisateur dans <code>%LOCALAPPDATA%\\Programs\\YTLoader</code>.", "<b>Aprilo e segui la procedura guidata.</b> Si installa per il tuo utente in <code>%LOCALAPPDATA%\\Programs\\YTLoader</code>.", "<b>Öffne ihn und folge dem Assistenten.</b> Installiert wird für deinen Benutzer unter <code>%LOCALAPPDATA%\\Programs\\YTLoader</code>."],
+["<b>Abre YTLoader</b> desde el escritorio o el menú Inicio, pega un enlace y pulsa descargar.", "<b>Open YTLoader</b> from the desktop or Start menu, paste a link and press download.", "<b>Abra o YTLoader</b> pela área de trabalho ou pelo menu Iniciar, cole um link e clique em baixar.", "<b>Ouvrez YTLoader</b> depuis le bureau ou le menu Démarrer, collez un lien et cliquez sur télécharger.", "<b>Apri YTLoader</b> dal desktop o dal menu Start, incolla un link e premi scarica.", "<b>Öffne YTLoader</b> über den Desktop oder das Startmenü, füge einen Link ein und klicke auf Herunterladen."],
+["Hecho con Python y Tkinter por", "Made with Python and Tkinter by", "Feito com Python e Tkinter por", "Réalisé avec Python et Tkinter par", "Fatto con Python e Tkinter da", "Mit Python und Tkinter gemacht von"],
+["Reportar un error", "Report a bug", "Relatar um erro", "Signaler un bug", "Segnala un errore", "Fehler melden"],
+["Usa esta herramienta solo para contenido que tengas derecho a descargar. Respeta los términos de servicio de cada plataforma y las leyes de derechos de autor de tu país.", "Use this tool only for content you have the right to download. Respect each platform's terms of service and your country's copyright laws.", "Use esta ferramenta apenas para conteúdo que você tem direito de baixar. Respeite os termos de serviço de cada plataforma e as leis de direitos autorais do seu país.", "N'utilisez cet outil que pour des contenus que vous avez le droit de télécharger. Respectez les conditions d'utilisation de chaque plateforme et les lois sur le droit d'auteur de votre pays.", "Usa questo strumento solo per contenuti che hai il diritto di scaricare. Rispetta i termini di servizio di ogni piattaforma e le leggi sul diritto d'autore del tuo Paese.", "Nutze dieses Werkzeug nur für Inhalte, die du herunterladen darfst. Beachte die Nutzungsbedingungen der jeweiligen Plattform und das Urheberrecht deines Landes."]
+  ]
+};
+</script>
+<script>
+(function () {
+  "use strict";
+  var D = window.IDIOMAS_WEB || { codigos: ["es"], nombres: ["Español"], filas: [] }, tabla = {}, n = 0;
+  D.filas.forEach(function (f) { tabla[f[0]] = f; });
+  // Traduce un texto en español; {0}, {1}… se cambian por los datos. Sin traducción, se queda en español.
+  window.T = function (texto) {
+    var datos = arguments, f = tabla[texto];
+    return ((f && f[n]) || texto).replace(/\{(\d)\}/g, function (todo, i) { return datos[+i + 1] == null ? todo : datos[+i + 1]; });
+  };
+  function elegido() {
+    var c = (/[?&]lang=([a-z]{2})/.exec(location.search) || [])[1];
+    try { c = c || localStorage.getItem("ytl_idioma"); } catch (e) {}
+    if (D.codigos.indexOf(c) >= 0) return c;
+    var l = navigator.languages || [navigator.language || "es"];
+    for (var i = 0; i < l.length; i++) { c = String(l[i]).slice(0, 2).toLowerCase(); if (D.codigos.indexOf(c) >= 0) return c; }
+    return D.codigos.indexOf("en") >= 0 ? "en" : "es";
+  }
+  // Apunta una sola vez los textos fijos que tienen traducción (elementos enteros y atributos)
+  var fijos = [], ATR = ["aria-label", "title", "alt"];
+  function mirar(e) {
+    ATR.forEach(function (a) { var v = e.getAttribute(a); if (v && tabla[v]) fijos.push(function () { e.setAttribute(a, T(v)); }); });
+    if (/^(script|style|svg|video|select|noscript)$/i.test(e.tagName)) return;
+    var etiquetas = [], clave = e.innerHTML.trim().replace(/\s+/g, " ").replace(/&amp;/g, "&").replace(/<(\w+) [^>]*>/g, function (todo, t) { etiquetas.push(todo); return "<" + t + etiquetas.length + ">"; });
+    if (tabla[clave]) {
+      fijos.push(function () { e.innerHTML = T(clave).replace(/<(?:a|code)(\d)>/g, function (todo, i) { return etiquetas[i - 1]; }); });
+      return;
+    }
+    [].forEach.call(e.children, mirar);
+  }
+  [].forEach.call(document.querySelectorAll("header.barra, main, footer"), mirar);
+  var titulo = document.title, sel = document.getElementById("selIdioma");
+  function poner(c) {
+    n = Math.max(0, D.codigos.indexOf(c)); sel.value = D.codigos[n];
+    document.documentElement.lang = D.codigos[n]; document.title = T(titulo);
+    fijos.forEach(function (f) { f(); });
+    document.dispatchEvent(new Event("idioma"));               // avisa a los demás scripts de la página
+  }
+  D.codigos.forEach(function (c, i) { var o = document.createElement("option"); o.value = c; o.textContent = D.nombres[i]; o.lang = c; sel.appendChild(o); });
+  sel.addEventListener("change", function () { try { localStorage.setItem("ytl_idioma", sel.value); } catch (e) {} poner(sel.value); });
+  poner(elegido());
+  document.addEventListener("DOMContentLoaded", function () {   // el arbolito navideño está más abajo en la página
+    var antes = fijos.length; [].forEach.call(document.querySelectorAll(".nav-arbol"), mirar);
+    fijos.slice(antes).forEach(function (f) { f(); });
+  });
+})();
+</script>
 <script>
 (function () {
   "use strict";
@@ -536,7 +706,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var estado = { arq: "x64", so: "windows", sistemaConocido: true, version: 0 };
 
-  function formatoMB(bytes) { return (bytes / 1048576).toFixed(1).replace(".", ",") + " MB"; }
+  function formatoMB(bytes) { var x = (bytes / 1048576).toFixed(1); return (document.documentElement.lang === "en" ? x : x.replace(".", ",")) + " MB"; }
   function el(tag, clase, texto) {
     var e = document.createElement(tag);
     if (clase) { e.className = clase; }
@@ -554,37 +724,37 @@
 
   function tarjeta(a, esReco) {
     var t = el("article", "tarjeta" + (esReco ? " recomendada" : ""));
-    t.appendChild(el("span", "insignia", "Recomendado para tu equipo"));
-    t.appendChild(el("h3", null, a.titulo));
+    t.appendChild(el("span", "insignia", T("Recomendado para tu equipo")));
+    t.appendChild(el("h3", null, T(a.titulo)));
     t.appendChild(el("p", "meta", "v" + versionActual().v + (a.bytes ? " · " + formatoMB(a.bytes) : "")));
     var ul = el("ul");
-    a.puntos.forEach(function (p) { ul.appendChild(el("li", null, p)); });
+    a.puntos.forEach(function (p) { ul.appendChild(el("li", null, T(p))); });
     t.appendChild(ul);
     var h = el("div", "hash");
     h.appendChild(el("b", null, "SHA-256"));
     if (a.sha) {
       h.appendChild(el("span", "sha", a.sha));
       h.appendChild(document.createElement("br"));
-      var c = el("button", "copiar", "Copiar"); c.type = "button"; h.appendChild(c);
+      var c = el("button", "copiar", T("Copiar")); c.type = "button"; h.appendChild(c);
     } else {
-      h.appendChild(el("span", null, "Se publica junto al archivo en la release (.sha256)."));
+      h.appendChild(el("span", null, T("Se publica junto al archivo en la release (.sha256).")));
     }
     t.appendChild(h);
     if (a.pronto) {  // el archivo aún no está publicado en la release: sin enlace para no dar un 404
-      var pr = el("span", "boton secundario", "Próximamente");
+      var pr = el("span", "boton secundario", T("Próximamente"));
       pr.setAttribute("aria-disabled", "true"); pr.style.pointerEvents = "none"; pr.style.opacity = ".75";
       t.appendChild(pr);
       return t;
     }
     // Comprobación en VirusTotal: con el SHA-256 se abre el informe del archivo (si ya se analizó); sin él, la página para subirlo
-    var vt = el("a", "verificar", "🛡 Comprobar en VirusTotal");
+    var vt = el("a", "verificar", T("🛡 Comprobar en VirusTotal"));
     vt.href = a.sha ? "https://www.virustotal.com/gui/file/" + a.sha : "https://www.virustotal.com/gui/home/upload";
     vt.target = "_blank"; vt.rel = "noopener";
-    vt.title = a.sha ? "Abre el informe de este archivo en VirusTotal" : "Descarga el archivo y súbelo a VirusTotal para analizarlo";
+    vt.title = T(a.sha ? "Abre el informe de este archivo en VirusTotal" : "Descarga el archivo y súbelo a VirusTotal para analizarlo");
     t.appendChild(vt);
     var enlace = el("a", "boton enlace-descarga", a.so === "macos"
-      ? "Descargar para " + (a.arq === "arm64" ? "Apple Silicon" : "Intel")
-      : "Descargar " + (a.arq === "x64" ? "64" : "32") + " bits");
+      ? T("Descargar para {0}", a.arq === "arm64" ? "Apple Silicon" : "Intel")
+      : T("Descargar {0} bits", a.arq === "x64" ? "64" : "32"));
     enlace.href = BASE + (a.etiqueta || "v" + versionActual().v) + "/" + a.nombre;
     t.appendChild(enlace);
     return t;
@@ -596,14 +766,15 @@
     cont.textContent = "";
     if (!lista.length) {
       var nombreSo = NOMBRE_SO[estado.so];
-      cont.appendChild(el("div", "vacio", "La versión " + v.v + " no tiene versión para " + nombreSo + ". Elige la " + VERSIONES[0].v + " o una posterior."));
+      cont.appendChild(el("div", "vacio", T("La versión {0} no tiene versión para {1}. Elige la {2} o una posterior.", v.v, nombreSo, VERSIONES[0].v)));
     }
     lista.forEach(function (a) { cont.appendChild(tarjeta(a, a === reco)); });
 
     Array.prototype.forEach.call(document.querySelectorAll(".so-boton"), function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-so") === estado.so ? "true" : "false");
     });
-    $("notasVersion").innerHTML = v.notas;
+    var notas = T(v.notas), sinTraducir = notas === v.notas && document.documentElement.lang !== "es";
+    $("notasVersion").innerHTML = (sinTraducir ? "<i>" + T("Notas en español:") + "</i> " : "") + notas;
     $("avisoWindows").style.display = estado.so === "windows" ? "block" : "none";
     $("avisoLinux").style.display = estado.so === "linux" ? "block" : "none";
     $("avisoMac").style.display = estado.so === "macos" ? "block" : "none";
@@ -615,17 +786,17 @@
     var principal = reco || lista[0], boton = $("botonPrincipal");
     if (principal && principal.pronto) {
       boton.href = "#descargas";
-      $("textoBotonPrincipal").textContent = "Linux " + v.v + ": próximamente";
+      $("textoBotonPrincipal").textContent = T("Linux {0}: próximamente", v.v);
     } else if (principal) {
       boton.href = BASE + (principal.etiqueta || "v" + v.v) + "/" + principal.nombre;
       $("textoBotonPrincipal").textContent = estado.so === "macos"
-        ? "Descargar " + v.v + " para macOS (" + (principal.arq === "arm64" ? "Apple Silicon" : "Intel") + ", experimental)"
-        : "Descargar " + v.v + " para " + NOMBRE_SO[estado.so] + " (" + (principal.arq === "x64" ? "64" : "32") + " bits)";
+        ? T("Descargar {0} para macOS ({1}, experimental)", v.v, principal.arq === "arm64" ? "Apple Silicon" : "Intel")
+        : T("Descargar {0} para {1} ({2} bits)", v.v, NOMBRE_SO[estado.so], principal.arq === "x64" ? "64" : "32");
     } else {
       boton.href = "#descargas";
-      $("textoBotonPrincipal").textContent = "Elegir versión";
+      $("textoBotonPrincipal").textContent = T("Elegir versión");
     }
-    $("detalleHero").textContent = "Versión " + v.v + " · " + (estado.so === "linux" ? "Linux" : estado.so === "macos" ? "macOS (experimental)" : "Windows 10 y 11") + " · gratis";
+    $("detalleHero").textContent = T("Versión {0} · {1} · gratis", v.v, T(estado.so === "linux" ? "Linux" : estado.so === "macos" ? "macOS (experimental)" : "Windows 10 y 11"));
   }
 
   // 1) Versiones en el desplegable
@@ -633,9 +804,10 @@
   VERSIONES.forEach(function (v, i) {
     var o = document.createElement("option");
     o.value = String(i);
-    o.textContent = v.v + (i === 0 ? " (última)" : "");
+    o.textContent = i === 0 ? T("{0} (última)", v.v) : v.v;
     sel.appendChild(o);
   });
+  document.addEventListener("idioma", function () { sel.options[0].textContent = T("{0} (última)", VERSIONES[0].v); pintar(); });
   sel.addEventListener("change", function () { estado.version = parseInt(sel.value, 10) || 0; pintar(); });
   Array.prototype.forEach.call(document.querySelectorAll(".so-boton"), function (b) {
     b.addEventListener("click", function () { estado.so = b.getAttribute("data-so"); pintar(); });
@@ -661,7 +833,7 @@
     var b = ev.target;
     if (!b.classList || !b.classList.contains("copiar")) { return; }
     var texto = b.parentNode.querySelector(".sha").textContent;
-    var listo = function () { b.textContent = "¡Copiado!"; setTimeout(function () { b.textContent = "Copiar"; }, 1800); };
+    var listo = function () { b.textContent = T("¡Copiado!"); setTimeout(function () { b.textContent = T("Copiar"); }, 1800); };
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(texto).then(listo, function () {}); }
   });
 
@@ -853,11 +1025,12 @@
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
     sonando = !sonando;
     boton.setAttribute("aria-pressed", String(sonando));
-    boton.textContent = sonando ? "🔕 Parar" : "🔔 Villancicos";
+    boton.textContent = T(sonando ? "🔕 Parar" : "🔔 Villancicos");
     saltar.hidden = rotulo.hidden = !sonando;
     if (sonando) { ctx.resume(); tocar(); } else { callar(); }
   });
   saltar.addEventListener("click", function () { if (sonando) tocar(); });
+  document.addEventListener("idioma", function () { if (sonando) boton.textContent = T("🔕 Parar"); });
 })();
 </script>
 <!-- ===== Día de los Inocentes (28 de diciembre, según el reloj del equipo): «YTLoader PRO», cola falsa y rickroll.
@@ -1124,13 +1297,18 @@
 
   // Cuenta regresiva con el reloj del visitante. Fase 1: a Navidad; 2: es Navidad; 3: a Año Nuevo; 4: es Año Nuevo
   var cu = document.getElementById("cuenta"), rotulo = document.getElementById("cuentaRotulo"), reloj = document.getElementById("cuentaReloj"), cifras = reloj.querySelectorAll("b"), fase = -1;
+  function rotular() {
+    var a = new Date().getFullYear();
+    rotulo.textContent = ["", T("🎄 Faltan para Navidad"), T("¡Feliz Navidad!"), T("🎆 Faltan para el {0}", a + 1), T("¡Feliz {0}!", a)][Math.max(0, fase)];
+  }
+  document.addEventListener("idioma", rotular);
   function contar() {
     var h = new Date(), a = h.getFullYear(), m = h.getMonth(), d = h.getDate();
     var f = m === 11 ? (d < 25 ? 1 : d === 25 ? 2 : 3) : m === 0 && d === 1 ? 4 : 0;
     if (f !== fase) {
       if (fase === 1 || fase === 3) { lluvia = t + 14; sig = t; }            // acaba de llegar a cero
       fase = f; cu.hidden = !f; reloj.hidden = f === 2 || f === 4; cu.classList.toggle("llego", f === 2 || f === 4);
-      rotulo.textContent = ["", "🎄 Faltan para Navidad", "¡Feliz Navidad!", "🎆 Faltan para el " + (a + 1), "¡Feliz " + a + "!"][f];
+      rotular();
     }
     if (f === 1 || f === 3) {
       var q = Math.max(0, Math.ceil(((f === 1 ? new Date(a, 11, 25) : new Date(a + 1, 0, 1)) - h) / 1000));
