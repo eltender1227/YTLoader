@@ -603,10 +603,34 @@ class YTLoaderApp(App):
                  self.cycle_subs)] if self.ctl.engine.can_subtitle else []
         self.dialog("Ajustes", [], subs + [
             (f"Fluidez del video: hasta {cfg['fps']} fps", self.cycle_fps),
+            ("Carpeta de la música: " + (cfg["music_folder"].get("name") or bridge.default_music_name()), self.show_music_folder),
             ("Carátula en la música: " + ("sí" if cfg["music_cover"] else "no"), self.toggle_cover),
             ("Tema: " + ("oscuro" if cfg["theme"] == "dark" else "claro"), self.toggle_theme)] + (
             [("Logo de la app", self.show_logo)] if logo.PI else []) + [
             ("Cerrar", None)], vertical=True)
+
+    def show_music_folder(self):
+        """Dónde se guarda la música al terminar."""
+        chosen = self.ctl.settings["music_folder"]
+        default = bridge.default_music_name()
+        self.dialog("Carpeta de la música", [f"Ahora se guarda en: {chosen.get('name') or default}",
+                                             "El cambio vale para lo que descargues desde ahora."],
+                    [("Elegir carpeta", self.pick_music_folder)] +
+                    ([("Volver a " + default, lambda: self.set_music_folder({}))] if chosen else []) +
+                    [("Cancelar", None)], vertical=True, primary=True)
+
+    def pick_music_folder(self):
+        def done(folder):
+            if folder:
+                Clock.schedule_once(lambda _dt: self.set_music_folder(folder), 0)
+
+        if not bridge.pick_folder(done):
+            self.message("No se pudo abrir", "No se pudo abrir el selector de carpetas.")
+
+    def set_music_folder(self, folder):
+        self.ctl.settings["music_folder"] = folder
+        self.ctl.save_settings()
+        self.message("Carpeta de la música", f"Tu música se guardará en: {folder.get('name') or bridge.default_music_name()}")
 
     # ------------------------------------------------------------ listas .ytl (las mismas del YTLoader de PC)
     def message(self, title, *lines):
@@ -997,6 +1021,9 @@ class YTLoaderApp(App):
                 lines = [f"Archivos ({len(names)}):"] + ["  " + n for n in names[:6]]
                 lines += ([f"  ... y {len(names) - 6} más"] if len(names) > 6 else [])
                 lines += ["", f"Tamaño final: {M.human_size(item['size'], 2)}", f"Carpeta: {item['folder']}"]
+                chosen = self.ctl.settings["music_folder"].get("name")
+                if chosen and all(j.kind == "music" for j in notice["finished"]):
+                    lines[-1] = f"Carpeta: {chosen}"
                 if item["failed"]:
                     lines.append(f"{item['failed']} elemento(s) fallaron.")
                 self.dialog("Descarga completa", lines, [("Aceptar", None)])
@@ -1012,9 +1039,19 @@ class YTLoaderApp(App):
                 self.dialog("Error en la descarga", lines, [("Aceptar", None)])
 
     def _publish(self, jobs):
+        folder = self.ctl.settings["music_folder"]
+        failed = 0
         for job in jobs:
             for path in job.files:
+                if job.kind == "music" and folder:
+                    if bridge.copy_to_folder(path, folder["uri"]):
+                        continue
+                    failed += 1  # la carpeta ya no está, sin espacio…: al menos queda donde siempre
                 bridge.publish_to_media_store(path, job.kind)
+        if failed:
+            Clock.schedule_once(lambda _dt: self.message(
+                "No se pudo usar tu carpeta", f"{failed} archivo(s) no se pudieron guardar en {folder['name']}. "
+                f"Están en {bridge.default_music_name()}.", "Elige la carpeta otra vez en Ajustes."), 0)
 
 
 if __name__ == "__main__":

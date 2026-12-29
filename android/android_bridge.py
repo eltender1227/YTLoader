@@ -234,6 +234,81 @@ def save_file(name: str, content: bytes, done) -> bool:
         return False
 
 
+def _sdk() -> int:
+    from jnius import autoclass
+
+    return autoclass("android.os.Build$VERSION").SDK_INT
+
+
+def default_music_name() -> str:
+    """Dónde acaba la música si no se elige carpeta (ver publish_to_media_store)."""
+    try:
+        return "Música/YTLoader" if not IS_ANDROID or _sdk() >= 29 else "la carpeta de la app"
+    except Exception:
+        return "la carpeta de la app"
+
+
+def tree_name(authority: str, ident: str) -> str:
+    """Nombre legible de una carpeta elegida: «primary:Music/Rock» -> «Music/Rock»."""
+    volume, colon, path = ident.partition(":")
+    if authority != "com.android.externalstorage.documents" or not colon:
+        return "carpeta elegida"
+    place = "" if volume == "primary" else "Tarjeta SD"
+    return "/".join(x for x in (place, path) if x) or "Memoria interna"
+
+
+def pick_folder(done) -> bool:
+    """done({"uri", "name"} | None). El permiso sobre esa carpeta se conserva al cerrar la app. False = no se pudo abrir."""
+    if not IS_ANDROID:
+        return False
+
+    def keep(uri):
+        from jnius import autoclass
+
+        _activity().getContentResolver().takePersistableUriPermission(uri, 3)  # leer y escribir
+        ident = str(autoclass("android.provider.DocumentsContract").getTreeDocumentId(uri))
+        return {"uri": str(uri.toString()), "name": tree_name(str(uri.getAuthority()), ident)}
+
+    try:
+        from jnius import autoclass
+
+        _document(autoclass("android.content.Intent")("android.intent.action.OPEN_DOCUMENT_TREE"), keep, done)
+        return True
+    except Exception:
+        log.exception("No se pudo abrir el selector de carpetas")
+        return False
+
+
+def copy_to_folder(path: str, tree: str) -> bool:
+    """Copia el archivo a la carpeta elegida con pick_folder. Si ya hay uno con ese nombre, Android le pone «(1)»."""
+    if not IS_ANDROID or not os.path.isfile(path):
+        return False
+    try:
+        from jnius import autoclass
+
+        Contract = autoclass("android.provider.DocumentsContract")
+        resolver = _activity().getContentResolver()
+        uri = autoclass("android.net.Uri").parse(tree)
+        folder = Contract.buildDocumentUriUsingTree(uri, Contract.getTreeDocumentId(uri))
+        extension = os.path.splitext(path)[1][1:].lower()
+        # El tipo que Android asocia a la extensión: con otro, añadiría una segunda extensión al nombre.
+        mime = autoclass("android.webkit.MimeTypeMap").getSingleton().getMimeTypeFromExtension(extension)
+        target = Contract.createDocument(resolver, folder, str(mime or "application/octet-stream"), os.path.basename(path))
+        if target is None:
+            return False
+        try:
+            fd = resolver.openFileDescriptor(target, "w").detachFd()
+            with open(path, "rb") as source, os.fdopen(fd, "wb") as out:
+                shutil.copyfileobj(source, out, 1024 * 1024)
+        except Exception:
+            Contract.deleteDocument(resolver, target)  # la copia a medias que se acaba de crear
+            raise
+        return True
+    except Exception:
+        log.exception("No se pudo copiar %s a la carpeta elegida", path)
+        return False
+
+
 def set_launcher_icon(ident: str, idents: list[str]) -> bool:
     """Icono del menú de apps: activa el alias de esa plantilla y apaga los demás (los crea logo_hook.py)."""
     if not IS_ANDROID:

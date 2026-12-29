@@ -78,6 +78,11 @@ jobs:
           ls "$SDK" "$SDK/build-tools" "$SDK/platforms"
           sed -i 's/^android.api = 34$/&\nandroid.skip_update = True/' android/buildozer.spec
           grep skip_update android/buildozer.spec
+      - name: Conservar la firma (con otra, Android no deja actualizar la app instalada)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: firma-apk-v1
       - name: Compilar
         working-directory: android
         env:
