@@ -16,6 +16,7 @@ class Job:
     kind: str  # "music" | "video"
     quality: str = "max"
     cover: bool = True  # música: ¿incrustar la carátula?
+    fmt: str = ""  # formato pedido: mp3/m4a o mp4/mkv ("" = el de siempre)
     lyrics: bool = True  # música: ¿buscar letra sincronizada?
     lyrics_file: str = ""  # el .lrc escrito junto a la canción
     subs: str = ""  # video: modelo de Whisper para los subtítulos ("" = sin subtítulos)

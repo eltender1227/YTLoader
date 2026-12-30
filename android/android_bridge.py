@@ -562,6 +562,8 @@ def publish_to_media_store(path: str, kind: str) -> str:
         values = autoclass("android.content.ContentValues")()
         resolver = _activity().getContentResolver()
         mime = mimetypes.guess_type(path)[0] or ("audio/mp4" if kind == "music" else "video/mp4")
+        if path.lower().endswith(".mkv"):
+            mime = "video/x-matroska"
         if path.lower().endswith(".ts"):
             mime = "video/mp2t"
         music = kind == "music"

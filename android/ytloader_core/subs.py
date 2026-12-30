@@ -119,7 +119,7 @@ def add_subtitles(video: str, *, whisper: str, ffmpeg: str, models_dir, model: s
     path = Path(video)
     model_file = ensure_model(models_dir, model, cancelled, progress, opener)
     tmp = Path(tempfile.mkdtemp(prefix="ytl_whisper_", dir=models_dir))
-    output = path.with_name(path.stem + ".ytl-subs.mp4")
+    output = path.with_name(path.stem + ".ytl-subs" + (path.suffix or ".mp4"))
     try:
         progress("Preparando el audio", 0)
         wav, srt = tmp / "audio.wav", tmp / "subs.srt"
@@ -167,8 +167,9 @@ def add_subtitles(video: str, *, whisper: str, ffmpeg: str, models_dir, model: s
             raise SubsError("no se oye ninguna voz en el video")
         lang = found["lang"]
         code, text = _run([ffmpeg, "-y", "-nostdin", "-v", "error", "-i", str(path), "-i", str(srt), "-map", "0:v", "-map", "0:a",
-                           "-map", "1:0", "-c", "copy", "-c:s", "mov_text", "-metadata:s:s:0", f"language={ISO3.get(lang, lang)}",
-                           "-disposition:s:0", "default", "-movflags", "+faststart", str(output)], cancelled)
+                           "-map", "1:0", "-c", "copy", "-c:s", "srt" if path.suffix == ".mkv" else "mov_text",
+                           "-metadata:s:s:0", f"language={ISO3.get(lang, lang)}", "-disposition:s:0", "default",
+                           *([] if path.suffix == ".mkv" else ["-movflags", "+faststart"]), str(output)], cancelled)
         if code != 0 or not output.is_file() or output.stat().st_size <= 0:
             log.warning("ffmpeg (subtítulos): %s", text)
             raise SubsError("no se pudieron meter en el video")

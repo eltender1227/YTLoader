@@ -36,7 +36,7 @@ import cristal
 from ytloader_core import companero, halflife, update, letras, lista, logo, mds, models as M
 from ytloader_core.controller import ENGINES, Controller
 from ytloader_core.engine import DownloadEngine
-from ytloader_core.options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES
+from ytloader_core.options import FPS_OPTIONS, MUSIC_FORMATS, VIDEO_FORMATS, MUSIC_QUALITIES, VIDEO_QUALITIES
 from ytloader_core.subs import MODEL_MB, SUBS_OPTIONS, model_path
 from ytloader_core.urls import extract_urls
 
@@ -904,12 +904,13 @@ class YTLoaderApp(App):
 
     # ------------------------------------------------------------ «Compartir → YTLoader»: ¿MP4 o MP3? ¿qué calidad?
     def audio_name(self):
-        return "MP3" if self.ctl.engine.ffmpeg else "M4A"  # sin ffmpeg no se puede convertir: no se promete MP3
+        return MUSIC_FORMATS[self.ctl.settings["music_format"]] if self.ctl.engine.ffmpeg else "M4A"  # sin ffmpeg no se puede convertir: no se promete MP3
 
     def format_name(self, job):
         if job.kind == "music":
-            return self.audio_name() + (f" {MUSIC_QUALITIES[job.quality]}" if self.ctl.engine.ffmpeg else "")
-        return "MP4 " + (job.got or f"{VIDEO_QUALITIES[job.quality]} hasta {job.fps} fps")
+            name = os.path.splitext(job.files[0])[1][1:].upper() if job.files else (job.fmt.upper() or self.audio_name())
+            return name + (f" {MUSIC_QUALITIES[job.quality]}" if self.ctl.engine.ffmpeg and name != "M4A" else "")
+        return (job.fmt or "mp4").upper() + " " + (job.got or f"{VIDEO_QUALITIES[job.quality]} hasta {job.fps} fps")
 
     def ask_format(self, text):
         urls = extract_urls(text or "")
@@ -920,7 +921,8 @@ class YTLoaderApp(App):
             return
         t, cfg = self.t, self.ctl.settings
         choice = {"kind": cfg["kind"], "music": cfg["music_quality"], "video": cfg["video_quality"],
-                  "cover": cfg["music_cover"], "subs": cfg["subs"], "fps": cfg["fps"]}
+                  "cover": cfg["music_cover"], "subs": cfg["subs"], "fps": cfg["fps"],
+                  "music_format": cfg["music_format"], "video_format": cfg["video_format"]}
         box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8))
         box.bind(minimum_height=box.setter("height"))
         kinds = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(6))
@@ -971,7 +973,13 @@ class YTLoaderApp(App):
                 return
             items = list((MUSIC_QUALITIES if kind == "music" else VIDEO_QUALITIES).items())
             add_choices(kind, items, columns=2 if kind == "music" else 4)
+            options.add_widget(Line(height=26, text="Formato", color=t["letrota"], font_size=dp(14)))
+            add_choices(f"{kind}_format", list((MUSIC_FORMATS if kind == "music" else VIDEO_FORMATS).items()))
+            video.text = f"Video {VIDEO_FORMATS[choice['video_format']]}"
+            music.text = f"Música {MUSIC_FORMATS[choice['music_format']]}"
             if kind == "music":
+                if choice["music_format"] == "m4a":
+                    hint("M4A guarda el audio original, sin convertir: la calidad elegida solo vale para MP3.")
                 add_cover_row()
                 return
             if choice["video"] in ("4320", "2160"):
@@ -996,7 +1004,8 @@ class YTLoaderApp(App):
         def accept(download):
             kind = choice["kind"]
             cfg.update(kind=kind, music_quality=choice["music"], video_quality=choice["video"],
-                       music_cover=choice["cover"], subs=choice["subs"], fps=choice["fps"])  # se recuerda
+                       music_cover=choice["cover"], subs=choice["subs"], fps=choice["fps"],
+                       music_format=choice["music_format"], video_format=choice["video_format"])  # se recuerda
             self.ctl.save_settings()
             self._paint_mode()
             before = set(self.ctl.jobs)
@@ -1162,7 +1171,9 @@ class YTLoaderApp(App):
         cfg = self.ctl.settings
         subs = [("Subtítulos en el video: " + (SUBS_OPTIONS[cfg["subs"]] if cfg["subs"] else "no"),
                  self.cycle_subs)] if self.ctl.engine.can_subtitle else []
-        self.dialog("Ajustes", [], subs + [
+        formats = [("Formato de la música: " + MUSIC_FORMATS[cfg["music_format"]], lambda: self.cycle_format("music")),
+                   ("Formato de los videos: " + VIDEO_FORMATS[cfg["video_format"]], lambda: self.cycle_format("video"))] if self.ctl.engine.ffmpeg else []
+        self.dialog("Ajustes", [], subs + formats + [
             (f"Fluidez del video: hasta {cfg['fps']} fps", self.cycle_fps),
             ("Carpeta de la música: " + self._folder_name("music"), self.show_music_folder),
             ("Carpeta de los videos: " + self._folder_name("video"), self.show_video_folder),
@@ -1174,6 +1185,14 @@ class YTLoaderApp(App):
             [("Motor: " + ENGINES[cfg["engine"]], self.toggle_engine)] if self.has_mds else []) + [
             (f"Compañero: {self.companion_name}" + ("" if cfg["companion_on"] else " (oculto)"), self.show_companion),
             ("Cerrar", None)], vertical=True)
+
+    def cycle_format(self, kind):
+        """Vale para lo que se añada a partir de ahora."""
+        names = list(MUSIC_FORMATS if kind == "music" else VIDEO_FORMATS)
+        key = f"{kind}_format"
+        self.ctl.settings[key] = names[(names.index(self.ctl.settings[key]) + 1) % len(names)]
+        self.ctl.save_settings()
+        self.show_settings()  # se reabre para ver el cambio
 
     def show_music_folder(self):
         self._show_folder("music")

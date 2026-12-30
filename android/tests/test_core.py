@@ -172,5 +172,10 @@ with tempfile.TemporaryDirectory() as td:
     eng = DownloadEngine(fake_ytdlp); eng.js = "/x/qjs"
     check(eng._site_opts()["js_runtimes"] == {"quickjs": {"path": "/x/qjs"}} and "js_runtimes" not in DownloadEngine(fake_ytdlp)._site_opts(), "QuickJS se pasa a yt-dlp solo si está")
 
+from ytloader_core.options import build_ydl_opts
+for fmt, want in (("mkv", "mkv"), ("mp4", "mp4"), ("", "mp4")):
+    o = build_ydl_opts(M.Job(uid=1, url="u", kind="video", fmt=fmt), tmp, ffmpeg="/x/ffmpeg", hook=None, logger=None)
+    check(o["merge_output_format"] == want, f"formato de video {fmt or 'de siempre'} -> {want}")
+
 print("\nRESULTADO:", "TODO OK ✅" if not FAILS else f"{len(FAILS)} FALLO(S): {FAILS}")
 sys.exit(1 if FAILS else 0)

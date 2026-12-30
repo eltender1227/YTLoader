@@ -8,6 +8,8 @@ MUSIC_QUALITIES = {"max": "Máxima", "320": "320 kbps", "192": "192 kbps", "128"
 VIDEO_QUALITIES = {"max": "Máxima", "4320": "8K", "2160": "4K", "1440": "1440p", "1080": "1080p", "720": "720p", "480": "480p", "360": "360p"}
 
 
+MUSIC_FORMATS = {"mp3": "MP3", "m4a": "M4A"}
+VIDEO_FORMATS = {"mp4": "MP4", "mkv": "MKV"}
 FPS_OPTIONS = {"30": "30 fps", "60": "60 fps", "120": "120 fps"}  # «hasta»: si el video no los tiene, el más cercano
 
 
@@ -54,7 +56,7 @@ def build_ydl_opts(job, out_dir: Path, *, ffmpeg: str | None, hook, logger) -> d
             # H.264 + AAC, que lo reproduce cualquier celular. 4K y 8K solo existen en VP9/AV1.
             opts["format"] = "bv*+ba/b"
             opts["format_sort"] = [f"res:{height}" if height else "res", f"fps:{job.fps}", "vcodec:h264", "acodec:m4a"]
-            opts["merge_output_format"] = "mp4"
+            opts["merge_output_format"] = "mkv" if job.fmt == "mkv" else "mp4"
         else:
             opts["format"] = (f"b[ext=mp4][height<={height}]/b[height<={height}]/b[ext=mp4]/b" if height
                               else "b[ext=mp4]/b")

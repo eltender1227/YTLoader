@@ -20,10 +20,10 @@ from .engine import Control, DownloadEngine, ProbeError, ProbeResult
 from .companero import COMPANEROS
 from .files import discard_partials, inside, real_size
 from .subs import SUBS_OPTIONS
-from .options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
+from .options import FPS_OPTIONS, MUSIC_FORMATS, VIDEO_FORMATS, MUSIC_QUALITIES, VIDEO_QUALITIES, video_height
 from .urls import InvalidURL, extract_urls, validate_url
 
-DEFAULT_SETTINGS = {"theme": "dark", "wall": "aurora", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "lyrics": True, "hl3_avisado": False, "subs": "", "fps": "60", "logo": {},
+DEFAULT_SETTINGS = {"theme": "dark", "wall": "aurora", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "lyrics": True, "hl3_avisado": False, "music_format": "mp3", "video_format": "mp4", "subs": "", "fps": "60", "logo": {},
                     "download_dir": "", "music_folder": {}, "video_folder": {}, "welcome_done": False,
                     "companion": "ytlbot", "companion_on": True, "companion_voice": True, "engine": "classic"}
 ENGINES = {"classic": "clásico (yt-dlp)", "ytl-mds": "ytl-mds (experimental)"}
@@ -85,6 +85,10 @@ class Controller:
                         data["subs"] = saved["subs"]
                     if isinstance(saved.get("music_cover"), bool):
                         data["music_cover"] = saved["music_cover"]
+                    if saved.get("music_format") in MUSIC_FORMATS:
+                        data["music_format"] = saved["music_format"]
+                    if saved.get("video_format") in VIDEO_FORMATS:
+                        data["video_format"] = saved["video_format"]
                     if isinstance(saved.get("lyrics"), bool):
                         data["lyrics"] = saved["lyrics"]
                     data["welcome_done"] = saved.get("welcome_done") is True
@@ -160,7 +164,7 @@ class Controller:
                     errors.append(f"{info.url[:60]}: ya está en la lista")
                     continue
                 job = M.Job(uid=next(self._uid), url=info.url, kind=kind, quality=quality, site=info.site,
-                            cover=self.settings["music_cover"], lyrics=self.settings["lyrics"],
+                            cover=self.settings["music_cover"], lyrics=self.settings["lyrics"], fmt=self.settings[f"{kind}_format"],
                             fps=self.settings["fps"], subs=self.settings["subs"] if kind == "video" else "")
                 self.jobs[job.uid] = job
             added += 1
@@ -187,7 +191,7 @@ class Controller:
                     nested.append(info.url)  # una lista de reproducción dentro de la lista: se abre como su propia carpeta
                     continue
                 job = M.Job(uid=next(self._uid), url=info.url, kind=kind, quality=quality, title=title, meta_state="ok",
-                            package=package, site=info.site, cover=data["caratula"], lyrics=self.settings["lyrics"], fps=self.settings["fps"],
+                            package=package, site=info.site, cover=data["caratula"], lyrics=self.settings["lyrics"], fmt=self.settings[f"{kind}_format"], fps=self.settings["fps"],
                             subs=self.settings["subs"] if kind == "video" else "")
                 self.jobs[job.uid] = job
                 package.items.append(job)
@@ -243,7 +247,7 @@ class Controller:
         for item in result.items:
             child = M.Job(uid=next(self._uid), url=item["url"], kind=job.kind, quality=job.quality,
                           title=item["title"], duration=item["duration"], meta_state="ok", package=package,
-                          site=job.site, cover=job.cover, lyrics=job.lyrics, subs=job.subs, fps=job.fps)
+                          site=job.site, cover=job.cover, lyrics=job.lyrics, fmt=job.fmt, subs=job.subs, fps=job.fps)
             self.jobs[child.uid] = child
             package.items.append(child)
         self.packages[package.pid] = package

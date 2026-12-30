@@ -238,6 +238,10 @@ class DownloadEngine:
         def convert(path: str) -> str:
             if job.kind != "music" or not self.ffmpeg or job.live:
                 return path
+            if job.fmt == "m4a":
+                if path.lower().endswith(".m4a"):
+                    return path  # es el audio original: no hay nada que convertir
+                job.note = "La página no tenía M4A: quedó en MP3"
             job.converting = True
             if notify is not None:
                 notify(job)
