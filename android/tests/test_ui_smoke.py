@@ -223,7 +223,7 @@ with tempfile.TemporaryDirectory() as td:
     _bridge.device_info = lambda: {"root": "no detectado", "system": "Android", "kernel": "6"}
     check(main_app.terminal_text().startswith("YTLOADER TERMINAL DEBUG\nonly for nerds") and "$ linea uno\n$ linea dos" in main_app.terminal_text(), "el registro se ve como una terminal")
     check(all(f"\n{k}" in main_app.terminal_text() for k in ("root ", "version : YTLoader ", "system ", "kernel ")), "la terminal dice root, versión, sistema y kernel")
-    check(all(f"\n  {k}" in main_app.terminal_text() for k in ("ram", "cpu", "gpu", "espacio")) and " MB libres de " in main_app.terminal_text(), "y los componentes")
+    check(all(f"\n  {k}" in main_app.terminal_text() for k in ("ram", "cpu", "gpu", "storage")) and " MB libres de " in main_app.terminal_text(), "y los componentes")
     check("\nHALF_LIFE_3: false\n" in main_app.terminal_text(), "Half-Life 3 sin salir: false")
     _bridge.device_info = lambda: {"root": "sí", "system": "Android", "kernel": "6"}
     check("\n# linea uno\n# linea dos" in main_app.terminal_text() and "\n$ " not in main_app.terminal_text(), "con root el prompt es «#»")
