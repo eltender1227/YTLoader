@@ -11,12 +11,14 @@ import subprocess
 import urllib.request
 from urllib.parse import urlsplit
 
+from . import letras
+
 log = logging.getLogger("ytloader.covers")
 _YT_THUMBS = ("maxresdefault", "sddefault", "hqdefault")
 _ALLOWED_HOSTS = {"i.ytimg.com", "img.youtube.com", "i1.sndcdn.com", "i.scdn.co"}
 # Servidores de imágenes de las demás plataformas (dominio y subdominios)
 _ALLOWED_DOMAINS = ("ytimg.com", "sndcdn.com", "scdn.co", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "vimeocdn.com",
-                    "dmcdn.net", "twimg.com", "redd.it", "hdslb.com", "jtvnw.net", "bcbits.com")
+                    "dmcdn.net", "googleusercontent.com", "twimg.com", "redd.it", "hdslb.com", "jtvnw.net", "bcbits.com")
 
 
 def _host_allowed(url: str) -> bool:
@@ -54,13 +56,13 @@ def _download(url: str, timeout: float = 15.0, limit: int = 3_000_000) -> bytes 
     return None
 
 
-def _square(data: bytes) -> bytes:
+def _square(data: bytes, bars: bool = False) -> bytes:
     """Recorte central cuadrado (ideal para reproductores). Sin Pillow se deja tal cual."""
     try:
         from PIL import Image
 
         image = Image.open(io.BytesIO(data)).convert("RGB")
-        side = min(image.size)
+        side = min(image.width * 9 // 16, image.height) if bars else min(image.size)
         left, top = (image.width - side) // 2, (image.height - side) // 2
         out = io.BytesIO()
         image.crop((left, top, left + side, top + side)).save(out, "JPEG", quality=92)
@@ -69,28 +71,42 @@ def _square(data: bytes) -> bytes:
         return data
 
 
-def _ffmpeg_square(data: bytes, ffmpeg: str) -> bytes | None:
-    """Cualquier imagen → JPEG cuadrado (recorte central) con ffmpeg."""
+def _ffmpeg_square(data: bytes, ffmpeg: str, bars: bool = False) -> bytes | None:
+    """Cualquier imagen → JPEG cuadrado (recorte central) con ffmpeg. bars: miniatura 4:3 con franjas negras."""
+    side = "'min(iw*9/16,ih)'" if bars else "'min(iw,ih)'"
     try:
-        out = subprocess.run([ffmpeg, "-v", "error", "-i", "pipe:0", "-frames:v", "1", "-vf", "crop='min(iw,ih)':'min(iw,ih)'",
-                              "-pix_fmt", "yuvj420p", "-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "pipe:1"],
+        out = subprocess.run([ffmpeg, "-v", "error", "-i", "pipe:0", "-frames:v", "1", "-vf", f"crop={side}:{side}",
+                              "-pix_fmt", "yuvj420p", "-c:v", "mjpeg", "-q:v", "2", "-f", "image2pipe", "pipe:1"],
                              input=data, capture_output=True, timeout=30).stdout
         return out if out.startswith(b"\xff\xd8") else None
     except (OSError, subprocess.SubprocessError):
         return None
 
 
-def _cover_data(info: dict, fetch, ffmpeg: str | None) -> bytes | None:
+def _album_art(info: dict) -> str:
+    """En YouTube, la portada del álbum de YouTube Music es mejor que la miniatura del video."""
+    if not str(info.get("extractor_key", "")).lower().startswith("youtube") or not info.get("id"):
+        return ""
+    try:
+        return letras.album_art(str(info["id"]))
+    except Exception as exc:  # noqa: BLE001  (queda la miniatura de siempre)
+        log.info("Sin portada de álbum: %s", exc)
+        return ""
+
+
+def _cover_data(info: dict, fetch, ffmpeg: str | None, art=None) -> bytes | None:
     """Primera portada utilizable, siempre en JPEG."""
-    for url in candidate_urls(info, any_format=bool(ffmpeg)):
+    big = (art or (_album_art if fetch is _download else lambda _info: ""))(info)
+    for url in ([big] if big and _host_allowed(big) else []) + candidate_urls(info, any_format=bool(ffmpeg)):
         data = fetch(url)
         if not data:
             continue
-        square = _ffmpeg_square(data, ffmpeg) if ffmpeg else None
+        bars = url.endswith(("/sddefault.jpg", "/hqdefault.jpg"))
+        square = _ffmpeg_square(data, ffmpeg, bars) if ffmpeg else None
         if square:
             return square
         if data.startswith(b"\xff\xd8") or not ffmpeg:
-            return _square(data)
+            return _square(data, bars)
     return None
 
 

@@ -67,4 +67,16 @@ with tempfile.TemporaryDirectory() as td:
     subprocess.run([shutil.which("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "sine=d=1", mp3], check=True)
     assert letras.save(mp3, "solo texto") == "" and not Path(f"{td}/c.lrc").exists()
     assert ID3(mp3).getall("USLT")[0].text == "solo texto" and not ID3(mp3).getall("SYLT")
+art = {"a": {"playlistPanelVideoRenderer": {"videoId": "abc", "thumbnail": {"thumbnails": [
+    {"url": "https://lh3.googleusercontent.com/x=w60-h60-l90-rj"}, {"url": "https://lh3.googleusercontent.com/x=w544-h544-l90-rj"}]}}}}
+assert letras.album_art("abc", fetch=lambda url, body=None: art) == "https://lh3.googleusercontent.com/x=w1200-h1200-l90-rj"
+assert letras.album_art("otro", fetch=lambda url, body=None: art) == ""
+from ytloader_core import covers
+import io
+from PIL import Image
+foto = io.BytesIO(); Image.new("RGB", (480, 360), "red").save(foto, "JPEG")
+assert Image.open(io.BytesIO(covers._square(foto.getvalue(), bars=True))).size == (270, 270)  # sin las franjas
+pedidas = []
+covers._cover_data({"extractor_key": "Youtube", "id": "abc"}, lambda u: pedidas.append(u), None, art=lambda i: "https://lh3.googleusercontent.com/x=w1200-h1200-l90-rj")
+assert pedidas[0].startswith("https://lh3.") and "maxresdefault" in pedidas[1]  # primero el álbum; si falla, la miniatura
 print("OK sin sincronizar")

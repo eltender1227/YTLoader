@@ -132,23 +132,38 @@ def _lrc_time(ms: int) -> str:
     return f"[{ms // 60_000:02d}:{ms % 60_000 / 1000:05.2f}]"
 
 
+def ytm_ask(fetch, endpoint: str, client: str = "WEB_REMIX", version: str = "1.20250101.01.00", **body):
+    """Una pregunta a YouTube Music (sin cuenta ni clave)."""
+    context = {"client": {"clientName": client, "clientVersion": version, "hl": "es"}}
+    return fetch(f"https://music.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false", {"context": context, **body})
+
+
+def album_art(video_id: str, fetch=None) -> str:
+    """Enlace a la portada del álbum en grande (cuadrada), si YouTube Music tiene una para este video. "" si no."""
+    watch = ytm_ask(fetch or _get, "next", videoId=video_id)
+    for row in _all(watch, "playlistPanelVideoRenderer"):
+        if row.get("videoId") != video_id:
+            continue
+        thumbs = (row.get("thumbnail") or {}).get("thumbnails") or []
+        url = str(thumbs[-1].get("url", "")) if thumbs else ""
+        if re.match(r"https://[\w.-]+\.googleusercontent\.com/", url) and re.search(r"=w\d+-h\d+", url):
+            return re.sub(r"=w\d+-h\d+.*$", "=w1200-h1200-l90-rj", url)
+    return ""
+
+
 def _ytm(video_id: str, fetch) -> str:
     """La letra que muestra YouTube Music para esta misma canción (sin cuenta ni clave)."""
-    def ask(endpoint, client, version, **body):
-        context = {"client": {"clientName": client, "clientVersion": version, "hl": "es"}}
-        return fetch(f"https://music.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false", {"context": context, **body})
-
-    watch = ask("next", "WEB_REMIX", "1.20250101.01.00", videoId=video_id)
+    watch = ytm_ask(fetch, "next", videoId=video_id)
     browse = next((i for i in _all(watch, "browseId") if str(i).startswith("MPLY")), None)
     if not browse:
         return ""
-    page = ask("browse", "ANDROID_MUSIC", "7.21.50", browseId=browse)  # este cliente la da con tiempos
+    page = ytm_ask(fetch, "browse", "ANDROID_MUSIC", "7.21.50", browseId=browse)  # este cliente la da con tiempos
     for rows in _all(page, "timedLyricsData"):
         lines = [_lrc_time(int((r.get("cueRange") or {}).get("startTimeMilliseconds") or 0)) + str(r.get("lyricLine") or "")
                  for r in rows]
         if len(lines) > 3:
             return "\n".join(lines)
-    page = ask("browse", "WEB_REMIX", "1.20250101.01.00", browseId=browse)
+    page = ytm_ask(fetch, "browse", browseId=browse)
     for shelf in _all(page, "musicDescriptionShelfRenderer"):
         return "".join(str(run.get("text", "")) for run in (shelf.get("description") or {}).get("runs") or []).strip()
     return ""
