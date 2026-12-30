@@ -1550,12 +1550,26 @@ class YTLoaderApp(App):
                                                       "No se tocan archivos completos ni ajenos."],
                     [("Continuar", self.ctl.cancel_and_discard), ("Volver", None)])
 
+    @staticmethod
+    def gpu_name() -> str:
+        """El nombre que da OpenGL (hay que preguntarlo desde el hilo de la interfaz)."""
+        try:
+            from kivy.graphics.opengl import GL_RENDERER, glGetString
+
+            name = glGetString(GL_RENDERER)
+            return (name.decode(errors="replace") if isinstance(name, bytes) else str(name or "")) or "?"
+        except Exception:
+            return "?"
+
     def terminal_text(self) -> str:
         """El registro como en una terminal: cada renglón con su «$»."""
         lines = [line for text in list(self.ctl.log_lines) for line in str(text).splitlines()]
         info = bridge.device_info()
+        parts = bridge.components(self.user_data_dir)
         head = ["YTLOADER TERMINAL DEBUG", "only for nerds", "", f"root    : {info['root']}", f"version : YTLoader {update.VERSION}",
-                f"system  : {info['system']}", f"kernel  : {info['kernel']}", ""]
+                f"system  : {info['system']}", f"kernel  : {info['kernel']}", "",
+                "components", f"  ram    : {parts['ram']}", f"  cpu    : {parts['cpu']}", f"  gpu    : {self.gpu_name()}",
+                f"  espacio: {parts['space']}", ""]
         return "\n".join(head + [f"$ {line}" for line in lines] + ["$ "])
 
     def show_log(self):

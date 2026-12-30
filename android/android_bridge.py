@@ -180,6 +180,34 @@ def _from_intent(intent) -> str | bytes:
 _SU = ("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/data/adb/magisk", "/data/adb/ksu")
 
 
+def components(folder: str) -> dict:
+    """RAM, procesador y espacio. Lo que no se pueda leer queda como «?»."""
+    ram = cpu = space = "?"
+    try:
+        with open("/proc/meminfo", encoding="ascii") as handle:
+            kb = next(int(line.split()[1]) for line in handle if line.startswith("MemTotal:"))
+        ram = f"{kb // 1024} MB"
+    except (OSError, StopIteration, ValueError, IndexError):
+        pass
+    try:
+        name = platform.machine()
+        if IS_ANDROID:
+            from jnius import autoclass
+
+            build = autoclass("android.os.Build")
+            sdk = autoclass("android.os.Build$VERSION").SDK_INT
+            name = f"{build.SOC_MANUFACTURER} {build.SOC_MODEL}" if sdk >= 31 else str(build.HARDWARE)
+        cpu = f"{name} ({os.cpu_count() or '?'} núcleos)"
+    except Exception:
+        logging.getLogger("ytloader.bridge").exception("No se pudo leer el procesador")
+    try:
+        usage = shutil.disk_usage(folder if os.path.isdir(folder) else ".")
+        space = f"{usage.free // 1048576} MB libres de {usage.total // 1048576} MB"
+    except OSError:
+        pass
+    return {"ram": ram, "cpu": cpu, "space": space}
+
+
 def device_info() -> dict:
     """Datos para la terminal del registro. Para el root solo se mira si existe «su»: no se ejecuta ni se pide permiso."""
     rooted = bool(shutil.which("su")) or any(os.path.exists(path) for path in _SU)
