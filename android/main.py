@@ -1569,7 +1569,9 @@ class YTLoaderApp(App):
         head = ["YTLOADER TERMINAL DEBUG", "only for nerds", "", f"root    : {info['root']}", f"version : YTLoader {update.VERSION}",
                 f"system  : {info['system']}", f"kernel  : {info['kernel']}", "",
                 "components", f"  ram    : {parts['ram']}", f"  cpu    : {parts['cpu']}", f"  gpu    : {self.gpu_name()}",
-                f"  espacio: {parts['space']}", ""]
+                f"  espacio: {parts['space']}", "",
+                # solo es «true» cuando Steam ya dijo que se puede jugar (ver check_half_life)
+                f"{HALF_LIFE_3.split(':')[0]}: {'true' if self.ctl.settings['hl3_avisado'] else 'false'}", ""]
         return "\n".join(head + [f"$ {line}" for line in lines] + ["$ "])
 
     def show_log(self):

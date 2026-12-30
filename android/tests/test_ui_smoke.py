@@ -221,6 +221,8 @@ with tempfile.TemporaryDirectory() as td:
     check(main_app.terminal_text().startswith("YTLOADER TERMINAL DEBUG\nonly for nerds") and "$ linea uno\n$ linea dos" in main_app.terminal_text(), "el registro se ve como una terminal")
     check(all(f"\n{k}" in main_app.terminal_text() for k in ("root ", "version : YTLoader ", "system ", "kernel ")), "la terminal dice root, versión, sistema y kernel")
     check(all(f"\n  {k}" in main_app.terminal_text() for k in ("ram", "cpu", "gpu", "espacio")) and " MB libres de " in main_app.terminal_text(), "y los componentes")
+    check("\nHALF_LIFE_3: false\n" in main_app.terminal_text(), "Half-Life 3 sin salir: false")
+    ctl.settings["hl3_avisado"] = True; check("\nHALF_LIFE_3: true\n" in main_app.terminal_text(), "cuando salga: true"); ctl.settings["hl3_avisado"] = False
     main_app._popup = None; main_app._dialogs.clear(); main_app.show_log(); check(last_popup() is main_app._popup, "y se abre"); main_app._popup.dismiss()
 
 print("\nRESULTADO:", "TODO OK ✅" if not FAILS else f"{len(FAILS)} FALLO(S): {FAILS}")
