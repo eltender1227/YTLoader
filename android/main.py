@@ -3,6 +3,7 @@
 YTLoader para Android (Kivy). Solo interfaz: toda la lógica está en ytloader_core (probada sin Kivy).
 Sin emojis a propósito: la fuente por defecto de Kivy no los dibuja (saldrían cuadrados).
 """
+import io
 import logging
 import os
 import random
@@ -33,7 +34,7 @@ from kivy.uix.widget import Widget
 
 import android_bridge as bridge
 import cristal
-from ytloader_core import companero, halflife, update, letras, lista, logo, mds, models as M
+from ytloader_core import covers, fondo, companero, halflife, update, letras, lista, logo, mds, models as M
 from ytloader_core.controller import ENGINES, Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.options import FPS_OPTIONS, MUSIC_FORMATS, VIDEO_FORMATS, MUSIC_QUALITIES, VIDEO_QUALITIES
@@ -70,7 +71,10 @@ WALL_COLORS = {
                       color_presumido=(1, .82, .36, 1), letra_del_presumido=(.23, .08, 0, 1)),
     "medianoche": dict(fondillo=(.04, .05, .09, 1), vidrio_chismoso=(.08, .10, .18, .26), vidrio_panel=(.08, .09, .16, .54),
                        color_presumido=(.56, .78, 1, 1), letra_del_presumido=(.02, .09, .18, 1)),
+    "propia": dict(fondillo=(.05, .05, .06, 1), vidrio_chismoso=(.05, .05, .07, .30), vidrio_panel=(.05, .05, .07, .58),
+                   color_presumido=(1, 1, 1, 1), letra_del_presumido=(.06, .06, .08, 1)),
 }
+WALL_LIMIT = 20_000_000  # bytes de la foto de fondo
 THEME_NAMES = {"dark": "oscuro", "light": "claro", "cristal": "cristal"}
 
 
@@ -390,6 +394,8 @@ class JobCard(Card):
         self.add_widget(self.bar)
         self.lyrics_btn = app._button("Ver letra", lambda: app.show_lyrics(job), size_hint_y=None, height=dp(36))
         self._lyrics_shown = False
+        self.cover_btn = app._button("Ver carátula", lambda: app.show_cover(job), size_hint_y=None, height=dp(36))
+        self._cover_shown = False
         self.update()
 
     def update(self):
@@ -398,6 +404,10 @@ class JobCard(Card):
         if wants != self._lyrics_shown:
             (self.add_widget if wants else self.remove_widget)(self.lyrics_btn)
             self._lyrics_shown = wants
+        wants = j.status == M.DONE and j.cover_embedded
+        if wants != self._cover_shown:
+            (self.add_widget if wants else self.remove_widget)(self.cover_btn)
+            self._cover_shown = wants
         name = j.title if j.meta_state == "ok" else ("Leyendo datos…" if j.meta_state == "loading" else "Sin datos: " + j.url)
         self.title.text = name or j.url
         if j.status == M.RUNNING and j.phase:
@@ -1082,8 +1092,11 @@ class YTLoaderApp(App):
             self.wall = None
         self.t = THEMES[cfg["theme"]]
         if cfg["theme"] == "cristal":
-            self.wall = cristal.Pared(self.container, cfg["wall"])
-            self.t = dict(self.t, **WALL_COLORS[cfg["wall"]], pared_loca=self.wall)
+            wall = cfg["wall"]
+            if wall == fondo.NOMBRE and not fondo.listo(self.wall_folder):
+                wall = "aurora"  # la foto ya no está
+            self.wall = cristal.Pared(self.container, wall, self.wall_folder if wall == fondo.NOMBRE else cristal.CARPETA)
+            self.t = dict(self.t, **WALL_COLORS[wall], pared_loca=self.wall)
 
     def set_theme(self, theme):
         self.ctl.settings["theme"] = theme
@@ -1097,10 +1110,47 @@ class YTLoaderApp(App):
         self.show_settings()  # se reabre para ver el cambio
 
     def cycle_wall(self):
-        names = list(cristal.PAREDES)
-        self.ctl.settings["wall"] = names[(names.index(self.ctl.settings["wall"]) + 1) % len(names)]
+        names = [n for n in cristal.PAREDES if n != fondo.NOMBRE or fondo.listo(self.wall_folder)]
+        current = self.ctl.settings["wall"] if self.ctl.settings["wall"] in names else names[0]
+        self.ctl.settings["wall"] = names[(names.index(current) + 1) % len(names)]
         self.set_theme("cristal")
         self.show_settings()
+
+    @property
+    def wall_folder(self) -> str:
+        return os.path.join(self.user_data_dir, "pared")
+
+    def use_as_wall(self, data) -> bool:
+        """Pone una foto (o una carátula) de fondo y pasa al modo cristal."""
+        if not data or len(data) > WALL_LIMIT or not fondo.crear(data, self.wall_folder):
+            self.message("No se pudo poner", "Elige una imagen más pequeña o de otro tipo (JPG o PNG).")
+            return False
+        self.ctl.settings["wall"] = fondo.NOMBRE
+        self.set_theme("cristal")
+        return True
+
+    def pick_wall(self):
+        def done(data):
+            if data is not None:
+                Clock.schedule_once(lambda _dt: self.use_as_wall(data), 0)
+
+        if not bridge.pick_file("image/*", WALL_LIMIT, done):
+            self.message("No se pudo abrir", "No se pudo abrir el selector de fotos.")
+
+    def show_cover(self, job):
+        data = covers.read_cover(job.files[0]) if job.files else None
+        try:
+            from PIL import Image as PILImage
+
+            picture = PILImage.open(io.BytesIO(data))
+            picture.load()
+        except Exception:
+            self.message("Sin carátula", "No se pudo leer la carátula de esa canción.")
+            return
+        view = Image(texture=to_texture(picture), fit_mode="contain", size_hint_y=None,
+                     height=min(Window.width * .8, Window.height * .55))
+        self.dialog("Carátula", [f"{picture.width} × {picture.height}"],
+                    [("Usar de fondo", lambda: self.use_as_wall(data)), ("Cerrar", None)], fixed=view)
 
     def toggle_cover(self):
         """Vale para lo que se añada a partir de ahora."""
@@ -1180,7 +1230,8 @@ class YTLoaderApp(App):
             ("Carátula en la música: " + ("sí" if cfg["music_cover"] else "no"), self.toggle_cover),
             ("Letra de las canciones: " + ("sí" if cfg["lyrics"] else "no"), self.toggle_lyrics),
             ("Tema: " + THEME_NAMES[cfg["theme"]], self.toggle_theme)] + (
-            [("Fondo del cristal: " + cristal.PAREDES[cfg["wall"]], self.cycle_wall)] if self.wall else []) + (
+            [("Fondo del cristal: " + cristal.PAREDES[cfg["wall"]], self.cycle_wall),
+             ("Poner una foto de fondo", self.pick_wall)] if self.wall else []) + (
             [("Logo de la app", self.show_logo)] if logo.PI else []) + (
             [("Motor: " + ENGINES[cfg["engine"]], self.toggle_engine)] if self.has_mds else []) + [
             (f"Compañero: {self.companion_name}" + ("" if cfg["companion_on"] else " (oculto)"), self.show_companion),

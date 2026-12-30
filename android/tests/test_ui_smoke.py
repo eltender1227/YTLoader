@@ -208,6 +208,15 @@ with tempfile.TemporaryDirectory() as td:
         main_app.tap_logo(logo_, toque)
     check("headcrab" in popup_text(last_popup()) + str(getattr(last_popup(), "title", "")), "siete toques al logo: huevo de pascua")
     check(main_app.tap_logo(N(collide_point=lambda *p: False), toque) is False, "tocar fuera del logo no cuenta")
+    import io as _io
+    from PIL import Image as _PIL
+    from ytloader_core import fondo as _fondo
+    foto = _io.BytesIO(); _PIL.new("RGB", (900, 600), "orange").save(foto, "JPEG")
+    main_app._popup = None; main_app._dialogs.clear()
+    check(main_app.use_as_wall(foto.getvalue()) and _fondo.listo(main_app.wall_folder) and ctl.settings["wall"] == "propia" and ctl.settings["theme"] == "cristal", "una foto propia queda de fondo")
+    main_app._popup = None; main_app._dialogs.clear()
+    check(main_app.use_as_wall(b"no es una imagen") is False, "lo que no es imagen se rechaza")
+    main_app._popup = None; main_app._dialogs.clear(); main_app.cycle_wall(); check(ctl.settings["wall"] != "propia", "y se puede volver a los fondos de siempre")
     ctl.log("linea uno\nlinea dos")
     check(main_app.terminal_text().startswith("YTLOADER TERMINAL DEBUG\nonly for nerds") and "$ linea uno\n$ linea dos" in main_app.terminal_text(), "el registro se ve como una terminal")
     main_app._popup = None; main_app._dialogs.clear(); main_app.show_log(); check(last_popup() is main_app._popup, "y se abre"); main_app._popup.dismiss()

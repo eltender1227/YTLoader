@@ -16,7 +16,7 @@ from kivy.metrics import dp
 
 log = logging.getLogger("ytloader")
 CARPETA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paredes")
-PAREDES = {"aurora": "Aurora", "atardecer": "Atardecer", "medianoche": "Medianoche"}
+PAREDES = {"aurora": "Aurora", "atardecer": "Atardecer", "medianoche": "Medianoche", "propia": "Tu foto"}
 NADA = [0.0, 0.0, 0.0, 0.0]
 
 SHADER = """$HEADER$
@@ -75,18 +75,19 @@ def preparar() -> bool:
     return _puesto
 
 
-def textura(cual: str, capa: str = ""):
-    return CoreImage(os.path.join(CARPETA, cual + capa + ".jpg")).texture
+def textura(cual: str, capa: str = "", carpeta: str = CARPETA):
+    # nocache: la foto propia cambia sin cambiar de nombre
+    return CoreImage(os.path.join(carpeta, cual + capa + ".jpg"), nocache=True).texture
 
 
 class Pared:
     """El fondo de la app, detrás de todo. Se quita con quitar()."""
 
-    def __init__(self, widget, cual):
+    def __init__(self, widget, cual, carpeta=CARPETA):
         preparar()
         self.widget = widget
-        self.vidrio, self.panel = textura(cual, "_vidrio"), textura(cual, "_panel")
-        foto = textura(cual)
+        self.vidrio, self.panel = textura(cual, "_vidrio", carpeta), textura(cual, "_panel", carpeta)
+        foto = textura(cual, "", carpeta)
         self.medida = foto.size
         with widget.canvas.before:
             self._color, self._rect = Color(1, 1, 1, 1), Rectangle(texture=foto)

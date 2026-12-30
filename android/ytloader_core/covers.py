@@ -170,3 +170,21 @@ def embed_cover(path: str, info: dict, fetch=_download, cover: bool = True, ffmp
     except Exception:
         log.exception("No se pudo incrustar la carátula en %s", path)
         return False
+
+
+def read_cover(path: str) -> bytes | None:
+    """La carátula que lleva dentro la canción."""
+    try:
+        if path.lower().endswith(".mp3"):
+            from mutagen.id3 import ID3
+
+            pictures = ID3(path).getall("APIC")
+            return pictures[0].data if pictures else None
+        if path.lower().endswith((".m4a", ".mp4")):
+            from mutagen.mp4 import MP4
+
+            covers = (MP4(path).tags or {}).get("covr")
+            return bytes(covers[0]) if covers else None
+    except Exception:  # noqa: BLE001
+        log.warning("No se pudo leer la carátula de %s", path, exc_info=True)
+    return None

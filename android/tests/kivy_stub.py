@@ -76,7 +76,7 @@ def install():
                      ("popup", "Popup"), ("scrollview", "ScrollView"),
                      ("textinput", "TextInput"), ("widget", "Widget")):
         setattr(mods[f"kivy.uix.{mod}"], cls, Popup if cls == "Popup" else W)
-    mods["kivy.core.image"].Image = lambda path: types.SimpleNamespace(texture=types.SimpleNamespace(
+    mods["kivy.core.image"].Image = lambda path, **kw: types.SimpleNamespace(texture=types.SimpleNamespace(
         path=open(path, "rb").name, height=720, size=(720, 1560), get_region=lambda *a: a))
     mods["kivy.uix.carousel"].Carousel = Carousel
     sys.modules.update(mods)

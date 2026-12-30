@@ -67,7 +67,7 @@ class Controller:
                 if isinstance(saved, dict):
                     if saved.get("theme") in ("dark", "light", "cristal"):
                         data["theme"] = saved["theme"]
-                    if saved.get("wall") in ("aurora", "atardecer", "medianoche"):
+                    if saved.get("wall") in ("aurora", "atardecer", "medianoche", "propia"):
                         data["wall"] = saved["wall"]
                     if saved.get("kind") in ("music", "video"):
                         data["kind"] = saved["kind"]
