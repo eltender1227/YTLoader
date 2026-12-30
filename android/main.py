@@ -1499,8 +1499,20 @@ class YTLoaderApp(App):
                                                       "No se tocan archivos completos ni ajenos."],
                     [("Continuar", self.ctl.cancel_and_discard), ("Volver", None)])
 
+    def terminal_text(self) -> str:
+        """El registro como en una terminal: cada renglón con su «$»."""
+        lines = [line for text in list(self.ctl.log_lines) for line in str(text).splitlines()]
+        return "\n".join(["YTLOADER TERMINAL DEBUG", "only for nerds", ""] + [f"$ {line}" for line in lines] + ["$ "])
+
     def show_log(self):
-        self.dialog("Registro", ["\n".join(list(self.ctl.log_lines)[-60:]) or "(vacío)"], [("Cerrar", None)])
+        """Registro con aspecto de Termux: negro, letra blanca de ancho fijo y texto que se puede seleccionar."""
+        text = self.terminal_text()
+        # readonly: no saca el teclado, pero mantener el dedo encima deja seleccionar y copiar
+        screen = TextInput(text=text, readonly=True, font_name="data/fonts/RobotoMono-Regular.ttf", font_size=dp(12),
+                           background_normal="", background_active="", background_color=(0, 0, 0, 1),
+                           foreground_color=(1, 1, 1, 1), cursor_color=(1, 1, 1, 1), size_hint_y=None, height=Window.height * 0.62)
+        self.dialog("Registro", [], [("Copiar todo", lambda: Clipboard.copy(text)), ("Cerrar", None)], fixed=screen)
+        Clock.schedule_once(lambda _dt: setattr(screen, "cursor", (0, text.count("\n"))), 0.2)  # al final, lo más nuevo
 
     # ------------------------------------------------------------ cerrar / segundo plano
     def _on_key(self, _window, key, *_args):

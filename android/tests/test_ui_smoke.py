@@ -208,6 +208,9 @@ with tempfile.TemporaryDirectory() as td:
         main_app.tap_logo(logo_, toque)
     check("headcrab" in popup_text(last_popup()) + str(getattr(last_popup(), "title", "")), "siete toques al logo: huevo de pascua")
     check(main_app.tap_logo(N(collide_point=lambda *p: False), toque) is False, "tocar fuera del logo no cuenta")
+    ctl.log("linea uno\nlinea dos")
+    check(main_app.terminal_text().startswith("YTLOADER TERMINAL DEBUG\nonly for nerds") and "$ linea uno\n$ linea dos" in main_app.terminal_text(), "el registro se ve como una terminal")
+    main_app._popup = None; main_app._dialogs.clear(); main_app.show_log(); check(last_popup() is main_app._popup, "y se abre"); main_app._popup.dismiss()
 
 print("\nRESULTADO:", "TODO OK ✅" if not FAILS else f"{len(FAILS)} FALLO(S): {FAILS}")
 sys.exit(1 if FAILS else 0)
