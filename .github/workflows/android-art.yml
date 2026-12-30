@@ -1,0 +1,31 @@
+name: YTLoader Android (probar caratula)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/android-art.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  art:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q pillow
+          cd android
+          python3 - <<'P'
+          import io
+          from PIL import Image
+          from ytloader_core import covers, letras
+          for vid in ("kVBUdPR2vzI", "WXR-bCF5dbM"):
+              try:
+                  url = letras.album_art(vid)
+                  data = covers._download(url) if url else None
+                  print("ART", vid, "|", url[:40] or "no hay", "|", Image.open(io.BytesIO(data)).size if data else "-", len(data or b""))
+              except Exception as exc:
+                  print("ART", vid, "| ERROR", str(exc)[:150])
+          P
