@@ -1553,7 +1553,10 @@ class YTLoaderApp(App):
     def terminal_text(self) -> str:
         """El registro como en una terminal: cada renglón con su «$»."""
         lines = [line for text in list(self.ctl.log_lines) for line in str(text).splitlines()]
-        return "\n".join(["YTLOADER TERMINAL DEBUG", "only for nerds", ""] + [f"$ {line}" for line in lines] + ["$ "])
+        info = bridge.device_info()
+        head = ["YTLOADER TERMINAL DEBUG", "only for nerds", "", f"root    : {info['root']}", f"version : YTLoader {update.VERSION}",
+                f"system  : {info['system']}", f"kernel  : {info['kernel']}", ""]
+        return "\n".join(head + [f"$ {line}" for line in lines] + ["$ "])
 
     def show_log(self):
         """Registro con aspecto de Termux: negro, letra blanca de ancho fijo y texto que se puede seleccionar."""

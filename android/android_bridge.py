@@ -10,6 +10,7 @@ import itertools
 import logging
 import mimetypes
 import os
+import platform
 import shutil
 import sys
 import time
@@ -174,6 +175,25 @@ def _from_intent(intent) -> str | bytes:
     except Exception:
         log.exception("No se pudo leer el intent")
     return ""
+
+
+_SU = ("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/data/adb/magisk", "/data/adb/ksu")
+
+
+def device_info() -> dict:
+    """Datos para la terminal del registro. Para el root solo se mira si existe «su»: no se ejecuta ni se pide permiso."""
+    rooted = bool(shutil.which("su")) or any(os.path.exists(path) for path in _SU)
+    system = f"{platform.system()} {platform.release()}"
+    if IS_ANDROID:
+        try:
+            from jnius import autoclass
+
+            build = autoclass("android.os.Build$VERSION")
+            system = f"Android {build.RELEASE} (API {build.SDK_INT})"
+        except Exception:
+            logging.getLogger("ytloader.bridge").exception("No se pudo leer la versión de Android")
+            system = "Android"
+    return {"root": "sí" if rooted else "no detectado", "system": system, "kernel": platform.release() or "?"}
 
 
 def open_url(url: str) -> None:
