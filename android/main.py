@@ -1572,7 +1572,8 @@ class YTLoaderApp(App):
                 f"  espacio: {parts['space']}", "",
                 # solo es «true» cuando Steam ya dijo que se puede jugar (ver check_half_life)
                 f"{HALF_LIFE_3.split(':')[0]}: {'true' if self.ctl.settings['hl3_avisado'] else 'false'}", ""]
-        return "\n".join(head + [f"$ {line}" for line in lines] + ["$ "])
+        mark = "#" if info["root"] == "sí" else "$"  # como en Linux: «#» es el usuario root
+        return "\n".join(head + [f"{mark} {line}" for line in lines] + [f"{mark} "])
 
     def show_log(self):
         """Registro con aspecto de Termux: negro, letra blanca de ancho fijo y texto que se puede seleccionar."""
