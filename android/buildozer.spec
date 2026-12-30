@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,json,xml,mp3,txt
 source.exclude_dirs = tests, recipes, java, npu, libs, bin, .buildozer
 # 0.5.0: letra de las canciones (YouTube Music, LRCLIB, NetEase, Kugou, lyrics.ovh)
-version = 0.5.0
+version = 0.5.1
 
 # yt-dlp y mutagen son Python puro. «ffmpeg» + «av_codecs» compilan ffmpeg con libshine (MP3) dentro del APK:
 # permite MP3 y video 1080p. Sin esas dos recetas la app sigue funcionando (música en M4A, video ya mezclado).

@@ -33,7 +33,7 @@ from kivy.uix.widget import Widget
 
 import android_bridge as bridge
 import cristal
-from ytloader_core import companero, halflife, letras, lista, logo, mds, models as M
+from ytloader_core import companero, halflife, update, letras, lista, logo, mds, models as M
 from ytloader_core.controller import ENGINES, Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.options import FPS_OPTIONS, MUSIC_QUALITIES, VIDEO_QUALITIES
@@ -516,6 +516,16 @@ class YTLoaderApp(App):
             self.message("¡Un headcrab!", "Menos mal que traías la palanca.", "HALF_LIFE_3:HOPE")
         return True
 
+    def check_update(self):
+        found = update.newer()
+        if not found:
+            return
+        version, url = found
+        Clock.schedule_once(lambda _dt: self.dialog("Hay una versión nueva", [
+            f"YTLoader {version} ya está disponible (tienes la {update.VERSION}).",
+            "Se descarga con el navegador; ábrela al terminar para instalarla."],
+            [("Después", None), ("Descargar", lambda: bridge.open_url(url))]), 0)
+
     def check_half_life(self):
         """Avisa una sola vez, el día que Steam diga que Half-Life 3 ya se puede jugar."""
         if not halflife.salio():
@@ -529,6 +539,7 @@ class YTLoaderApp(App):
         Clock.schedule_once(tell, 0)
 
     def on_start(self):
+        threading.Thread(target=self.check_update, daemon=True).start()
         if not self.ctl.settings["hl3_avisado"]:
             threading.Thread(target=self.check_half_life, daemon=True).start()
         shared = bridge.get_shared()

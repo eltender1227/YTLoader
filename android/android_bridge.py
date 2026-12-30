@@ -176,6 +176,22 @@ def _from_intent(intent) -> str | bytes:
     return ""
 
 
+def open_url(url: str) -> None:
+    """Abre un enlace con el navegador del celular."""
+    try:
+        if not IS_ANDROID:
+            import webbrowser
+
+            webbrowser.open(url)
+            return
+        from jnius import autoclass
+
+        Intent, Uri = autoclass("android.content.Intent"), autoclass("android.net.Uri")
+        _activity().startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    except Exception:
+        logging.getLogger("ytloader.bridge").exception("No se pudo abrir %s", url)
+
+
 def get_shared() -> str | bytes:
     """Lo enviado con «Compartir → YTLoader» al abrir la app."""
     if not IS_ANDROID:
