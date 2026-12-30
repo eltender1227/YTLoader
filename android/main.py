@@ -1665,7 +1665,14 @@ class YTLoaderApp(App):
 
         for n, (label, callback) in enumerate(buttons):
             row.add_widget(self._button(label, lambda cb=callback: close(cb), primary=primary and n == 0))
-        body.add_widget(row)
+        room = Window.height * 0.9 - dp(110)
+        if vertical and row.height > room:  # muchos botones (Ajustes) en una pantalla baja: se deslizan
+            row.size_hint_y = None
+            holder = ScrollView(size_hint_y=None, height=room)
+            holder.add_widget(row)
+            body.add_widget(holder)
+        else:
+            body.add_widget(row)
 
         def dismissed(*_):
             self._popup = None
