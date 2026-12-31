@@ -1543,5 +1543,10 @@
 "No se pudo guardar la letra: {0}": "Could not save the lyrics: {0}",
 "No se pudo buscar la letra.": "Could not search for the lyrics.",
 "🔁 Probar otra": "🔁 Try another",
-"No hay otra letra en los demás servicios.": "No other lyrics in the other services."
+"No hay otra letra en los demás servicios.": "No other lyrics in the other services.",
+"🖼 Ver carátula": "🖼 View cover",
+"Carátula": "Cover",
+"¡Un headcrab! Menos mal que traías la palanca.": "A headcrab! Good thing you brought the crowbar.",
+"🖼 Editar carátula…": "🖼 Edit cover…",
+"Sin carátula": "No cover"
 }

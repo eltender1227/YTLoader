@@ -46,6 +46,7 @@ Estructura del código:
 """
 from __future__ import annotations
 
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import io
 import itertools
 import json
@@ -248,6 +249,10 @@ try:
     from ytl_mds import letras
 except Exception:
     letras = None
+try:
+    from ytl_mds import halflife, portada, rapido, terminal
+except Exception:
+    halflife = portada = rapido = terminal = None
 
 # Motor ytl-mds (opcional): carpeta ytl_mds/ junto a este archivo y yt-dlp instalado como biblioteca.
 # Si falta, YTLoader sigue funcionando con el motor clásico (yt-dlp.exe).
@@ -369,6 +374,9 @@ class Job:
     error_text: str = ""
     blocked: str = ""  # motivo si ytl-mds rechazó el enlace (contenido para adultos)
     lyrics: list = field(default_factory=list)  # una ficha por canción: {path, source, text, lrc, notes}
+    covers: list = field(default_factory=list)  # canciones terminadas que llevan carátula dentro
+    quick: bool = False  # solo se leyó título y miniatura: el resto se lee al descargar
+    file_title: str = ""  # el título con el que se llamará el archivo (lectura rápida)
 
 
 @dataclass(eq=False, repr=False)
@@ -632,6 +640,14 @@ def letra_celda(job: "Job") -> str:
     if not job.lyrics or job.status != STATUS_OK:
         return ""
     return tr("📝 Ver letra") if any(f["text"] for f in job.lyrics) else tr("⚠ Sin letra")
+
+
+def caratula_celda(job: "Job") -> str:
+    """El «botón» de la columna Carátula."""
+    return tr("🖼 Ver carátula") if job.covers and job.status == STATUS_OK else ""
+
+
+A_LA_BEZ = 3        # descargas simultáneas (motor clásico)
 
 
 def open_path(path: Path) -> None:
@@ -2392,6 +2408,20 @@ class MetadataFetcher:
                 self.events.put(("meta", job, None, None))
 
     def _process(self, job: Job) -> None:
+        if rapido is not None and not is_playlist_url(job.url):     # un video suelto de YouTube: basta oEmbed
+            corto = rapido.datos(job.url)
+            if corto:
+                if job.removed or self._closing:
+                    return
+                meta = {"title": corto["title"], "music_title": corto["title"], "file_title": corto["name"],
+                        "playlist": False, "live": False, "duration": 0.0, "count": 1, "size_music": 0,
+                        "sizes_video": {}, "available_subs": [], "quick": True}
+                self.events.put(("meta", job, meta, fetch_thumbnail(corto["thumbnail"])))
+                return
+        self.leer_todo(job)
+
+    def leer_todo(self, job: Job) -> None:
+        """La lectura completa con yt-dlp (duración, tamaños, directos, subtítulos, listas)."""
         cmd = [str(EL_CHALAM), "--dump-single-json", "--no-warnings", "--skip-download",
                "--flat-playlist", "--ignore-no-formats-error", "--socket-timeout", "20",
                *YOUTUBE_ARGS, *js_runtime_args(), *cookie_args()]
@@ -2448,6 +2478,7 @@ class MetadataFetcher:
 # ============================================================================
 # 4. CONSTRUCTOR DE COMANDOS Y MOTOR DE DESCARGA
 # ============================================================================
+_CON_PORTADA = {".mp3", ".m4a", ".flac", ".ogg", ".opus", ".wav"}
 _EXT_CANCION = {"." + e for e in (*SAVORES_DE_RUIDO, "webm")}
 
 
@@ -2875,9 +2906,9 @@ class DownloadManager:
         self.events = events
         self.thread: threading.Thread | None = None
         self.stop_event = threading.Event()
-        self._proc: subprocess.Popen | None = None
-        self._last_error = ""
-        self._thumb_issue = False
+        self._procs: set = set()                      # procesos en marcha (hasta A_LA_BEZ descargas)
+        self._propio = threading.local()              # lo que cada descarga anota de sí misma
+        self._lectores: set = set()                   # lecturas completas en curso (para poder detenerlas)
         self._lock = threading.Lock()
         self.pausing = False  # pausa (conserva parciales) en lugar de cancelación
         self.finalize_live = True  # al detener un directo, finalizar lo grabado
@@ -2885,7 +2916,30 @@ class DownloadManager:
         self.last_batch: dict = {}  # resultado de la última tarea (lo lee la interfaz)
         self._last_live_emit = 0.0
         self._traductor: TraductorIA | None = None    # subtítulos con IA (se crea al primer uso)
-        self._infos: dict[str, dict] = {}             # datos de cada canción de la tarea, para buscar su letra
+
+    # cada hilo de descarga tiene los suyos
+    @property
+    def _last_error(self) -> str:
+        return getattr(self._propio, "error", "")
+
+    @_last_error.setter
+    def _last_error(self, value: str) -> None:
+        self._propio.error = value
+
+    @property
+    def _thumb_issue(self) -> bool:
+        return getattr(self._propio, "miniatura", False)
+
+    @_thumb_issue.setter
+    def _thumb_issue(self, value: bool) -> None:
+        self._propio.miniatura = value
+
+    @property
+    def _infos(self) -> dict:
+        """Datos de cada canción de esta tarea, para buscar su carátula y su letra."""
+        if not hasattr(self._propio, "infos"):
+            self._propio.infos = {}
+        return self._propio.infos
 
     @property
     def running(self) -> bool:
@@ -2915,9 +2969,14 @@ class DownloadManager:
         self.finalize_live = finalize_live
         self.stop_event.set()
         with self._lock:
-            proc = self._proc
-        if proc is not None and proc.poll() is None:
-            kill_process_tree(proc)
+            procs = list(self._procs)
+        for proc in procs:
+            if proc.poll() is None:
+                kill_process_tree(proc)
+        with self._lock:
+            lectores = list(self._lectores)
+        for lector in lectores:
+            lector.shutdown()
 
     def join(self, timeout: float | None = None) -> None:
         if self.thread is not None:
@@ -2930,35 +2989,56 @@ class DownloadManager:
         total = len(jobs)
         finished: list[tuple[Job, list[Path]]] = []
         fallidos: list[Job] = []
-        try:
-            for index, job in enumerate(jobs, start=1):
-                if self.stop_event.is_set():
-                    break
-                if job.removed:
-                    continue
-                self.emit("overall", index, total)
-                self.emit("status", job, STATUS_RUNNING)
-                self.emit("progress", 0.0, job)
-                self._infos = {}
-                job.lyrics = []
+        empezadas = 0
+
+        def una(job: Job) -> None:
+            """Una descarga completa, en su propio hilo."""
+            nonlocal ok, fail, empezadas
+            if self.stop_event.is_set() or job.removed:
+                return
+            with self._lock:
+                empezadas += 1
+                orden = empezadas
+            self.emit("overall", orden, total)
+            self.emit("status", job, STATUS_RUNNING)
+            self.emit("progress", 0.0, job)
+            self._infos.clear()
+            job.lyrics, job.covers = [], []
+            try:
+                if job.quick:
+                    self._completar_lectura(job)
                 result, files = self._download(job)
                 if result == "ok" and files and LAS_VOSINAS["modo"] != "original" and not job.live:
                     files = [self._ajustar_canales(f) for f in files]
-                if result == "ok" and files and job.kind == "music" and not job.live and LA_LETRITA["activa"] and letras:
-                    self._buscar_letras(job, files)
+                if result == "ok" and files and job.kind == "music" and not job.live:
+                    self._poner_portadas(job, files)
+                    if LA_LETRITA["activa"] and letras:
+                        self._buscar_letras(job, files)
+                    job.covers = [f for f in files if leer_caratula(f)]
+            except Exception:
+                text = traceback.format_exc()
+                write_crash_log(text)
+                self.log(text, "error")
+                result, files = "error", []
+            with self._lock:
                 if files and result != "cancelled":
                     finished.append((job, files))
                 if result == "ok":
                     ok += 1
-                    self.emit("status", job, STATUS_OK)
-                    self.log(f"   📁 Guardado en: {job_out_dir(job)}", "ok")
-                elif result == "cancelled":
-                    self.emit("status", job, STATUS_PAUSED if self.pausing else STATUS_CANCELLED)
-                else:
+                elif result != "cancelled":
                     fail += 1
                     job.error_text = self._last_error
                     fallidos.append(job)
-                    self.emit("status", job, STATUS_ERROR)
+            if result == "ok":
+                self.emit("status", job, STATUS_OK)
+                self.log(f"   📁 Guardado en: {job_out_dir(job)}", "ok")
+            elif result == "cancelled":
+                self.emit("status", job, STATUS_PAUSED if self.pausing else STATUS_CANCELLED)
+            else:
+                self.emit("status", job, STATUS_ERROR)
+
+        try:
+            self._repartir(jobs, una)
             if scan and finished and not self.stop_event.is_set():
                 states = []
                 for target in self._scan_targets(finished):
@@ -2978,6 +3058,86 @@ class DownloadManager:
             self.last_batch = {"finished": finished, "ok": ok, "fail": fail, "paused": self.pausing, "fallidos": fallidos,
                                "cancelled": self.stop_event.is_set() and not self.pausing}
             self.emit("batch_done", ok, fail, scan_state)
+
+    limite = A_LA_BEZ
+
+    @staticmethod
+    def _nombre(job: Job) -> str:
+        return (job.file_title or job.title).strip().casefold()
+
+    @staticmethod
+    def _va_sola(job: Job) -> bool:
+        """Con subtítulos (la IA usa todo el equipo), una lista entera o algo sin título: nada a su lado."""
+        return (job.kind == "video" and job.subtitles) or job.playlist or not job.title
+
+    def _repartir(self, jobs: list[Job], una) -> None:
+        """Hasta `limite` a la vez: primero la música; dos con el mismo nombre van una detrás de otra."""
+        cola = sorted(jobs, key=lambda j: j.kind != "music")
+        activas: dict = {}
+        with ThreadPoolExecutor(max_workers=self.limite, thread_name_prefix="descarga") as pool:
+            while True:
+                if self.stop_event.is_set():
+                    cola.clear()
+                for job in list(cola):
+                    if len(activas) >= self.limite or any(self._va_sola(o) for o in activas.values()):
+                        break
+                    if job.removed:
+                        cola.remove(job)
+                    elif self._va_sola(job) and activas:
+                        break
+                    elif not any(job.url == o.url and job.kind == o.kind or self._nombre(job) == self._nombre(o)
+                                 for o in activas.values()):
+                        cola.remove(job)
+                        activas[pool.submit(una, job)] = job
+                if not activas:
+                    return
+                for hecha in wait(activas, timeout=0.3, return_when=FIRST_COMPLETED).done:
+                    activas.pop(hecha)
+                    hecha.result()
+
+    def _completar_lectura(self, job: Job) -> None:
+        """Lo que la lectura rápida no trajo (sobre todo, si es un directo) se lee justo antes de bajarlo."""
+        buzon: queue.Queue = queue.Queue()
+        lector = MetadataFetcher(buzon, workers=0)
+        with self._lock:
+            self._lectores.add(lector)
+        try:
+            lector.leer_todo(job)
+        finally:
+            with self._lock:
+                self._lectores.discard(lector)
+        while not buzon.empty():
+            evento = buzon.get()
+            if evento[0] == "meta" and evento[2] is not None:
+                job.live = bool(evento[2].get("live"))
+                job.duration = evento[2].get("duration") or job.duration
+                self.events.put(evento)
+            elif evento[0] == "log":
+                self.events.put(evento)
+        job.quick = False
+
+    def _poner_portadas(self, job: Job, files: list[Path]) -> None:
+        """Cambia la miniatura del video por la carátula cuadrada de YouTube Music, si la hay."""
+        if not (job.cover and portada and letras and PIL_OK) or LAZ_PORTADITAZ["completas"]:
+            return
+        for archivo in (f for f in files if f.suffix.lower() in _CON_PORTADA and f.is_file()):
+            if self.stop_event.is_set():
+                return
+            datos = self._infos.get(archivo.stem) or {}
+            vid = str(datos.get("id") or "") if str(datos.get("extractor_key") or "").lower() == "youtube" else ""
+            vid = vid or ("" if job.playlist else letras.video_id(job.url))
+            if not vid:
+                continue                               # no es de YouTube: se queda la miniatura
+            self.emit("statusbar", "Buscando la carátula…")
+            try:
+                titulo, artista = letras.title_and_artist(datos or {"title": job.file_title or job.title})
+                url = portada.direccion(vid, titulo, artista)
+                if not url:
+                    continue
+                poner_caratula(archivo, *preparar_caratula(portada.bajar(url), 0))
+                self.log(f"🖼 Carátula de YouTube Music: {archivo.name}", "ok")
+            except Exception as exc:                   # sin red o formato raro: queda la miniatura
+                self.log(f"🖼 Se deja la miniatura en {archivo.name}: {exc}", "dim")
 
     @staticmethod
     def _scan_targets(finished: list[tuple[Job, list[Path]]]) -> list[Path]:
@@ -3010,7 +3170,7 @@ class DownloadManager:
         os.close(fd)
         list_path = Path(list_name)
         info_path = None
-        if job.kind == "music" and not job.live and LA_LETRITA["activa"] and letras:
+        if job.kind == "music" and not job.live and letras and (LA_LETRITA["activa"] or job.cover):
             info_path = list_path.with_suffix(".info")
         try:
             cmd = build_command(job, out_dir, list_path, info_path=info_path)
@@ -3223,7 +3383,7 @@ class DownloadManager:
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 creationflags=NO_WINDOW, cwd=str(cli.parent))
         with self._lock:
-            self._proc = proc
+            self._procs.add(proc)
         hablado, ultimo = "und", -1
         try:
             for linea in io.TextIOWrapper(proc.stdout, encoding="utf-8", errors="replace"):
@@ -3241,8 +3401,7 @@ class DownloadManager:
             proc.wait(timeout=60)
         finally:
             with self._lock:
-                if self._proc is proc:
-                    self._proc = None
+                self._procs.discard(proc)
         if self.stop_event.is_set():
             raise InterruptedError
         srt = tmp / "subs.srt"
@@ -3389,7 +3548,9 @@ class DownloadManager:
             return "error"
 
         with self._lock:
-            self._proc = proc
+            self._procs.add(proc)
+        if self.stop_event.is_set():
+            kill_process_tree(proc)
         try:
             assert proc.stdout is not None
             for raw in proc.stdout:
@@ -3417,11 +3578,11 @@ class DownloadManager:
                         self.emit("live", job)
                     continue
                 tag = "error" if line.startswith("ERROR") else "warn" if line.startswith("WARNING") else None
-                self.log(line, tag)
+                self.log(f"[{job.uid}] {line}" if len(self._procs) > 1 else line, tag)
             proc.wait()
         finally:
             with self._lock:
-                self._proc = None
+                self._procs.discard(proc)
 
         if self.stop_event.is_set():
             return "cancelled"
@@ -3472,12 +3633,12 @@ class DownloadManager:
             self.log(f"No se pudo ejecutar ffmpeg: {exc}", "error")
             return False
         with self._lock:
-            self._proc = proc
+            self._procs.add(proc)
         try:
             output, _ = proc.communicate()
         finally:
             with self._lock:
-                self._proc = None
+                self._procs.discard(proc)
         for line in (output or "").splitlines()[-6:]:
             if line.strip():
                 self.log("   " + line.strip(), "dim")
@@ -3587,6 +3748,8 @@ class YtlMdsManager(DownloadManager):
     Mismo ciclo que DownloadManager (cola secuencial, estados, escaneo, pausa = detener conservando parciales),
     pero cada tarea se descarga con ytl-mds. Lo que ytl-mds no cubre se delega al motor clásico.
     """
+
+    limite = 1          # ytl-mds comparte su carpeta temporal: de una en una
 
     def __init__(self, events: "queue.Queue[tuple]") -> None:
         super().__init__(events)
@@ -5748,11 +5911,14 @@ class LogWindow:
     def __init__(self, root: tk.Tk, on_visibility) -> None:
         self.root = root
         self.on_visibility = on_visibility
+        self.al_mostrar = None          # la app pone aquí cómo rellenar la cabecera
         self.visible = False
         self._placed = False
 
         self.top = tk.Toplevel(root)
-        self.top.title(f"{NONBRE_DEL_CHUNCHE} — Registro")
+        self.top.title("YTLOADER TERMINAL DEBUG" + SIN_TRADUCIR)
+        self.marca = "$"
+        self._cabecera_hecha = False
         self.top.geometry("820x440")
         self.top.minsize(520, 260)
         self.top.protocol("WM_DELETE_WINDOW", self.hide)
@@ -5766,16 +5932,16 @@ class LogWindow:
 
         body = ttk.Frame(self.top, padding=(8, 0, 8, 8))
         body.pack(fill="both", expand=True)
-        self.text = tk.Text(body, wrap="word", state="disabled", bg="#1e1e1e", fg="#d4d4d4",
-                            font=("Consolas", 9), relief="flat", padx=6, pady=6)
+        self.text = tk.Text(body, wrap="word", state="disabled", bg="#000000", fg="#ffffff",
+                            selectbackground="#ffffff", selectforeground="#000000",
+                            inactiveselectbackground="#bbbbbb",
+                            font=("Consolas", 10), relief="flat", padx=6, pady=6)
+        self.text.bind("<Button-1>", lambda _e: self.text.focus_set(), add="+")    # para poder copiar con Ctrl+C
         scroll = ttk.Scrollbar(body, orient="vertical", command=self.text.yview)
         self.text.configure(yscrollcommand=scroll.set)
         self.text.ytl_fixed = True  # el registro conserva su aspecto de consola en ambos temas
         self.text.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
-        for tag, color in (("info", "#4fc1ff"), ("ok", "#6a9955"), ("warn", "#e5c07b"),
-                           ("error", "#f44747"), ("dim", "#808080")):
-            self.text.tag_configure(tag, foreground=color)
         self.top.withdraw()
         # Al mostrarse por primera vez aplica el tema de barra de título.
         self.top.bind("<Map>", lambda _e: apply_titlebar_theme(
@@ -5784,16 +5950,34 @@ class LogWindow:
     def write(self, message: str, tag: str | None = None) -> None:
         stamp = datetime.now().strftime("%H:%M:%S")
         self.text.configure(state="normal")
-        self.text.insert("end", f"[{stamp}] {message}\n", (tag,) if tag else ())
+        for linea in str(message).splitlines() or [""]:
+            self.text.insert("end", f"{self.marca} [{stamp}] {linea}\n", (tag,) if tag else ())
         lines = int(self.text.index("end-1c").split(".")[0])
         if lines > MAX_LOG_LINES:
-            self.text.delete("1.0", f"{lines - MAX_LOG_LINES}.0")
+            primera = int(self.text.index("cuerpo").split(".")[0]) if self._cabecera_hecha else 1
+            self.text.delete(f"{primera}.0", f"{primera + lines - MAX_LOG_LINES}.0")
         self.text.see("end")
+        self.text.configure(state="disabled")
+
+    def cabecera(self, lineas: list[str], admin: bool) -> None:
+        """Datos del equipo, arriba del todo. Las líneas del registro empiezan con «$», o «#» con administrador."""
+        self.marca = "#" if admin else "$"
+        self.text.configure(state="normal")
+        if self._cabecera_hecha:
+            self.text.delete("1.0", "cuerpo")
+        elif admin:
+            for n in range(1, int(self.text.index("end-1c").split(".")[0])):
+                self.text.delete(f"{n}.0")
+                self.text.insert(f"{n}.0", self.marca)
+        self.text.mark_set("cuerpo", "1.0")
+        self.text.mark_gravity("cuerpo", "right")
+        self.text.insert("1.0", "\n".join(lineas) + "\n\n")
+        self._cabecera_hecha = True
         self.text.configure(state="disabled")
 
     def clear(self) -> None:
         self.text.configure(state="normal")
-        self.text.delete("1.0", "end")
+        self.text.delete("cuerpo" if self._cabecera_hecha else "1.0", "end")
         self.text.configure(state="disabled")
 
     def copy_all(self) -> None:
@@ -5824,6 +6008,8 @@ class LogWindow:
         self.top.lift()
         self.visible = True
         self.on_visibility(True)
+        if self.al_mostrar is not None:
+            self.al_mostrar()
 
     def hide(self) -> None:
         self.top.withdraw()
@@ -5887,8 +6073,8 @@ def pick_folder(parent, folders: list) -> tuple[str, object]:
 class MediaTab(ttk.Frame):
     """Pestaña (Música o Video): enlaces + tabla unificada con carpetas de playlist."""
 
-    COLUMNS = ("title", "site", "dur", "size", "fmt", "dest", "status", "lyrics")
-    CONTENT_COLUMNS = ("sel", "title", "dur", "status", "lyrics")
+    COLUMNS = ("title", "site", "dur", "size", "fmt", "dest", "status", "lyrics", "cover")
+    CONTENT_COLUMNS = ("sel", "title", "dur", "status", "lyrics", "cover")
 
     def __init__(self, master, app: "App", kind: str, saved: dict) -> None:
         super().__init__(master, padding=8)
@@ -6022,14 +6208,15 @@ class MediaTab(ttk.Frame):
         self.tree.heading("#0", text="Miniatura")
         self.tree.column("#0", width=THUMB_SIZE[0] + 16, minwidth=THUMB_SIZE[0] + 16, stretch=False, anchor="center")
         spec = (
-            ("title", "Título", 320, "w", True),
+            ("title", "Título", 180, "w", True),
             ("site", "Sitio", 80, "w", False),
             ("dur", "Duración", 70, "center", False),
-            ("size", "Tamaño aprox.", 100, "center", False),
-            ("fmt", "Formato", 110, "w", False),
-            ("dest", "Destino", 90, "w", False),
-            ("status", "Estado", 130, "w", False),
-            ("lyrics", "Letra", 100, "center", False),
+            ("size", "Tamaño aprox.", 90, "center", False),
+            ("fmt", "Formato", 95, "w", False),
+            ("dest", "Destino", 75, "w", False),
+            ("status", "Estado", 115, "w", False),
+            ("lyrics", "Letra", 90, "center", False),
+            ("cover", "Carátula", 100, "center", False),
         )
         for name, text, width, anchor, stretch in spec:
             self.tree.heading(name, text=text)
@@ -6073,7 +6260,8 @@ class MediaTab(ttk.Frame):
                 ("title", "Canción / video", 460, "w", True),
                 ("dur", "Duración", 80, "center", False),
                 ("status", "Estado", 130, "w", False),
-                ("lyrics", "Letra", 100, "center", False)):
+                ("lyrics", "Letra", 100, "center", False),
+                ("cover", "Carátula", 110, "center", False)):
             self.contents_tree.heading(name, text=text)
             self.contents_tree.column(name, width=width, anchor=anchor, stretch=stretch, minwidth=50)
         for tag, color in (("ok", "#1a7f37"), ("error", "#c62828"), ("running", "#0b5cad"), ("off", "#999999")):
@@ -6127,7 +6315,7 @@ class MediaTab(ttk.Frame):
 
     def _row_values(self, job: Job) -> tuple:
         return (self._title_text(job), job.site or "—", format_duration(job.duration), self._size_text(job),
-                f"{job.fmt.upper()} · {job.quality}", self._dest_label(job.dest), status_text(job), letra_celda(job))
+                f"{job.fmt.upper()} · {job.quality}", self._dest_label(job.dest), status_text(job), letra_celda(job), caratula_celda(job))
 
     def _row_tags(self, job: Job) -> tuple:
         if job.status == STATUS_OK:
@@ -6255,7 +6443,7 @@ class MediaTab(ttk.Frame):
     def _content_values(self, job: Job) -> tuple:
         title = job.music_title if (job.kind == "music" and job.music_title) else job.title
         return ("☑" if job.include else "☐", title or job.url, format_duration(job.duration), status_text(job),
-                letra_celda(job))
+                letra_celda(job), caratula_celda(job))
 
     @staticmethod
     def _content_tags(job: Job) -> tuple:
@@ -6332,6 +6520,9 @@ class MediaTab(ttk.Frame):
         con_letra = [j for j in self._selected_children() if j.lyrics]
         if con_letra:
             menu.add_command(label="📝 Ver letra", command=lambda: self.app.ver_letra(con_letra[0]))
+        con_tapa = [j for j in self._selected_children() if j.covers]
+        if con_tapa:
+            menu.add_command(label="🖼 Ver carátula", command=lambda: self.app.ver_caratula(con_tapa[0]))
         menu.add_separator()
         menu.add_command(label="❌ Quitar de la lista", command=self.contents_remove)
         try:
@@ -6738,6 +6929,9 @@ class MediaTab(ttk.Frame):
         menu.add_command(label="⚙ Aplicar formato y destino actuales", command=self.apply_options_selected)
         if any(j.lyrics for j in jobs):
             menu.add_command(label="📝 Ver letra", command=lambda: self.app.ver_letra(next(j for j in jobs if j.lyrics)))
+        if any(j.covers for j in jobs):
+            menu.add_command(label="🖼 Ver carátula",
+                             command=lambda: self.app.ver_caratula(next(j for j in jobs if j.covers)))
         if PIL_OK and any(j.kind == "music" for j in jobs):
             menu.add_command(label="🖼 Editar carátula…", command=self.edit_cover_selected)
         menu.add_command(label="📂 Abrir carpeta de destino", command=self.open_dest_selected)
@@ -7048,6 +7242,50 @@ class EditorCaratula:
         self._aplicar(una, tr("Carátula guardada."))
 
 
+class VentanaCaratula:
+    """La carátula que quedó dentro de cada canción terminada."""
+
+    LADO = 420
+
+    def __init__(self, app, job: Job) -> None:
+        self.job = job
+        v = self.v = tk.Toplevel(app.root)
+        v.title(tr("Carátula"))
+        v.resizable(False, False)
+        c = ttk.Frame(v, padding=12)
+        c.pack(fill="both", expand=True)
+        self.lista = ttk.Combobox(c, state="readonly", values=[f.name + SIN_TRADUCIR for f in job.covers], width=50)
+        if len(job.covers) > 1:
+            self.lista.pack(fill="x", pady=(0, 8))
+            self.lista.bind("<<ComboboxSelected>>", lambda _e: self.mostrar())
+        self.lista.current(0)
+        self.imagen = ttk.Label(c, anchor="center")
+        self.imagen.pack()
+        self.medida = ttk.Label(c, anchor="center")
+        self.medida.pack(pady=(6, 0))
+        pie = ttk.Frame(c)
+        pie.pack(fill="x", pady=(10, 0))
+        ttk.Button(pie, text="🖼 Editar carátula…",
+                   command=lambda: EditorCaratula(app, [self.actual()])).pack(side="left")
+        ttk.Button(pie, text="Cerrar", command=v.destroy).pack(side="right")
+        self.mostrar()
+
+    def actual(self) -> Path:
+        return self.job.covers[max(self.lista.current(), 0)]
+
+    def mostrar(self) -> None:
+        import io
+        try:
+            img = Image.open(io.BytesIO(leer_caratula(self.actual())))
+            self.medida.configure(text=f"{img.width} × {img.height}" + SIN_TRADUCIR)
+            img.thumbnail((self.LADO, self.LADO))
+            self.foto = ImageTk.PhotoImage(img)
+            self.imagen.configure(image=self.foto, text="")
+        except Exception:
+            self.imagen.configure(image="", text=tr("Sin carátula"))
+            self.medida.configure(text="")
+
+
 class VentanaLetra:
     """La letra de una canción terminada: de qué servicio salió, y «Quitar letra» por si no es la suya."""
 
@@ -7159,7 +7397,7 @@ class JDownloaderView(ttk.Frame):
     reutiliza los ajustes de formato/destino de las pestañas, así que ambas estilos están siempre sincronizados.
     """
 
-    COLUMNS = ("size", "site", "status", "lyrics", "speed", "eta", "loaded", "progress", "dest")
+    COLUMNS = ("size", "site", "status", "lyrics", "cover", "speed", "eta", "loaded", "progress", "dest")
 
     def __init__(self, master, app: "App") -> None:
         super().__init__(master, padding=0)
@@ -7196,6 +7434,7 @@ class JDownloaderView(ttk.Frame):
         self.tree.column("#0", width=360, minwidth=220, stretch=True)
         spec = (
             ("size", "Tamaño", 95, "e"), ("site", "Sitio", 95, "w"), ("status", "Estado", 115, "w"), ("lyrics", "Letra", 100, "center"),
+            ("cover", "Carátula", 110, "center"),
             ("speed", "Velocidad", 100, "e"), ("eta", "ETA", 80, "e"), ("loaded", "Descargado", 95, "e"),
             ("progress", "Progreso", 170, "w"), ("dest", "Destino", 220, "w"),
         )
@@ -7371,7 +7610,7 @@ class JDownloaderView(ttk.Frame):
             bar = f"  {self._job_pct(job):.1f}%"
         else:
             bar = ""
-        return (jd_size(total) if total > 0 else "—", job.site or "—", status, letra_celda(job),
+        return (jd_size(total) if total > 0 else "—", job.site or "—", status, letra_celda(job), caratula_celda(job),
                 jd_speed(job.speed) if running and job.speed > 0 else "",
                 jd_eta(job.eta) if running and job.eta > 0 else "",
                 jd_size(loaded, 2) if loaded > 0 else "", bar, str(job_out_dir(job)))
@@ -7686,6 +7925,9 @@ class JDownloaderView(ttk.Frame):
         menu.add_command(label="⚙ Aplicar formato y destino actuales", command=self.apply_options_selected)
         if any(j.lyrics for j in jobs):
             menu.add_command(label="📝 Ver letra", command=lambda: self.app.ver_letra(next(j for j in jobs if j.lyrics)))
+        if any(j.covers for j in jobs):
+            menu.add_command(label="🖼 Ver carátula",
+                             command=lambda: self.app.ver_caratula(next(j for j in jobs if j.covers)))
         if PIL_OK and any(j.kind == "music" for j in jobs):
             menu.add_command(label="🖼 Editar carátula…", command=self.edit_cover_selected)
         menu.add_command(label="📂 Abrir carpeta de destino", command=self.open_dest_selected)
@@ -11369,6 +11611,7 @@ class App:
         self._setup_window()
         self._build_menu()
         self.log_window = LogWindow(root, self._on_log_visibility)
+        self.log_window.al_mostrar = self._cabecera_registro
         self._build_bottom_bar()
         self._build_main_area()
         self.theme = ThemeManager(root, self.theme_mode, self._on_palette)
@@ -11385,6 +11628,7 @@ class App:
             self.root.after(400, lambda: self.sounds.play("startup"))
         if not SECUNDARIA["activa"]:      # las actualizaciones las busca solo el principal
             self.root.after(4000, lambda: self.check_app_update(manual=False))
+            self.root.after(6000, self._mirar_half_life)
         if self.inocentes_var.get():
             self.root.after(2500, self._iniciar_inocentes)
         self.root.after(2600, self.revelar_inocentes)
@@ -11618,9 +11862,7 @@ class App:
         help_menu.add_separator()
         help_menu.add_command(label="Buscar actualizaciones (YTLoader y yt-dlp)…",
                               command=lambda: self.check_app_update(manual=True))
-        help_menu.add_command(label="Acerca de", command=lambda: messagebox.showinfo(
-            NONBRE_DEL_CHUNCHE, "YTLoader: Fast, Portable & Seamless Downloader\nBasado en yt-dlp.\n\n"
-                       f"Carpeta de trabajo:\n{LA_KASITA}"))
+        help_menu.add_command(label="Acerca de", command=self.acerca_de)
         bar.add_cascade(label="Ayuda", menu=help_menu)
 
         # La barra nativa de Windows no admite colores, así que se dibuja una barra propia
@@ -11654,6 +11896,70 @@ class App:
 
         self.menubar_sep = tk.Frame(self.root, height=1, bg=_p0.border, bd=0, highlightthickness=0)
         self.menubar_sep.pack(side="top", fill="x")
+
+    def _cabecera_registro(self) -> None:
+        if terminal is None:
+            return
+
+        def work() -> None:                 # leer la GPU puede tardar un momento en Linux y macOS
+            self.events.put(("equipo", terminal.datos(str(LA_KASITA))))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pintar_cabecera(self, d: dict) -> None:
+        lineas = ["YTLOADER TERMINAL DEBUG", "only for nerds", "",
+                  f"root    : {tr('Sí') if d['root'] else tr('No')}", f"version : YTLoader {APP_VERSION}",
+                  f"system  : {d['system']}", f"kernel  : {d['kernel']}", "", "components",
+                  f"  ram    : {d['ram']}", f"  cpu    : {d['cpu']}", f"  gpu    : {d['gpu']}",
+                  f"  storage: {d['storage']}", "",
+                  # solo es «true» cuando Steam ya dijo que se puede jugar
+                  f"HALF_LIFE_3: {'true' if self.settings.get('hl3_avisado') else 'false'}"]
+        self.log_window.cabecera(lineas, d["root"])
+
+    def _mirar_half_life(self) -> None:
+        if halflife is None or self.settings.get("hl3_avisado"):
+            return
+
+        def work() -> None:
+            if halflife.salio():
+                self.events.put(("half_life",))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _avisar_half_life(self) -> None:
+        """Una sola vez, el día que Steam diga que ya se puede jugar."""
+        self.settings["hl3_avisado"] = True
+        self.save_settings()
+        messagebox.showinfo("HALF_LIFE_3:TRUE" + SIN_TRADUCIR, halflife.MENSAJE)
+
+    def acerca_de(self) -> None:
+        v = tk.Toplevel(self.root)
+        v.title(tr("Acerca de"))
+        v.resizable(False, False)
+        c = ttk.Frame(v, padding=18)
+        c.pack()
+        toques: list[float] = []
+
+        def tocar(_e) -> None:              # huevo de pascua: siete toques seguidos al logo
+            ahora = time.monotonic()
+            toques[:] = [t for t in toques if ahora - t < 3] + [ahora]
+            if len(toques) >= 7:
+                toques.clear()
+                messagebox.showinfo("HALF_LIFE_3:HOPE" + SIN_TRADUCIR,
+                                    tr("¡Un headcrab! Menos mal que traías la palanca."), parent=v)
+
+        if PIL_OK:
+            v.foto = ImageTk.PhotoImage(construir_icono(ICONO_ACTUAL, 96))
+            v.logo = ttk.Label(c, image=v.foto)
+        else:
+            v.logo = ttk.Label(c, text="▶" + SIN_TRADUCIR, font=("Segoe UI", 40))
+        v.logo.pack()
+        v.logo.bind("<Button-1>", tocar)
+        ttk.Label(c, text=tr("YTLoader: Fast, Portable & Seamless Downloader\nBasado en yt-dlp.\n\n"
+                             "Carpeta de trabajo:\n{0}").format(LA_KASITA), justify="center",
+                  wraplength=420).pack(pady=12)
+        ttk.Button(c, text="Cerrar", command=v.destroy).pack()
+        self._win_acerca = v
 
     def _on_log_visibility(self, visible: bool) -> None:
         self.view_menu.entryconfigure(0, label="Ocultar registro" if visible else "Mostrar registro")
@@ -11756,6 +12062,7 @@ class App:
             "subs_ia_modelo": EL_CHIZMOZO["modelo"],
             "caratulas_completas": LAZ_PORTADITAZ["completas"],
             "letras": LA_LETRITA["activa"],
+            "hl3_avisado": bool(self.settings.get("hl3_avisado")),
             "notificaciones": bool(self.notif_var.get()),
             "asistente": self.settings.get("asistente", ""),
             "idioma": self.settings.get("idioma", ""),
@@ -14655,8 +14962,17 @@ class App:
         if tabla.identify_region(event.x, event.y) != "cell" or not fila.isdigit():
             return
         job = self.jobs.get(int(fila))
-        if job is not None and str(tabla.column(columna, "id")) == "lyrics" and letra_celda(job):
+        if job is None:
+            return
+        cual = str(tabla.column(columna, "id"))
+        if cual == "lyrics" and letra_celda(job):
             self.ver_letra(job)
+        elif cual == "cover" and caratula_celda(job):
+            self.ver_caratula(job)
+
+    def ver_caratula(self, job: Job) -> None:
+        if job.covers and PIL_OK:
+            VentanaCaratula(self, job)
 
     def _set_letras(self) -> None:
         LA_LETRITA["activa"] = bool(self.letras_var.get())
@@ -14764,6 +15080,10 @@ class App:
             self._on_live(event[1])
         elif name == "tray":
             self._on_tray(event[1])
+        elif name == "equipo":
+            self._pintar_cabecera(event[1])
+        elif name == "half_life":
+            self._avisar_half_life()
         elif name == "batch_done":
             self._on_batch_done(event[1], event[2], event[3])
 
@@ -14794,6 +15114,8 @@ class App:
             job.sizes_video = meta["sizes_video"]
             job.playlist = meta["playlist"]
             job.live = bool(meta.get("live"))
+            job.quick = bool(meta.get("quick"))
+            job.file_title = meta.get("file_title", "")
             job.available_subs = meta.get("available_subs", [])
             if job.kind == "video" and job.available_subs:
                 self.tabs["video"].update_detected_subs(job.available_subs)

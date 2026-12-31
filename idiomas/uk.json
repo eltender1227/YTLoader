@@ -1679,5 +1679,10 @@
 "No se pudo guardar la letra: {0}": "Не вдалося зберегти текст: {0}",
 "No se pudo buscar la letra.": "Не вдалося знайти текст.",
 "🔁 Probar otra": "🔁 Інший варіант",
-"No hay otra letra en los demás servicios.": "В інших сервісах іншого тексту немає."
+"No hay otra letra en los demás servicios.": "В інших сервісах іншого тексту немає.",
+"🖼 Ver carátula": "🖼 Показати обкладинку",
+"Carátula": "Обкладинка",
+"¡Un headcrab! Menos mal que traías la palanca.": "Хедкраб! Добре, що в тебе є монтування.",
+"🖼 Editar carátula…": "🖼 Змінити обкладинку…",
+"Sin carátula": "Немає обкладинки"
 }

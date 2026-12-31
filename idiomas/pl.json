@@ -1629,5 +1629,10 @@
 "No se pudo guardar la letra: {0}": "Nie udało się zapisać tekstu: {0}",
 "No se pudo buscar la letra.": "Nie udało się wyszukać tekstu.",
 "🔁 Probar otra": "🔁 Spróbuj innego",
-"No hay otra letra en los demás servicios.": "Inne serwisy nie mają innego tekstu."
+"No hay otra letra en los demás servicios.": "Inne serwisy nie mają innego tekstu.",
+"🖼 Ver carátula": "🖼 Pokaż okładkę",
+"Carátula": "Okładka",
+"¡Un headcrab! Menos mal que traías la palanca.": "Headcrab! Dobrze, że masz łom.",
+"🖼 Editar carátula…": "🖼 Edytuj okładkę…",
+"Sin carátula": "Brak okładki"
 }

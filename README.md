@@ -98,6 +98,15 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 > [!WARNING]
 > La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
 
+## Sin publicar todavía (mejoras traídas de la versión de Android)
+
+- **Lectura rápida**: al añadir un video suelto de YouTube solo se piden título y miniatura; el resto se lee al descargar.
+- **Hasta 3 descargas a la vez** (motor clásico): primero la música; dos con el mismo nombre van una detrás de otra y los videos con subtítulos, solos.
+- **Carátula de YouTube Music**, cuadrada y en grande, cuando la hay (no si tienes «Carátulas completas»). Botón **Ver carátula** en cada canción terminada.
+- **Registro como una terminal**, con los datos de tu equipo (no se envían a ningún sitio).
+- Avisa una sola vez si Steam dice que ya salió Half-Life 3.
+- Pruebas sin internet: `python pruebas/prueba_mejoras.py`.
+
 ## Novedades en 1.4.1 (letra de las canciones)
 
 - **Letra de las canciones**: al bajar música se busca en YouTube Music (enlaces de YouTube), LRCLIB, NetEase y Kugou; si nadie la tiene con tiempos, se usa el texto solo (YouTube Music, LRCLIB o lyrics.ovh). Se guarda dentro del MP3 o M4A y, si tiene tiempos, en un `.lrc` junto a la canción (nunca se pisa uno que ya exista). En la columna **Letra** puedes verla, quitarla o, si no es la buena, pedir la de otro servicio con **Probar otra**. A esos servicios solo se les envía el título, el artista o el ID del video. Se desactiva en *Ver → 📝 Letra de las canciones*. Pruebas sin internet: `python pruebas/prueba_letras.py`.

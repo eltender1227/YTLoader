@@ -1688,5 +1688,10 @@
 "No se pudo guardar la letra: {0}": "歌詞を保存できませんでした：{0}",
 "No se pudo buscar la letra.": "歌詞を検索できませんでした。",
 "🔁 Probar otra": "🔁 別の歌詞を試す",
-"No hay otra letra en los demás servicios.": "他のサービスに別の歌詞はありません。"
+"No hay otra letra en los demás servicios.": "他のサービスに別の歌詞はありません。",
+"🖼 Ver carátula": "🖼 ジャケットを見る",
+"Carátula": "ジャケット",
+"¡Un headcrab! Menos mal que traías la palanca.": "ヘッドクラブだ！バールを持っていてよかった。",
+"🖼 Editar carátula…": "🖼 ジャケットを編集…",
+"Sin carátula": "ジャケットなし"
 }

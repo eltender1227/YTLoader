@@ -1605,5 +1605,10 @@
 "No se pudo guardar la letra: {0}": "Kunde inte spara låttexten: {0}",
 "No se pudo buscar la letra.": "Kunde inte söka låttexten.",
 "🔁 Probar otra": "🔁 Prova en annan",
-"No hay otra letra en los demás servicios.": "Ingen annan text hos de andra tjänsterna."
+"No hay otra letra en los demás servicios.": "Ingen annan text hos de andra tjänsterna.",
+"🖼 Ver carátula": "🖼 Visa omslag",
+"Carátula": "Omslag",
+"¡Un headcrab! Menos mal que traías la palanca.": "En headcrab! Tur att du tog med kofoten.",
+"🖼 Editar carátula…": "🖼 Redigera omslag…",
+"Sin carátula": "Inget omslag"
 }

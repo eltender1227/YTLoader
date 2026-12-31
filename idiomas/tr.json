@@ -1623,5 +1623,10 @@
 "No se pudo guardar la letra: {0}": "Sözler kaydedilemedi: {0}",
 "No se pudo buscar la letra.": "Sözler aranamadı.",
 "🔁 Probar otra": "🔁 Başkasını dene",
-"No hay otra letra en los demás servicios.": "Diğer hizmetlerde başka söz yok."
+"No hay otra letra en los demás servicios.": "Diğer hizmetlerde başka söz yok.",
+"🖼 Ver carátula": "🖼 Kapağı gör",
+"Carátula": "Kapak",
+"¡Un headcrab! Menos mal que traías la palanca.": "Bir headcrab! İyi ki levyeyi getirmişsin.",
+"🖼 Editar carátula…": "🖼 Kapağı düzenle…",
+"Sin carátula": "Kapak yok"
 }
