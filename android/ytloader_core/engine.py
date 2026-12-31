@@ -137,6 +137,7 @@ class DownloadEngine:
     def __init__(self, yt_dlp_module=None, ffmpeg: str | None = None) -> None:
         self._yt = yt_dlp_module
         self.ffmpeg = ffmpeg
+        self.quick = None  # lectura rápida de un video (rapido.datos); None = siempre la completa
         self._encoder: str | None = None
         self._ffmpeg_problem = ""
         self.motor = "classic"  # o "ytl-mds" (ver mds.py)
@@ -166,6 +167,10 @@ class DownloadEngine:
 
     # ------------------------------------------------------------ lectura de datos
     def probe(self, url: str, maybe_playlist: bool = True) -> ProbeResult:
+        if self.quick is not None and not maybe_playlist:  # un solo video: basta con título y artista
+            found = self.quick(url)
+            if found:
+                return ProbeResult("video", title=found["title"])
         logger = _Logger()
         opts = {"quiet": True, "no_warnings": True, "skip_download": True, "extract_flat": "in_playlist",
                 "noplaylist": not maybe_playlist, "socket_timeout": 20, "logger": logger, **self._site_opts()}
@@ -315,12 +320,25 @@ class DownloadEngine:
         """Baja con yt-dlp y devuelve (datos, archivos). Si YouTube responde 403, repite y luego prueba otras vías."""
         ways = YOUTUBE_WAYS if "youtu" in job.url else (None,)
         first_error = ""
+        own, live = extra.get("match_filter"), []
+
+        def check(info, *args, **kwargs):  # yt-dlp lo llama con todos los datos justo antes de bajar
+            if not job.live and (info.get("is_live") or info.get("live_status") == "is_live"):
+                live.append(True)  # la lectura rápida no sabe si es un directo: se vuelve a empezar como tal
+                return "es un directo"
+            size = _estimate(info, job.kind, video_height(job.quality) if job.kind == "video" else 0)
+            if size:
+                job.est_bytes = size
+            return own(info, *args, **kwargs) if own else None
         for n, way in enumerate(ways):
-            opts = {**build_ydl_opts(job, folder, ffmpeg=self.ffmpeg, hook=hook, logger=logger), **self._site_opts(way), **extra}
+            opts = {**build_ydl_opts(job, folder, ffmpeg=self.ffmpeg, hook=hook, logger=logger), **self._site_opts(way), **extra, "match_filter": check}
             try:
                 with yt.YoutubeDL(opts) as ydl:
                     info = ydl.extract_info(job.url, download=True) or {}
-                    return info, self._collect_files(ydl, info)
+                    if not live:
+                        return info, self._collect_files(ydl, info)
+                job.live = True
+                return self._fetch(yt, job, folder, control, hook, logger, notify, extra)
             except Exception as exc:  # noqa: BLE001
                 text = logger.last_error or str(exc)
                 first_error = first_error or text

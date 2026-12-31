@@ -12,7 +12,7 @@ import re
 import tempfile
 import threading
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from . import lista, logo, models as M
@@ -26,6 +26,7 @@ from .urls import InvalidURL, extract_urls, validate_url
 DEFAULT_SETTINGS = {"theme": "dark", "wall": "aurora", "kind": "music", "music_quality": "max", "video_quality": "max", "music_cover": True, "lyrics": True, "hl3_avisado": False, "music_format": "mp3", "video_format": "mp4", "subs": "", "fps": "60", "logo": {},
                     "download_dir": "", "music_folder": {}, "video_folder": {}, "welcome_done": False,
                     "companion": "ytlbot", "companion_on": True, "companion_voice": True, "engine": "classic"}
+PARALLEL = 3  # canciones o videos que se bajan a la vez
 ENGINES = {"classic": "clásico (yt-dlp)", "ytl-mds": "ytl-mds (experimental)"}
 
 
@@ -264,6 +265,7 @@ class Controller:
             pending = [j for j in candidates if j.status != M.DONE and j.include and j.uid in self.jobs]
             if not pending:
                 return False
+            pending.sort(key=lambda j: j.kind != "music")  # primero la música, después los videos
             for job in pending:
                 job.status, job.progress, job.speed, job.eta, job.error = M.PENDING, 0.0, 0.0, 0.0, ""
             self.batch = pending
@@ -280,31 +282,27 @@ class Controller:
 
     def _run(self, batch: list[M.Job], control: Control) -> None:
         finished: list[M.Job] = []
+        queue, active = list(batch), {}
+        limit = PARALLEL if self.engine.motor != "ytl-mds" else 1  # ytl-mds comparte su carpeta temporal
         try:
-            for job in batch:
-                if control.cancel.is_set():
-                    break
-                if job.uid not in self.jobs:
-                    continue
-                job.status = M.RUNNING
-                self.touch()
-                try:
-                    result = self.engine.download(job, self.out_dir_for(job), control, notify=self.touch)
-                except Exception as exc:  # noqa: BLE001
-                    job.error, result = str(exc), "error"
-                job.status = {"ok": M.DONE, "paused": M.PAUSED, "cancelled": M.CANCELLED}.get(result, M.ERROR)
-                job.speed = job.eta = 0.0
-                job.phase = ""
-                if job.note:
-                    self.log(f"{job.title or job.url}: {job.note}")
-                if result == "ok":
-                    job.progress = 100.0
-                    finished.append(job)
-                elif result == "error":
-                    self.log(f"❌ {job.title or job.url}: {job.error}")
-                    for line in job.detail:
-                        self.log(f"   · {line[:300]}")
-                self.touch()
+            with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="descarga") as pool:
+                while True:
+                    if control.cancel.is_set():
+                        queue.clear()
+                    for job in list(queue):
+                        if len(active) >= limit or any(other.subs for other in active.values()):
+                            break
+                        if job.uid not in self.jobs:
+                            queue.remove(job)
+                        elif job.subs and active:
+                            break  # Whisper usa todo el celular: ese video va solo
+                        elif not any(self._same_name(job, other) for other in active.values()):
+                            queue.remove(job)
+                            active[pool.submit(self._one, job, control, finished)] = job
+                    if not active:
+                        break
+                    for done in wait(active, timeout=0.5, return_when=FIRST_COMPLETED).done:
+                        active.pop(done)
         finally:
             if control.mode == "discard":
                 for job in batch:
@@ -319,6 +317,34 @@ class Controller:
             self.touch()
             if self.on_finish is not None:
                 self.on_finish(notice)
+
+    @staticmethod
+    def _same_name(a: M.Job, b: M.Job) -> bool:
+        """Dos tareas con el mismo título escribirían el mismo archivo: van una detrás de otra."""
+        return a.url == b.url and a.kind == b.kind or bool(a.title) and a.title.casefold() == b.title.casefold()
+
+    def _one(self, job: M.Job, control: Control, finished: list) -> None:
+        if control.cancel.is_set():
+            return
+        job.status = M.RUNNING
+        self.touch()
+        try:
+            result = self.engine.download(job, self.out_dir_for(job), control, notify=self.touch)
+        except Exception as exc:  # noqa: BLE001
+            job.error, result = str(exc), "error"
+        job.status = {"ok": M.DONE, "paused": M.PAUSED, "cancelled": M.CANCELLED}.get(result, M.ERROR)
+        job.speed = job.eta = 0.0
+        job.phase = ""
+        if job.note:
+            self.log(f"{job.title or job.url}: {job.note}")
+        if result == "ok":
+            job.progress = 100.0
+            finished.append(job)
+        elif result == "error":
+            self.log(f"❌ {job.title or job.url}: {job.error}")
+            for line in job.detail:
+                self.log(f"   · {line[:300]}")
+        self.touch()
 
     def pause(self) -> str:
         """'' si se pidió la pausa, o el motivo por el que no se puede."""
@@ -412,6 +438,10 @@ class Controller:
             text = (f"{self._peak:.1f}% · {M.human_size(loaded)} / {M.human_size(total)} · {M.human_speed(speed)}"
                     + (f" · ETA {M.human_eta(eta)}" if eta > 0 else "") + f" · {done}/{len(batch)}")
             return self._peak, text
+        if not any(j.live for j in batch) and any(j.status == M.DONE or j.progress for j in batch):  # sin todos los pesos: por canciones
+            pct = sum(100.0 if j.status == M.DONE else min(j.progress, 99.0) for j in batch) / len(batch)
+            self._peak = pct if final else max(pct, self._peak)
+            return self._peak, f"{self._peak:.1f}% · {done}/{len(batch)} archivos · {M.human_speed(speed)}"
         extra = f" · 🔴 {M.hms(running[0].rec_seconds)}" if running and running[0].live else ""
         return None, f"{done}/{len(batch)} archivos · {M.human_speed(speed)} · tamaño total desconocido{extra}"
 

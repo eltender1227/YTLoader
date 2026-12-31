@@ -8,7 +8,7 @@ import re
 import urllib.request
 
 log = logging.getLogger("ytloader.update")
-VERSION = "0.5.1"  # igual que la de buildozer.spec (lo comprueba tests/test_update.py)
+VERSION = "0.5.2"  # igual que la de buildozer.spec (lo comprueba tests/test_update.py)
 CARPETA = ("https://api.github.com/repos/eltender1227/YTLoader/contents/descargas"
            "?ref=claude/sleepy-pasteur-50abx2")
 ORIGEN = "https://raw.githubusercontent.com/eltender1227/YTLoader/"

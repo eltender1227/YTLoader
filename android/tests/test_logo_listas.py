@@ -88,6 +88,7 @@ print("== Diálogos ==")
 app = main.YTLoaderApp(); type(app).user_data_dir = str(tmp); main.bridge.default_download_dir = lambda: str(tmp / "dl")
 calls = []; main.bridge.set_launcher_icon = lambda i, ids: calls.append((i, len(ids)))
 app.build(); app.ctl.engine._yt = fake_ytdlp
+app.ctl.engine.quick = None  # las pruebas no preguntan a YouTube
 app.show_logo(); p = Popup.opened[-1]
 thumb = next(w for w in p.content.walk() if getattr(w, "name", "") == "Atardecer"); thumb.fire("on_release"); press(p, "Hexágono"); press(p, "Aplicar")
 check(app.ctl.settings["logo"]["id"] == "atardecer" and app.ctl.settings["logo"]["forma"] == "hexagono" and calls == [("atardecer", 20)], "plantilla y forma: se guarda y cambia el icono del menú de apps")

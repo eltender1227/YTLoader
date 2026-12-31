@@ -74,6 +74,22 @@ def poner_imagenes(res: str) -> None:
             fh.write(ADAPTABLE.format(nombre))
 
 
+# python-for-android tira lo compartido si la app aún está cargando (nadie escucha todavía). Guardándolo con setIntent,
+# la app lo encuentra al terminar de abrir (bridge.get_shared).
+ACTIVIDAD = os.path.join("src", "main", "java", "org", "kivy", "android", "PythonActivity.java")
+SIN_OYENTES = "if (this.newIntentListeners == null) return;\n        this.onResume();"
+GUARDAR = ("if (this.newIntentListeners == null) { setIntent(intent); return; }  // YTLoader: no perder lo compartido\n"
+           "        this.onResume();")
+
+
+def guardar_compartido(java: str) -> str:
+    if GUARDAR in java:
+        return java
+    if java.count(SIN_OYENTES) != 1:
+        raise RuntimeError("PythonActivity cambió: no se encontró onNewIntent")
+    return java.replace(SIN_OYENTES, GUARDAR)
+
+
 def before_apk_assemble(_toolchain) -> None:  # la carpeta actual es la del proyecto de Gradle
     ruta = os.path.join("src", "main", "AndroidManifest.xml")
     with open(ruta, encoding="utf-8") as fh:
@@ -81,3 +97,7 @@ def before_apk_assemble(_toolchain) -> None:  # la carpeta actual es la del proy
     with open(ruta, "w", encoding="utf-8") as fh:
         fh.write(xml)
     poner_imagenes(os.path.join("src", "main", "res"))
+    with open(ACTIVIDAD, encoding="utf-8") as fh:
+        java = guardar_compartido(fh.read())
+    with open(ACTIVIDAD, "w", encoding="utf-8") as fh:
+        fh.write(java)

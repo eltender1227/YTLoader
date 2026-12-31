@@ -34,7 +34,7 @@ from kivy.uix.widget import Widget
 
 import android_bridge as bridge
 import cristal
-from ytloader_core import covers, fondo, companero, halflife, update, letras, lista, logo, mds, models as M
+from ytloader_core import rapido, covers, fondo, companero, halflife, update, letras, lista, logo, mds, models as M
 from ytloader_core.controller import ENGINES, Controller
 from ytloader_core.engine import DownloadEngine
 from ytloader_core.options import FPS_OPTIONS, MUSIC_FORMATS, VIDEO_FORMATS, MUSIC_QUALITIES, VIDEO_QUALITIES
@@ -481,6 +481,7 @@ class YTLoaderApp(App):
         self.has_mds = mds.available()
         engine.whisper = bridge.find_whisper()
         engine.js = bridge.find_js()
+        engine.quick = rapido.datos
         engine.cache_dir = os.path.join(self.user_data_dir, "yt-dlp")
         engine.npu = bridge.find_npu()
         if engine.npu:
@@ -864,7 +865,8 @@ class YTLoaderApp(App):
         if self.wall:
             bar.height, bar.padding, bar.spacing = dp(58), dp(6), 0
             self._glass(bar, dp(29))
-        bar.add_widget(self._button("Iniciar", self.start, primary=True))
+        self.start_btn = self._button("Iniciar", self.start, primary=True)
+        bar.add_widget(self.start_btn)
         self.pause_btn = self._button("Pausar", self.pause_or_resume)
         bar.add_widget(self.pause_btn)
         bar.add_widget(self._button("Detener", self.stop_downloads))
@@ -1011,7 +1013,7 @@ class YTLoaderApp(App):
         box.add_widget(options)
         paint()
 
-        def accept(download):
+        def accept():
             kind = choice["kind"]
             cfg.update(kind=kind, music_quality=choice["music"], video_quality=choice["video"],
                        music_cover=choice["cover"], subs=choice["subs"], fps=choice["fps"],
@@ -1022,12 +1024,10 @@ class YTLoaderApp(App):
             added, errors = self.ctl.add_text(text, kind, choice[kind])
             if errors and not added:
                 self.dialog("No se pudo añadir", errors[:4], [("Aceptar", None)])
-            if download:
-                self._auto += [(j.uid, j.url, kind) for j in list(self.ctl.jobs.values()) if j.uid not in before]
+            self._auto += [(j.uid, j.url, kind) for j in list(self.ctl.jobs.values()) if j.uid not in before]
             self._seen = -1
 
-        self.dialog("¿Cómo lo quieres?", [], [("Descargar", lambda: accept(True)), ("Solo añadir a la lista", lambda: accept(False)),
-                                              ("Cancelar", None)], vertical=True, extra=box, primary=True)
+        self.dialog("¿Cómo lo quieres?", [], [("Descargar", accept), ("Cancelar", None)], vertical=True, extra=box, primary=True)
 
     def _start_shared(self):
         """Arranca lo compartido cuando ya se leyeron sus datos y no hay otra tanda descargando."""
@@ -1065,8 +1065,14 @@ class YTLoaderApp(App):
         self.ctl.save_settings()
         self._paint_mode()
 
+    def reading(self) -> bool:
+        """¿Queda algún enlace del que aún se estén leyendo los datos?"""
+        return any(j.meta_state == "loading" and j.include and j.status != M.DONE for j in list(self.ctl.jobs.values()))
+
     def start(self):
-        if not self.ctl.start():
+        if self.reading():
+            self.say("Un momento: todavía estoy leyendo los datos del video.")
+        elif not self.ctl.start():
             self.dialog("Nada que descargar", ["Añade enlaces o pulsa Reanudar si hay descargas pausadas."], [("Aceptar", None)])
         else:
             self._say_start()
@@ -1691,6 +1697,8 @@ class YTLoaderApp(App):
         pct, text = ctl.global_progress()
         self.global_text.text = text
         self.global_bar.set(pct)
+        busy = self.reading()
+        self.start_btn.disabled, self.start_btn.opacity = busy, .4 if busy else 1
         self.pause_btn.text = "Reanudar" if (not ctl.running and any(j.status == M.PAUSED for j in ctl.jobs.values())) else "Pausar"
         if ctl.version != self._seen:
             self._seen = ctl.version

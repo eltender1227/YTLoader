@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
 import kivy_stub, fake_ytdlp
 clock, window = kivy_stub.install()
-import main
+import logo_hook, main
 from kivy_stub import Popup
 from ytloader_core import models as M
 
@@ -35,6 +35,7 @@ with tempfile.TemporaryDirectory() as td:
     main.bridge.find_ffmpeg = main.bridge.find_whisper = lambda: None
     main_app = main.YTLoaderApp(); main_app.user_data_dir = str(tmp / "cfg")
     root = main_app.build(); main_app.ctl.engine._yt = fake_ytdlp
+    main_app.ctl.engine.quick = None  # las pruebas no preguntan a YouTube
     print("== 1. Arranque ==")
     check(len(root.children) == 1 and main_app.quality_btn.text == "Calidad: Máxima", "interfaz construida, calidad de música visible")
     check(clock.intervals and window.clearcolor == main.THEMES["dark"]["fondillo"], "temporizador de refresco activo y tema oscuro por defecto")
@@ -208,6 +209,16 @@ with tempfile.TemporaryDirectory() as td:
         main_app.tap_logo(logo_, toque)
     check("headcrab" in popup_text(last_popup()) + str(getattr(last_popup(), "title", "")), "siete toques al logo: huevo de pascua")
     check(main_app.tap_logo(N(collide_point=lambda *p: False), toque) is False, "tocar fuera del logo no cuenta")
+    leyendo = M.Job(uid=9999, url="https://youtu.be/leyendo0001", kind="video", quality="max")
+    leyendo.meta_state = "loading"; ctl.jobs[9999] = leyendo
+    main_app._tick(0); empezo = []; _start, ctl.start = ctl.start, lambda *a: empezo.append(1) or True
+    main_app.start(); check(main_app.start_btn.disabled and not empezo, "mientras se leen los datos no se puede iniciar")
+    leyendo.meta_state = "ok"; main_app._tick(0); check(not main_app.start_btn.disabled, "y al terminar de leer, sí")
+    ctl.start = _start; del ctl.jobs[9999]
+    main_app._popup = None; main_app._dialogs.clear(); main_app.ask_format("https://youtu.be/dQw4w9WgXcQ")
+    check("Solo añadir" not in popup_text(last_popup()), "al compartir ya no sale «Solo añadir a la lista»"); main_app._popup.dismiss()
+    java = "protected void onNewIntent(Intent intent) {\n        " + logo_hook.SIN_OYENTES + "\n    }"
+    check("setIntent(intent)" in logo_hook.guardar_compartido(java) and logo_hook.guardar_compartido(logo_hook.guardar_compartido(java)).count("setIntent") == 1, "lo compartido al cargar se guarda")
     import io as _io
     from PIL import Image as _PIL
     from ytloader_core import fondo as _fondo
