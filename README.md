@@ -51,6 +51,7 @@ YTLoader usa [yt-dlp](https://github.com/yt-dlp/yt-dlp) como motor de descarga y
 | Área | Qué ofrece |
 |---|---|
 | **Descarga** | Apartados separados de música y video. Enlaces sueltos y playlists, con miniatura, título, tamaño y duración antes de descargar. |
+| **Spotify** | Pega el enlace de una canción, un álbum, una playlist o un artista (sus canciones más populares). YTLoader lee los datos públicos en Spotify, busca cada canción en YouTube comparando título, artista y duración, y la guarda con el nombre, las etiquetas y la carátula de Spotify. No descarga el audio de Spotify (está protegido con DRM) ni pide tu cuenta. Límites: las primeras 100 canciones de cada playlist, solo listas públicas y sin podcasts. |
 | **Motores** | **Archivo → Motor de descarga**: el clásico (`yt-dlp.exe`) o **ytl-mds** (experimental), un motor propio que usa yt-dlp como biblioteca, verifica cada archivo y escribe etiquetas y carátula con mutagen. Lo que ytl-mds no cubre (directos, subtítulos, multiaudio, cookies y formatos extra) pasa solo al motor clásico. |
 | **Calidad** | Video desde 360p hasta **4K experimental** (2160p, mejor en MKV o WEBM). |
 | **Formatos** | Audio en MP3, WAV y otros. Video en MP4, MKV, MOV y otros. Carátula incrustada en la música. |
@@ -194,7 +195,7 @@ python YTLoader.pyw
 
 Las librerías son opcionales: sin ellas se desactivan las miniaturas, las gráficas de disco o el motor ytl-mds, según corresponda.
 
-Pruebas: `python pruebas/prueba_http.py`, `python pruebas/prueba_motor.py` y `python pruebas/prueba_actualizador.py` (sin red). `python pruebas/prueba_interfaz.py <fase> <carpeta>` abre la ventana real y descarga contenido libre de derechos (fases: `menu_descargas`, `pausa`, `playlist`, `respaldo`, `bloqueo`, `4k`).
+Pruebas: `python pruebas/prueba_http.py`, `python pruebas/prueba_motor.py`, `python pruebas/prueba_spotify.py` y `python pruebas/prueba_actualizador.py` (sin red). `python pruebas/prueba_interfaz.py <fase> <carpeta>` abre la ventana real y descarga contenido libre de derechos (fases: `menu_descargas`, `pausa`, `playlist`, `respaldo`, `bloqueo`, `4k`).
 
 Compilar: `powershell -ExecutionPolicy Bypass -File construir_parche.ps1` compila YTLoader de 64 y 32 bits con PyInstaller y crea los dos instaladores con Inno Setup 6 (`instalador\YTLoader.iss`). Requiere las dependencias en `deps\x64` y `deps\x86` (ver el encabezado de `instalador\YTLoader.iss`). Con `-Solo x64` o `-Solo x86` compila una sola arquitectura.
 

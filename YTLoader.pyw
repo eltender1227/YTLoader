@@ -18,6 +18,8 @@ Novedades de esta versión:
     - Archivo → Actualizar yt-dlp (TikTok cambia a menudo y necesita versiones recientes).
     - Plataformas: YouTube, TikTok, Facebook, Instagram, X/Twitter, Reddit, Twitch,
       SoundCloud, Vimeo, Dailymotion y Bilibili (listas, colecciones y canales incluidos).
+    - Spotify (canciones, álbumes, playlists y artistas): se leen los datos y la carátula, y la
+      canción se busca y se descarga de YouTube.
     - Archivo → Sesión / cookies: usa tu propia sesión del navegador (o cookies.txt) para
       contenido que exige iniciar sesión (Instagram, Facebook, X, historias...).
     - Transmisiones en vivo: se marcan con 🔴 y se graban hasta que pulses Detener.
@@ -258,6 +260,12 @@ except Exception as _exc:
     def motivo_bloqueo(url, info=None):  # sin ytl_mds no hay lista que consultar
         return None
 
+# Enlaces de Spotify (ytl_mds/spotify.py, solo usa la biblioteca estándar)
+try:
+    from ytl_mds import spotify
+except Exception:
+    spotify = None
+
 # ----------------------------------------------------------------------------
 # Formatos y calidades
 # ----------------------------------------------------------------------------
@@ -356,7 +364,15 @@ class Job:
     rec_started: float = 0.0
     validated: bool = False  # el archivo final se comprobó (ffprobe) y está completo
     error_text: str = ""
+    # Spotify: «url» es el enlace de Spotify y «media_url», el video de YouTube que se descarga en su lugar
+    media_url: str = ""
+    spotify: dict | None = field(default=None, repr=False)
     blocked: str = ""  # motivo si ytl-mds rechazó el enlace (contenido para adultos)
+
+    @property
+    def enlace(self) -> str:
+        """El enlace que se le da al motor de descarga."""
+        return self.media_url or self.url
 
 
 @dataclass(eq=False, repr=False)
@@ -398,6 +414,7 @@ PLATFORMS = {
     "reddit": ("Reddit", ("reddit.com", "redd.it")),
     "twitch": ("Twitch", ("twitch.tv",)),
     "soundcloud": ("SoundCloud", ("soundcloud.com", "snd.sc")),
+    "spotify": ("Spotify", ("spotify.com", "spotify.link", "spoti.fi")),
     "vimeo": ("Vimeo", ("vimeo.com",)),
     "dailymotion": ("Dailymotion", ("dailymotion.com", "dai.ly")),
     "bilibili": ("Bilibili", ("bilibili.com", "b23.tv", "bilibili.tv")),
@@ -528,6 +545,8 @@ def is_playlist_url(url: str) -> bool:
         if "sets" in parts:
             return True
         return len(parts) == 1 or (len(parts) == 2 and parts[1] in ("tracks", "albums", "reposts", "likes"))
+    if key == "spotify":
+        return spotify is not None and spotify.partes(url)[0] in spotify.TIPOS_LISTA
     if key == "vimeo":  # showcase/álbum/canal o portafolio de usuario
         if parts[:1] and parts[0] in ("showcase", "album", "channels", "groups"):
             return True
@@ -550,6 +569,9 @@ def failure_hints(url: str, detail: str = "") -> list[str]:
         return ["Los minidramas de TikTok (/shortdrama/) no son compatibles con yt-dlp; actualizar no lo arregla."]
     if key == "tiktok" and "/photo/" in low:
         return ["Las publicaciones de fotos de TikTok no son compatibles con yt-dlp."]
+    if key == "spotify":
+        return ["De Spotify solo se leen los datos: la canción se busca y se descarga de YouTube. "
+                "Si no aparece, pega tú el enlace de YouTube."]
     if "requested format is not available" in text:
         found = ["yt-dlp no obtuvo formatos para este enlace: prueba Archivo → Actualizar yt-dlp."]
         if key == "youtube" and not deno_found():
@@ -2364,7 +2386,40 @@ class MetadataFetcher:
                 write_crash_log(traceback.format_exc())
                 self.events.put(("meta", job, None, None))
 
+    def _process_spotify(self, job: Job) -> None:
+        """Los datos salen de Spotify; el video de YouTube se busca al descargar (así una lista se lee de una vez)."""
+        try:
+            if spotify is None:
+                raise RuntimeError("falta el archivo ytl_mds/spotify.py")
+            datos = spotify.leer(job.url)
+        except Exception as exc:
+            self._log(f"⚠ No se pudieron leer los datos de {job.url}\n   {tr(str(exc))}", "warn")
+            self.events.put(("meta", job, None, None))
+            return
+        meta: dict = {"title": datos["titulo"], "playlist": "pistas" in datos, "live": False, "size_music": 0,
+                      "sizes_video": {}}
+        if "pistas" in datos:
+            unicas = list({p["url"]: p for p in datos["pistas"]}.values())[:MAX_FOLDER_ITEMS]
+            meta["items"] = [{"url": p["url"], "duration": p["duracion"],
+                              "title": f"{p['artistas']} – {p['titulo']}" if p["artistas"] else p["titulo"]}
+                             for p in unicas]
+            meta["count"] = meta["entry_count"] = len(unicas)
+            meta["duration"] = sum(p["duracion"] for p in unicas)
+            if datos["tipo"] == "playlist" and len(datos["pistas"]) >= 100:
+                self._log("⚠ Spotify solo enseña las primeras 100 canciones de una playlist: si tiene más, "
+                          "las demás no aparecen.", "warn")
+        else:
+            meta.update(count=1, duration=datos["duracion"],
+                        title=f"{', '.join(datos['artistas'])} – {datos['titulo']}" if datos["artistas"]
+                        else datos["titulo"])
+        meta["music_title"] = meta["title"]
+        image = fetch_thumbnail(datos["portada"])
+        if not (job.removed or self._closing):
+            self.events.put(("meta", job, meta, image))
+
     def _process(self, job: Job) -> None:
+        if platform_key(job.url) == "spotify":
+            return self._process_spotify(job)
         cmd = [str(EL_CHALAM), "--dump-single-json", "--no-warnings", "--skip-download",
                "--flat-playlist", "--ignore-no-formats-error", "--socket-timeout", "20",
                *YOUTUBE_ARGS, *js_runtime_args(), *cookie_args()]
@@ -2471,6 +2526,12 @@ def conexiones() -> int:
     return VELOCIDADES.get(LAZ_PATITAZ["perfil"], VELOCIDADES["equilibrado"])[1]
 
 
+def nombre_spotify(datos: dict) -> str:
+    """Nombre del archivo (sin extensión) de una canción de Spotify: «Artistas - Título»."""
+    limpio = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", spotify.nombre(datos)).strip(" .")
+    return limpio[:120].strip(" .") or "Spotify"
+
+
 def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) -> list[str]:
     # Preferencia independiente: permite quitar el prefijo 001 - de los archivos de playlist.
     # Se lee de la configuración existente para no alterar el motor ni las estructuras de Job.
@@ -2481,6 +2542,8 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
         template = "%(playlist_title|Lista)s/%(title).120s.%(ext)s"
     else:
         template = "%(title).120s.%(ext)s"
+    if job.spotify:
+        template = nombre_spotify(job.spotify).replace("%", "%%") + ".%(ext)s"
     cmd = [
         str(EL_CHALAM), "--newline", "--no-colors", "--windows-filenames", "--ignore-errors",
         "--retries", "5", "--fragment-retries", "5",
@@ -2585,7 +2648,7 @@ def build_command(job: Job, out_dir: Path, list_path: Path, cover: bool = True) 
             elif job.sub_mode == "burn":
                 # Se descargan externamente y FFmpeg los quemará después de validar el video.
                 cmd += ["--no-embed-subs"]
-    cmd.append(job.url)
+    cmd.append(job.enlace)
     return cmd
 
 
@@ -2905,9 +2968,16 @@ class DownloadManager:
                 self.emit("overall", index, total)
                 self.emit("status", job, STATUS_RUNNING)
                 self.emit("progress", 0.0, job)
-                result, files = self._download(job)
+                if platform_key(job.url) == "spotify":
+                    result, files = self._preparar_spotify(job), []
+                    if result == "ok":
+                        result, files = self._download(job)
+                else:
+                    result, files = self._download(job)
                 if result == "ok" and files and LAS_VOSINAS["modo"] != "original" and not job.live:
                     files = [self._ajustar_canales(f) for f in files]
+                if result == "ok" and job.spotify:
+                    files = [self._terminar_spotify(job, f) for f in files]
                 if files and result != "cancelled":
                     finished.append((job, files))
                 if result == "ok":
@@ -2960,6 +3030,98 @@ class DownloadManager:
                     add(file)
         return targets
 
+    # ---- Spotify: datos de allí, audio de YouTube
+    def _preparar_spotify(self, job: Job) -> str:
+        """Busca en YouTube la canción de un enlace de Spotify y la deja en job.media_url."""
+        if job.media_url:      # reanudar o reintentar: el mismo video, para continuar su .part
+            return "ok"
+        self._last_error = ""
+        self.log(f"▶ {job.url}", "info")
+        self.emit("statusbar", "Spotify: buscando la canción en YouTube…")
+        try:
+            if spotify is None:
+                raise RuntimeError("falta el archivo ytl_mds/spotify.py")
+            datos = spotify.leer(job.url)
+            if datos["tipo"] != "track":
+                raise RuntimeError("no se pudo abrir la lista de Spotify; quítala y vuelve a agregarla")
+            encontrado = spotify.elegir(datos, self._buscar_en_youtube(spotify.consulta(datos)), job.kind == "video")
+            if self.stop_event.is_set():
+                return "cancelled"
+            if encontrado is None:
+                raise RuntimeError(f"no se encontró en YouTube «{spotify.nombre(datos)}»")
+        except Exception as exc:
+            if self.stop_event.is_set():
+                return "cancelled"
+            self._last_error = f"ERROR: {exc}"
+            self.log(f"   ⚠ {tr(str(exc))}", "error")
+            for hint in failure_hints(job.url):
+                self.log("   💡 " + hint, "dim")
+            return "error"
+        if job.kind == "music":
+            datos.update(spotify.leer_album(job.url))
+        job.spotify = datos
+        job.media_url = f"https://www.youtube.com/watch?v={encontrado['id']}"
+        self.log(f"   🎧 Spotify → YouTube: {encontrado['titulo']} ({encontrado['canal']})", "info")
+        return "ok"
+
+    def _buscar_en_youtube(self, consulta: str) -> list[dict]:
+        """Primeros resultados de YouTube. Lanza RuntimeError si yt-dlp no pudo buscar."""
+        cmd = [str(EL_CHALAM), "--no-warnings", "--flat-playlist", "--socket-timeout", "20", "--encoding", "utf-8",
+               *YOUTUBE_ARGS, *js_runtime_args(), *cookie_args(),
+               "--print", "%(id)s\t%(duration)s\t%(channel)s\t%(title)s", f"ytsearch10:{consulta}"]
+        try:
+            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, encoding="utf-8", errors="replace", cwd=str(LA_KASITA),
+                                    creationflags=NO_WINDOW,
+                                    env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
+        except OSError as exc:
+            raise RuntimeError(f"no se pudo ejecutar yt-dlp: {exc}") from None
+        with self._lock:
+            self._proc = proc              # así «Detener» también corta la búsqueda
+        try:
+            if self.stop_event.is_set():
+                kill_process_tree(proc)
+            salida, err = proc.communicate(timeout=90)
+        except subprocess.TimeoutExpired:
+            kill_process_tree(proc)
+            proc.communicate()
+            raise RuntimeError("YouTube tardó demasiado en responder a la búsqueda") from None
+        finally:
+            with self._lock:
+                self._proc = None
+        encontrados = []
+        for linea in salida.splitlines():
+            trozos = linea.split("\t", 3)
+            if len(trozos) == 4 and re.fullmatch(r"[\w-]{11}", trozos[0]):
+                encontrados.append({"id": trozos[0], "duracion": _num(trozos[1]), "titulo": trozos[3],
+                                    "canal": "" if trozos[2] == "NA" else trozos[2]})
+        if not encontrados and proc.returncode:
+            raise RuntimeError("no se pudo buscar en YouTube: " + ((err or "").strip().splitlines() or ["sin detalles"])[-1])
+        return encontrados
+
+    def _terminar_spotify(self, job: Job, ruta: Path) -> Path:
+        """Nombre, etiquetas y carátula de Spotify. Si algo falla, la canción se queda como la dejó el motor."""
+        destino = ruta.with_name(nombre_spotify(job.spotify) + ruta.suffix)
+        if destino != ruta and ruta.is_file():       # ytl-mds la guarda con el título de YouTube
+            destino = unique_path(destino)
+            try:
+                os.replace(ruta, destino)
+                ruta = destino
+                job.artifacts.append(str(ruta))
+            except OSError as exc:
+                self.log(f"   ⚠ No se pudo cambiar el nombre de {ruta.name}: {exc}", "warn")
+        if job.kind != "music":
+            return ruta
+        try:
+            spotify.etiquetar(ruta, job.spotify)
+            if job.cover and ruta.suffix.lower() in EXT_CARATULA:
+                foto = spotify.bajar_portada(job.spotify["portada"])
+                if foto:
+                    poner_caratula(ruta, *preparar_caratula(foto, 0))
+        except Exception as exc:
+            self.log(f"   ⚠ No se pudieron escribir las etiquetas de Spotify en {ruta.name}: {exc}", "warn")
+        return ruta
+
     def _download(self, job: Job) -> tuple[str, list[Path]]:
         out_dir = job_out_dir(job)
         try:
@@ -2973,7 +3135,7 @@ class DownloadManager:
         list_path = Path(list_name)
         try:
             cmd = build_command(job, out_dir, list_path)
-            self.log(f"▶ {job.url}", "info")
+            self.log(f"▶ {job.enlace}", "info")
             self.log(f"   Formato: {job.fmt.upper()}   Destino: {out_dir}", "dim")
             job.base_bytes = job.loaded = job.total = 0.0
             job.error_text = ""
@@ -2996,7 +3158,7 @@ class DownloadManager:
             elif result == "ok" and files:
                 result, files = self._verify_outputs(job, files)
             if result == "error":
-                for hint in failure_hints(job.url, self._last_error):
+                for hint in failure_hints(job.enlace, self._last_error):
                     self.log("   💡 " + hint, "dim")
         finally:
             try:
@@ -3480,7 +3642,7 @@ def mds_task_dir(url: str) -> Path:
 
 def mds_discard_partials(job: Job) -> list[Path]:
     """Borra la carpeta temporal de ytl-mds de esta tarea (solo dentro de temp/_ytl-mds)."""
-    folder = mds_task_dir(job.url)
+    folder = mds_task_dir(job.enlace)
     if not folder.is_dir() or not _inside(folder, MDS_TEMP_DIR):
         return []
     removed = [p for p in folder.rglob("*") if p.is_file()]
@@ -3514,7 +3676,7 @@ class YtlMdsManager(DownloadManager):
             control.cancelar()
 
     def _download(self, job: Job) -> tuple[str, list[Path]]:
-        motivo = motivo_bloqueo(job.url)
+        motivo = motivo_bloqueo(job.enlace)
         if motivo:
             job.blocked = motivo
             self._last_error = f"ERROR: {motivo}"
@@ -3542,17 +3704,17 @@ class YtlMdsManager(DownloadManager):
         job.base_bytes = job.loaded = job.total = 0.0
         job.error_text = ""
         job.validated = False
-        temp = str(mds_task_dir(job.url))
+        temp = str(mds_task_dir(job.enlace))
         if temp not in job.artifacts:
             job.artifacts.append(temp)  # así «Cancelar y borrar parciales» sabe que hay algo que borrar
-        self.log(f"▶ {job.url}", "info")
+        self.log(f"▶ {job.enlace}", "info")
         self.log(f"   Motor: ytl-mds   Formato: {job.fmt.upper()}   Destino: {job_out_dir(job)}", "dim")
         try:
             motor = MotorYTL(str(base), str(MDS_TEMP_DIR), perfil="equilibrado", workers=conexiones(),
                              fluido=EL_ESPRIMIDOR["modo"] == "fluido",
                              al_evento=lambda e: self._on_mds_event(e, job),
                              carpeta_ffmpeg=ffmpeg if ffmpeg else None)
-            final = motor.descargar(job.url, modo=modo, formato=job.fmt, calidad=calidad, id_tarea=job.uid,
+            final = motor.descargar(job.enlace, modo=modo, formato=job.fmt, calidad=calidad, id_tarea=job.uid,
                                     control=control, album=album, numero_pista=pista,
                                     fps=LOZ_PARPADEOZ["fps"] if modo == "video" else 0,
                                     subcarpeta=safe_dirname(folder.name) if folder is not None else None)
@@ -3568,7 +3730,7 @@ class YtlMdsManager(DownloadManager):
                 return "cancelled", []
             self._last_error = f"ERROR: {exc}"
             self.log(f"   ⚠ ytl-mds: {exc}", "error")
-            for hint in failure_hints(job.url, str(exc)):
+            for hint in failure_hints(job.enlace, str(exc)):
                 self.log("   💡 " + hint, "dim")
             return "error", []
         finally:
@@ -5842,7 +6004,7 @@ class MediaTab(ttk.Frame):
     def _build(self) -> None:
         is_music = self.kind == "music"
 
-        top = ttk.LabelFrame(self, text="Agregar enlace (YouTube, TikTok, Facebook, Instagram, X, Reddit, Twitch, SoundCloud, Vimeo…)", padding=8)
+        top = ttk.LabelFrame(self, text="Agregar enlace (YouTube, TikTok, Facebook, Instagram, X, Reddit, Twitch, SoundCloud, Spotify, Vimeo…)", padding=8)
         top.pack(fill="x")
         self.entry = ttk.Entry(top, textvariable=self.url_var)
         self.entry.grid(row=0, column=0, sticky="ew")
@@ -6517,6 +6679,8 @@ class MediaTab(ttk.Frame):
             return
         added = duplicated = 0
         for url in urls:
+            if spotify is not None:
+                url = spotify.limpiar_url(url)       # sin «?si=…», para reconocer los repetidos
             if self.app.has_job(self.kind, url):
                 duplicated += 1
                 continue
