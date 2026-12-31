@@ -8,6 +8,8 @@ foto() { adb exec-out screencap -p > "capturas/$1.png"; }
 falla=0
 echo "== Android $(adb shell getprop ro.build.version.release), ABI $(adb shell getprop ro.product.cpu.abilist)"
 adb install -g apk/*.apk || { echo "NO SE INSTALA"; exit 1; }
+adb shell settings put global hide_error_dialogs 1  # avisos del propio celular virtual («Pixel Launcher no responde») tapan la app
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
 LIB="$(adb shell pm path $APP | grep -m1 base.apk | sed 's/^package://; s#/base.apk##' | tr -d '\r')/lib/arm64"
 echo "== bibliotecas en $LIB"; adb shell ls "$LIB" | tr '\n' ' '; echo
 echo "== QuickJS"
