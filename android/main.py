@@ -1582,7 +1582,26 @@ class YTLoaderApp(App):
         screen = TextInput(text=text, readonly=True, font_name="data/fonts/RobotoMono-Regular.ttf", font_size=dp(12),
                            background_normal="", background_active="", background_color=(0, 0, 0, 1),
                            foreground_color=(1, 1, 1, 1), cursor_color=(1, 1, 1, 1), size_hint_y=None, height=Window.height * 0.62)
-        self.dialog("Registro", [], [("Copiar todo", lambda: Clipboard.copy(text)), ("Cerrar", None)], fixed=screen)
+
+        def release(*_):
+            """El menú de copiar y las bolitas de selección van sobre la ventana, no dentro del diálogo: hay que quitarlos."""
+            screen.focus = False
+            for name in ("cancel_selection", "_hide_cut_copy_paste", "_hide_handles"):
+                getattr(screen, name, lambda: None)()
+
+        def copy(data=""):  # «Copiar» del menú que sale al mantener el dedo
+            data = data or getattr(screen, "selection_text", "")
+            if data:
+                Clipboard.copy(data)
+            release()
+
+        screen.copy = copy
+
+        def copy_all():
+            Clipboard.copy(text)
+            release()
+
+        self.dialog("Registro", [], [("Copiar todo", copy_all), ("Cerrar", release)], fixed=screen)
         Clock.schedule_once(lambda _dt: setattr(screen, "cursor", (0, text.count("\n"))), 0.2)  # al final, lo más nuevo
 
     # ------------------------------------------------------------ cerrar / segundo plano
