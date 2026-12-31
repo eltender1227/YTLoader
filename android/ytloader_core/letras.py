@@ -138,17 +138,48 @@ def ytm_ask(fetch, endpoint: str, client: str = "WEB_REMIX", version: str = "1.2
     return fetch(f"https://music.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false", {"context": context, **body})
 
 
-def album_art(video_id: str, fetch=None) -> str:
-    """Enlace a la portada del álbum en grande (cuadrada), si YouTube Music tiene una para este video. "" si no."""
-    watch = ytm_ask(fetch or _get, "next", videoId=video_id)
-    for row in _all(watch, "playlistPanelVideoRenderer"):
-        if row.get("videoId") != video_id:
-            continue
-        thumbs = (row.get("thumbnail") or {}).get("thumbnails") or []
+_SOLO_CANCIONES = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="  # filtro «Canciones» del buscador de YouTube Music
+
+
+def _big_art(node) -> str:
+    """La portada de una ficha de YouTube Music, pedida en grande. "" si es la miniatura de un video (no cuadrada)."""
+    for thumbs in _all(node, "thumbnails"):
         url = str(thumbs[-1].get("url", "")) if thumbs else ""
         if re.match(r"https://[\w.-]+\.googleusercontent\.com/", url) and re.search(r"=w\d+-h\d+", url):
             return re.sub(r"=w\d+-h\d+.*$", "=w1200-h1200-l90-rj", url)
     return ""
+
+
+def _search_art(title: str, artist: str, fetch) -> str:
+    """Portada de esa misma canción buscándola por nombre: solo si coinciden el título y el artista."""
+    found = ytm_ask(fetch, "search", query=f"{artist} {title}", params=_SOLO_CANCIONES)
+    for row in _all(found, "musicResponsiveListItemRenderer"):
+        columns = [[str(run.get("text", "")) for runs in _all(column, "runs") for run in runs]
+                   for column in row.get("flexColumns") or []]
+        if len(columns) < 2 or not columns[0] or not _same("".join(columns[0]), title):
+            continue
+        if any(_same(piece, artist) for piece in columns[1]):
+            art = _big_art(row.get("thumbnail") or {})
+            if art:
+                return art
+    return ""
+
+
+def album_art(video_id: str, title: str = "", artist: str = "", fetch=None) -> str:
+    """Portada del álbum en grande que YouTube Music tiene para este video o para su canción. "" si no hay."""
+    fetch = fetch or _get
+    watch = ytm_ask(fetch, "next", videoId=video_id)
+    for wrapper in _all(watch, "playlistPanelVideoWrapperRenderer"):  # video oficial ↔ su canción
+        if video_id in _all(wrapper.get("primaryRenderer"), "videoId"):
+            art = _big_art(wrapper.get("counterpart"))
+            if art:
+                return art
+    for row in _all(watch, "playlistPanelVideoRenderer"):
+        if row.get("videoId") == video_id:
+            art = _big_art(row.get("thumbnail"))
+            if art:
+                return art
+    return _search_art(title, artist, fetch) if title and artist else ""
 
 
 def _ytm(video_id: str, fetch) -> str:

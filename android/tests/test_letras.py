@@ -71,6 +71,18 @@ art = {"a": {"playlistPanelVideoRenderer": {"videoId": "abc", "thumbnail": {"thu
     {"url": "https://lh3.googleusercontent.com/x=w60-h60-l90-rj"}, {"url": "https://lh3.googleusercontent.com/x=w544-h544-l90-rj"}]}}}}
 assert letras.album_art("abc", fetch=lambda url, body=None: art) == "https://lh3.googleusercontent.com/x=w1200-h1200-l90-rj"
 assert letras.album_art("otro", fetch=lambda url, body=None: art) == ""
+thumb = lambda u: {"thumbnail": {"thumbnails": [{"url": u}]}}
+col = lambda *t: {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": x} for x in t]}}}
+row = lambda title, artist: {"musicResponsiveListItemRenderer": {
+    "thumbnail": {"musicThumbnailRenderer": thumb(f"https://lh3.googleusercontent.com/{title}=w60-h60")},
+    "flexColumns": [col(title), col(artist, " • ", "Album")]}}
+hits = [row("Otra", "Gorillaz"), row("19-2000", "Banda ajena"), row("19-2000", "Gorillaz")]
+ytm = lambda url, body=None: hits if "/search?" in url else {}
+assert letras.album_art("vid", "19-2000", "Gorillaz", fetch=ytm) == "https://lh3.googleusercontent.com/19-2000=w1200-h1200-l90-rj"
+assert letras.album_art("vid", "Nada", "Nadie", fetch=ytm) == ""
+pair = {"playlistPanelVideoWrapperRenderer": {"primaryRenderer": {"videoId": "vid"},
+                                              "counterpart": [{"counterpartRenderer": thumb("https://lh3.googleusercontent.com/par=w60-h60")}]}}
+assert letras.album_art("vid", fetch=lambda url, body=None: pair).endswith("/par=w1200-h1200-l90-rj")
 from ytloader_core import covers
 import io
 from PIL import Image

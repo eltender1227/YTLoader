@@ -88,7 +88,7 @@ def _album_art(info: dict) -> str:
     if not str(info.get("extractor_key", "")).lower().startswith("youtube") or not info.get("id"):
         return ""
     try:
-        return letras.album_art(str(info["id"]))
+        return letras.album_art(str(info["id"]), *letras.title_and_artist(info))
     except Exception as exc:  # noqa: BLE001  (queda la miniatura de siempre)
         log.info("Sin portada de álbum: %s", exc)
         return ""
