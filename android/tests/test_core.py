@@ -2,7 +2,7 @@ import json, os, sys, tempfile, time, types
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fake_ytdlp
-from ytloader_core import models as M, covers
+from ytloader_core import models as M, covers, letras
 from ytloader_core.controller import Controller
 from ytloader_core.engine import DownloadEngine, Control, friendly_error
 from ytloader_core.files import discard_partials
@@ -18,6 +18,7 @@ def wait(pred, timeout=15):
         if pred(): return True
         time.sleep(0.03)
     return False
+letras.find = lambda info, fetch=None: ("", "")  # las letras se prueban en test_letras; aquí sin esperar a internet
 def new_ctl(tmp, **kw):
     return Controller(DownloadEngine(fake_ytdlp, ffmpeg=kw.get("ffmpeg")), str(tmp / "dl"), str(tmp / "cfg" / "settings.json"))
 def idle(c): return wait(lambda: not c.running)
