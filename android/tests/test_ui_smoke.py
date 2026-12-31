@@ -118,10 +118,10 @@ with tempfile.TemporaryDirectory() as td:
     print("== 4b. Un solo mensaje al terminar TODO, y notificación si la app está de fondo ==")
     sent = []; main.bridge.notify = lambda title, text: sent.append((title, text))
     item = lambda n: {"type": "complete", "files": [f"/x/{n}.mp3"], "size": 10, "folder": "/x", "failed": 0}
-    count = len(Popup.opened); main_app._completed = [item("a")]; main_app._auto = [(-1, "u", "music")]
-    keep = main_app._start_shared; main_app._start_shared = lambda: None; tick(main_app)
+    count = len(Popup.opened); main_app._completed = [item("a")]
+    ctl_cls = type(main_app.ctl); keep = ctl_cls.running; ctl_cls.running = property(lambda self: True); tick(main_app)
     check(len(Popup.opened) == count, "si aún falta algo por descargar, todavía no avisa")
-    main_app._completed.append(item("b")); main_app._auto = []; main_app._start_shared = keep; tick(main_app)
+    main_app._completed.append(item("b")); ctl_cls.running = keep; tick(main_app)
     check(len(Popup.opened) == count + 1 and "Archivos (2)" in popup_text(last_popup()), "al acabar todo, un único mensaje con los dos"); close_popups()
     done_job = next(j for j in main_app.ctl.jobs.values() if j.status == M.DONE); batch = {"finished": [done_job], "failed": []}
     main_app._batch_finished(batch); check(not sent, "con la app abierta no hay notificación")
@@ -191,17 +191,18 @@ with tempfile.TemporaryDirectory() as td:
     check("Whisper" not in popup_text(p), "sin Whisper instalado no se ofrecen subtítulos")
     main_app._popup.dismiss(); ctl.engine.whisper = "/x/whisper"; main_app.ask_format("https://youtu.be/SHAREVID001"); p = last_popup()
     press(p.content, "Música MP3"); press(p.content, "Sin carátula"); press(p.content, "Video MP4"); press(p.content, "Preciso"); check("190 MB" in popup_text(p), "avisa de la descarga del modelo")
-    check(all(x in popup_text(p) for x in ("8K", "4K", "60 fps", "120 fps")), "ofrece 4K, 8K, 60 y 120 fps"); press(p.content, "120 fps"); press(p.content, "720p"); press(p.content, "Descargar"); ctl.engine.whisper = None
+    check(all(x in popup_text(p) for x in ("8K", "4K", "60 fps", "120 fps")), "ofrece 4K, 8K, 60 y 120 fps"); press(p.content, "120 fps"); press(p.content, "720p"); press(p.content, "Añadir a la lista"); ctl.engine.whisper = None
     job = next(j for j in ctl.jobs.values() if "SHAREVID001" in j.url)
     check(job.subs == "small" and ctl.settings["subs"] == "small", "los subtítulos elegidos se aplican y se recuerdan")
     check(ctl.settings["music_cover"] is False and job.cover is False, "«Sin carátula» se aplica y se recuerda"); main_app.toggle_cover(); check(ctl.settings["music_cover"], "el menú la vuelve a activar"); main_app._popup.dismiss()
     check((job.kind, job.quality, job.fps) == ("video", "720", "120"), "se añade con el formato y la calidad elegidos")
     def done(): tick(main_app); return job.status == M.DONE
-    check(wait(done), "y se descarga solo, sin pulsar Iniciar"); check("Sin subtítulos" in job.note, f"si no se pueden crear, el video vale igual y se explica: «{job.note}»"); ctl.engine.ffmpeg = None
+    check(job.status == M.PENDING and not ctl.running, "compartir solo añade: no empieza solo"); wait(lambda: job.meta_state != "loading"); main_app.start(); check(wait(done), "se descarga al pulsar Iniciar"); check("Sin subtítulos" in job.note, f"si no se pueden crear, el video vale igual y se explica: «{job.note}»"); ctl.engine.ffmpeg = None
     tick(main_app); main_app._popup = None; main_app._dialogs.clear()
-    main_app.ask_format("https://www.youtube.com/playlist?list=PLzzzzzzzzzzzz"); press(last_popup().content, "Video MP4"); press(last_popup().content, "Descargar")
+    main_app.ask_format("https://www.youtube.com/playlist?list=PLzzzzzzzzzzzz"); press(last_popup().content, "Video MP4"); press(last_popup().content, "Añadir a la lista")
+    wait(lambda: any(pk.source_url.endswith("PLzzzzzzzzzzzz") for pk in ctl.packages.values())); tick(main_app); main_app._popup = None; main_app._dialogs.clear(); main_app.start()
     def pkg_done(): tick(main_app); return any(pk.source_url.endswith("PLzzzzzzzzzzzz") and all(j.status == M.DONE for j in pk.items) for pk in ctl.packages.values())
-    check(wait(pkg_done), "una lista compartida también arranca sola")
+    check(wait(pkg_done), "una lista compartida se descarga al pulsar Iniciar")
     from types import SimpleNamespace as N
     tick(main_app); main_app._popup = None; main_app._dialogs.clear()
     toque = N(pos=(1, 1), time_start=100.0); logo_ = N(collide_point=lambda *p: True)
@@ -216,7 +217,7 @@ with tempfile.TemporaryDirectory() as td:
     leyendo.meta_state = "ok"; main_app._tick(0); check(not main_app.start_btn.disabled, "y al terminar de leer, sí")
     ctl.start = _start; del ctl.jobs[9999]
     main_app._popup = None; main_app._dialogs.clear(); main_app.ask_format("https://youtu.be/dQw4w9WgXcQ")
-    check("Solo añadir" not in popup_text(last_popup()), "al compartir ya no sale «Solo añadir a la lista»"); main_app._popup.dismiss()
+    check("Descargar" not in popup_text(last_popup()) and "Añadir a la lista" in popup_text(last_popup()), "al compartir ya no sale «Descargar»"); main_app._popup.dismiss()
     java = "protected void onNewIntent(Intent intent) {\n        " + logo_hook.SIN_OYENTES + "\n    }"
     check("setIntent(intent)" in logo_hook.guardar_compartido(java) and logo_hook.guardar_compartido(logo_hook.guardar_compartido(java)).count("setIntent") == 1, "lo compartido al cargar se guarda")
     import io as _io

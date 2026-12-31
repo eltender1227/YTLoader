@@ -495,7 +495,6 @@ class YTLoaderApp(App):
         self._background = False
         self._completed = []  # tandas completas aún sin anunciar: se anuncian juntas cuando no queda nada
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None
-        self._auto = []  # enlaces compartidos que se descargan solos en cuanto se leen sus datos
         self.container = FloatLayout()
         self.wall = None  # la foto de detrás, solo en cristal
         self._load_theme()
@@ -1020,34 +1019,14 @@ class YTLoaderApp(App):
                        music_format=choice["music_format"], video_format=choice["video_format"])  # se recuerda
             self.ctl.save_settings()
             self._paint_mode()
-            before = set(self.ctl.jobs)
             added, errors = self.ctl.add_text(text, kind, choice[kind])
             if errors and not added:
                 self.dialog("No se pudo añadir", errors[:4], [("Aceptar", None)])
-            self._auto += [(j.uid, j.url, kind) for j in list(self.ctl.jobs.values()) if j.uid not in before]
             self._seen = -1
 
-        self.dialog("¿Cómo lo quieres?", [], [("Descargar", accept), ("Cancelar", None)], vertical=True, extra=box, primary=True)
-
-    def _start_shared(self):
-        """Arranca lo compartido cuando ya se leyeron sus datos y no hay otra tanda descargando."""
-        if not self._auto or self.ctl.running:
-            return
-        ready, waiting = [], []
-        for uid, url, kind in self._auto:
-            job = self.ctl.jobs.get(uid)
-            if job is None:  # era una lista de reproducción (ahora es un paquete) o se quitó
-                ready += [j for p in list(self.ctl.packages.values()) if (p.source_url, p.kind) == (url, kind) for j in p.items]
-            elif job.meta_state == "loading":
-                waiting.append((uid, url, kind))
-            else:
-                ready.append(job)
-        self._auto = waiting
-        if ready and self.ctl.start(ready):
-            self._say_start()
+        self.dialog("¿Cómo lo quieres?", [], [("Añadir a la lista", accept), ("Cancelar", None)], vertical=True, extra=box, primary=True)
 
     def stop_downloads(self):
-        self._auto = []
         if self.ctl.running:
             self.say(companero.CANCELADAS)
         self.ctl.stop()
@@ -1082,7 +1061,6 @@ class YTLoaderApp(App):
 
     def pause_or_resume(self):
         if self.ctl.running:
-            self._auto = []
             reason = self.ctl.pause()
             if reason:
                 self.dialog("No se puede pausar", [reason], [("Aceptar", None)])
@@ -1331,14 +1309,12 @@ class YTLoaderApp(App):
             self.message("Nada nuevo que añadir", *lines)
             return
 
-        def accept(download):
-            jobs = self.ctl.import_list(data)
-            if download:
-                self._auto += [(j.uid, j.url, j.kind) for j in jobs]
+        def accept():
+            self.ctl.import_list(data)
             self._seen = -1
 
         self.dialog("¿Añadir esta lista?", lines + ["Abre solo listas de personas de confianza."], [
-            ("Añadir y descargar", lambda: accept(True)), ("Solo añadir", lambda: accept(False)), ("Cancelar", None)],
+            ("Añadir a la lista", accept), ("Cancelar", None)],
             vertical=True, primary=True)
 
     def ask_export(self):
@@ -1703,10 +1679,9 @@ class YTLoaderApp(App):
         if ctl.version != self._seen:
             self._seen = ctl.version
             self._refresh_list()
-        self._start_shared()
         while ctl.notices:
             self._handle_notice(ctl.notices.popleft())
-        if self._completed and not self._auto and not ctl.running:
+        if self._completed and not ctl.running:
             self._announce_completed()
 
     def _refresh_list(self):
@@ -1793,10 +1768,7 @@ class YTLoaderApp(App):
         if done and self._background:
             text = f"{len(done['files'])} archivo(s) listos"
             text += f", {done['failed']} con error" if done["failed"] else ""
-            if self._auto:
-                bridge.notify("Descarga completada", text + ". Abre YTLoader para seguir con lo demás.")
-            else:
-                bridge.notify("Descargas completadas", text)
+            bridge.notify("Descargas completadas", text)
         elif notice.get("paused") and self._background:
             bridge.notify("Descarga en pausa", "Abre YTLoader para reanudarla.")
 

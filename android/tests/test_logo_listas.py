@@ -101,7 +101,7 @@ check(Popup.opened[-1].title == "Logo de la app" and "Mi dibujo" in text(Popup.o
 
 saved = []; main.bridge.save_file = lambda n, c, done: saved.append((n, c)) or done(True) or True
 app._popup = None; app._dialogs.clear(); app.receive((AQUI.parents[1] / "listas/ejemplo-lista.ytl").read_bytes()); p = Popup.opened[-1]
-check(p.title == "¿Añadir esta lista?" and "2 enlace(s) nuevo(s)" in text(p), "abrir un .ytl pregunta antes de añadir"); press(p, "Solo añadir")
+check(p.title == "¿Añadir esta lista?" and "2 enlace(s) nuevo(s)" in text(p), "abrir un .ytl pregunta antes de añadir"); press(p, "Añadir a la lista")
 pk = next(iter(app.ctl.packages.values())); check((pk.name, len(pk.items), pk.items[0].quality) == ("Ejemplo de lista", 2, "320"), "crea la carpeta con su calidad")
 app._popup = None; app.receive((AQUI.parents[1] / "listas/ejemplo-lista.ytl").read_bytes()); check(Popup.opened[-1].title == "Nada nuevo que añadir", "abrirlo otra vez no duplica")
 app._popup = None; app.receive(b"hola"); check(Popup.opened[-1].title == "No se pudo abrir la lista", "otro archivo se explica")

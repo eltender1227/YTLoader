@@ -96,7 +96,7 @@ def run(jobs):
 
 ctl, fake = run([("v", "video", "")] + [(f"c{n}", "music", "") for n in range(5)])
 check(fake.most == PARALLEL, f"bajan {PARALLEL} a la vez → {fake.most}")
-check([k for _, k, _ in fake.order][-1] == "video", "la música va antes que el video")
+check([j.kind for j in ctl.batch][-1] == "video" and ctl.batch[0].kind == "music", "la música va antes que el video")
 check(all(j.status == M.DONE for j in ctl.jobs.values()), "y todas terminan")
 ctl, fake = run([("igual", "music", ""), ("igual", "music", "")])
 check(fake.most == 1, "dos con el mismo nombre no se pisan")
