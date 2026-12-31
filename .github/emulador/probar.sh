@@ -30,19 +30,30 @@ for URL in https://soundcloud.com/ethmusic/lostin-powers-she-so-heavy https://so
   adb shell am start -W -a android.intent.action.SEND -t text/plain \
     --es android.intent.extra.TEXT "$URL" -n $APP/org.kivy.android.PythonActivity >/dev/null
   sleep 25; foto $n-2-compartir
-  # «Descargar» es el botón de color más ancho y más bajo del diálogo
-  TOQUE=$(python3 - "capturas/$n-2-compartir.png" <<'P'
+  # El botón de color: en el diálogo, «Añadir a la lista» (ancho); en la pantalla, «Iniciar» (el de más abajo)
+  buscar() { python3 - "$1" "$2" <<'P'
 import sys
 from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); W, H = im.size
-filas = [y for y in range(H) if sum(1 for x in range(0, W, 4) if all(abs(a - b) < 14 for a, b in zip(im.getpixel((x, y)), (43, 212, 166)))) * 4 > W * .6]
+def verde(x, y): return all(abs(a - b) < 14 for a, b in zip(im.getpixel((x, y)), (43, 212, 166)))
+minimo = float(sys.argv[2])
+filas = [y for y in range(H) if sum(1 for x in range(0, W, 4) if verde(x, y)) * 4 > W * minimo]
 if filas:
     y = max(filas); ini = y
     while ini - 1 in filas: ini -= 1
-    print(W // 2, (ini + y) // 2)
+    medio = (ini + y) // 2
+    xs = [x for x in range(0, W, 4) if verde(x, medio)]
+    print((min(xs) + max(xs)) // 2, medio)
 P
-)
-  echo "tocar Descargar en: ${TOQUE:-no encontrado}"
+  }
+  ANADIR=$(buscar "capturas/$n-2-compartir.png" .6)
+  echo "tocar Añadir en: ${ANADIR:-no encontrado}"
+  TOQUE=
+  if [ -n "$ANADIR" ]; then
+    adb shell input tap $ANADIR; sleep 30; foto $n-2b-en-la-lista; mini $n-2b-en-la-lista
+    TOQUE=$(buscar "capturas/$n-2b-en-la-lista.png" .12)
+  fi
+  echo "tocar Iniciar en: ${TOQUE:-no encontrado}"
   if [ -n "$TOQUE" ]; then
     adb shell input tap $TOQUE; sleep 8; foto $n-3-descargando
     # esperar al MP3: el archivo original aparece antes, y en el celular virtual convertir va lento
