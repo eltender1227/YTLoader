@@ -160,6 +160,42 @@ manager._run(cuatro, scan=False)
 comprobar("las 4 terminan bien", manager.last_batch["ok"] == 4 and len(list((tmp / "cuatro").glob("*.mp3"))) == 4)
 comprobar("la de lectura rápida se completó antes de bajar", not cuatro[0].quick and not manager._procs)
 
+print("== Detener y pausar con 3 a la vez")
+
+
+class Lento(Callado):
+    def copyfile(self, origen, destino):
+        datos = origen.read()
+        try:
+            for i in range(0, len(datos), 200):
+                destino.write(datos[i:i + 200])
+                destino.flush()
+                time.sleep(0.4)
+        except OSError:
+            pass
+
+
+lento = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Lento, directory=str(web)))
+lento.daemon_threads = True
+threading.Thread(target=lento.serve_forever, daemon=True).start()
+for accion in ("stop", "pause"):
+    m = yt.DownloadManager(queue.Queue())
+    lotes = [yt.Job(uid=i, url=f"http://127.0.0.1:{lento.server_address[1]}/{n}.mp3", kind="music", fmt="mp3",
+                    quality="128 kbps", title=n, dest=str(tmp / accion), cover=False) for i, n in enumerate("abcd", 20)]
+    m.start(lotes, scan=False)
+    for _ in range(300):
+        if len(m._procs) == 3:
+            break
+        time.sleep(0.1)
+    habia = len(m._procs)
+    procesos = list(m._procs)
+    getattr(m, accion)()
+    m.join(30)
+    comprobar(f"«{accion}» detiene las 3 y no empieza la cuarta", habia == 3 and not m.running and not m._procs
+              and all(p.poll() is not None for p in procesos) and m.last_batch["ok"] == 0
+              and m.last_batch["paused"] == (accion == "pause"))
+lento.shutdown()
+
 print("== Carátula puesta en la canción")
 tapa = io.BytesIO()
 Image.effect_noise((600, 600), 60).convert("RGB").save(tapa, "JPEG")
