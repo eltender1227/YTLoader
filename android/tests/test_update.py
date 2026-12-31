@@ -23,4 +23,11 @@ assert update.newer("0.5.1", lambda url: [apk("0.5.0")]) is None
 assert update.newer("0.5.1", lambda url: [apk("9.0.0", "https://otro.sitio/")]) is None
 assert update.newer("0.5.1", sin_red) is None
 assert update.newer("0.5.1", lambda url: {"message": "rate limit"}) is None
+import hashlib, tempfile
+with tempfile.NamedTemporaryFile(delete=False) as apk_file:
+    apk_file.write(b"apk")
+bueno = hashlib.sha256(b"apk").hexdigest() + "  YTLoader.apk\n"
+assert update.intacto(apk_file.name, "u", lambda url: bueno)
+assert not update.intacto(apk_file.name, "u", lambda url: "0" * 64)
+assert not update.intacto(apk_file.name, "u", sin_red)
 print("BIEN")

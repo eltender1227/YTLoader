@@ -20,7 +20,7 @@ icon.adaptive_background.filename = %(source.dir)s/icon_fondo.png
 presplash.filename = %(source.dir)s/presplash.png
 android.presplash_color = #121214
 
-android.permissions = INTERNET,ACCESS_NETWORK_STATE,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,WAKE_LOCK
+android.permissions = INTERNET,ACCESS_NETWORK_STATE,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,WAKE_LOCK,REQUEST_INSTALL_PACKAGES
 # notificación con el avance (el servicio lo declara logo_hook.py)
 android.add_src = java
 android.api = 34

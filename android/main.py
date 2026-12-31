@@ -513,6 +513,7 @@ class YTLoaderApp(App):
         self._completed = []  # tandas completas aún sin anunciar: se anuncian juntas cuando no queda nada
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None
         self.shown = PAGINA  # cuántas tarjetas sueltas se ven
+        self._updating = False
         self.container = FloatLayout()
         self.wall = None  # la foto de detrás, solo en cristal
         self._load_theme()
@@ -551,8 +552,39 @@ class YTLoaderApp(App):
         version, url = found
         Clock.schedule_once(lambda _dt: self.dialog("Hay una versión nueva", [
             f"YTLoader {version} ya está disponible (tienes la {update.VERSION}).",
-            "Se descarga con el navegador; ábrela al terminar para instalarla."],
-            [("Después", None), ("Descargar", lambda: bridge.open_url(url))]), 0)
+            "La descargo yo y luego te pregunto si la quieres instalar."],
+            [("Después", None), ("Descargar", lambda: self.get_update(version, url))]), 0)
+
+    def get_update(self, version, url):
+        if not bridge.IS_ANDROID:
+            bridge.open_url(url)
+            return
+        if self._updating:
+            return
+        self._updating = True
+        self.say(f"Descargando YTLoader {version}… El avance está en las notificaciones.")
+
+        def work():
+            found = bridge.download_update(url)
+            good = bool(found) and update.intacto(found[1], url)
+            Clock.schedule_once(lambda _dt: self.update_ready(version, url, found[0] if good else None), 0)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def update_ready(self, version, url, ident):
+        self._updating = False
+        if ident is None:
+            self.dialog("No se pudo actualizar", ["La descarga falló o el archivo llegó mal."],
+                        [("Cerrar", None), ("Abrir en el navegador", lambda: bridge.open_url(url))])
+            return
+
+        def install():
+            if not bridge.install_update(ident):
+                bridge.open_url(url)
+
+        self.dialog(f"YTLoader {version} descargada", [
+            "¿Deseas instalar esta app?",
+            "Si Android lo pide, permite que YTLoader instale apps."], [("Después", None), ("Instalar", install)])
 
     def check_half_life(self):
         """Avisa una sola vez, el día que Steam diga que Half-Life 3 ya se puede jugar."""

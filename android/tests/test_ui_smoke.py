@@ -210,6 +210,14 @@ with tempfile.TemporaryDirectory() as td:
         main_app.tap_logo(logo_, toque)
     check("headcrab" in popup_text(last_popup()) + str(getattr(last_popup(), "title", "")), "siete toques al logo: huevo de pascua")
     check(main_app.tap_logo(N(collide_point=lambda *p: False), toque) is False, "tocar fuera del logo no cuenta")
+    tick(main_app); main_app._popup = None; main_app._dialogs.clear()
+    instalados = []; _inst, main.bridge.install_update = main.bridge.install_update, lambda i: instalados.append(i) or True
+    main_app.update_ready("9.9.9", "https://x/y.apk", 7)
+    check("¿Deseas instalar esta app?" in popup_text(last_popup()), "tras bajar la versión nueva pregunta si instalarla")
+    press(last_popup().content, "Instalar"); check(instalados == [7], "«Instalar» abre el instalador")
+    main.bridge.install_update = _inst; main_app._popup = None; main_app._dialogs.clear()
+    main_app.update_ready("9.9.9", "https://x/y.apk", None)
+    check("No se pudo actualizar" == last_popup().title, "si llega mal, no ofrece instalar"); main_app._popup.dismiss(); main_app._popup = None
     grande = M.Package(pid=9000, name="Grande", kind="music", expanded=True)
     for n in range(142):
         grande.items.append(M.Job(uid=10000 + n, url=f"https://youtu.be/g{n:010d}", kind="music", title=f"c{n}", meta_state="ok", package=grande))

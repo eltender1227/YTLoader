@@ -224,6 +224,73 @@ def device_info() -> dict:
     return {"root": "sí" if rooted else "no detectado", "system": system, "kernel": platform.release() or "?"}
 
 
+APK_TYPE = "application/vnd.android.package-archive"
+
+
+def download_update(url: str) -> tuple[int, str] | None:
+    """Baja el APK con el gestor de descargas de Android. Bloquea: llamar desde un hilo. (id, ruta) o None."""
+    if not IS_ANDROID:
+        return None
+    try:
+        from jnius import autoclass
+
+        activity, name = _activity(), url.rsplit("/", 1)[-1]
+        Request = autoclass("android.app.DownloadManager$Request")
+        manager = activity.getSystemService("download")
+        path = os.path.join(activity.getExternalFilesDir("Download").getAbsolutePath(), name)
+        if os.path.exists(path):
+            os.remove(path)  # si no, Android la guardaría con otro nombre
+        request = Request(autoclass("android.net.Uri").parse(url))
+        request.setTitle(name)
+        request.setMimeType(APK_TYPE)
+        request.setNotificationVisibility(1)  # avance y «descargado» en las notificaciones
+        request.setDestinationInExternalFilesDir(activity, "Download", name)
+        ident = manager.enqueue(request)
+        Query = autoclass("android.app.DownloadManager$Query")
+        stuck, last, deadline = time.monotonic(), -1, time.monotonic() + 1800
+        while time.monotonic() < deadline:
+            query = Query()
+            query.setFilterById([ident])
+            cursor = manager.query(query)
+            try:
+                if not cursor.moveToFirst():
+                    return None  # la quitaron desde la notificación
+                status = cursor.getInt(cursor.getColumnIndex("status"))
+                done = cursor.getLong(cursor.getColumnIndex("bytes_so_far"))
+            finally:
+                cursor.close()
+            if status == 8:  # terminada
+                return ident, path
+            if status == 16:  # falló
+                return None
+            if done != last:
+                stuck, last = time.monotonic(), done
+            elif time.monotonic() - stuck > 120:
+                break
+            time.sleep(1)
+        manager.remove([ident])
+    except Exception:
+        logging.getLogger("ytloader.bridge").exception("No se pudo bajar la actualización")
+    return None
+
+
+def install_update(ident: int) -> bool:
+    """Abre el instalador de Android: es él quien pregunta si se quiere instalar."""
+    try:
+        from jnius import autoclass
+
+        Intent = autoclass("android.content.Intent")
+        uri = _activity().getSystemService("download").getUriForDownloadedFile(ident)
+        intent = Intent(Intent.ACTION_VIEW)
+        intent.setDataAndType(uri, APK_TYPE)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK)
+        _activity().startActivity(intent)
+        return True
+    except Exception:
+        logging.getLogger("ytloader.bridge").exception("No se pudo abrir el instalador")
+        return False
+
+
 def open_url(url: str) -> None:
     """Abre un enlace con el navegador del celular."""
     try:

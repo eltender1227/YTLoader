@@ -2,6 +2,7 @@
 """¿Hay un APK más nuevo en GitHub? Se mira la carpeta `descargas/` del repositorio."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -40,3 +41,23 @@ def newer(current: str = VERSION, fetch=_get) -> tuple[str, str] | None:
     except Exception as exc:  # noqa: BLE001  (sin red no pasa nada: se mira la próxima vez)
         log.info("No se pudo mirar si hay una versión nueva: %s", exc)
     return best
+
+
+def _text(url: str, timeout: float = 15.0) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": "YTLoader"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec - URL fija de GitHub
+        return response.read(1024).decode("ascii", "replace")
+
+
+def intacto(path: str, url: str, fetch=_text) -> bool:
+    """¿El APK bajado es el publicado? Se compara con el .sha256 que está a su lado en GitHub. Sin él, no vale."""
+    try:
+        expected = fetch(url + ".sha256").split()[0].lower()
+        digest = hashlib.sha256()
+        with open(path, "rb") as handle:
+            for block in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(block)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("No se pudo comprobar la actualización: %s", exc)
+        return False
+    return digest.hexdigest() == expected
