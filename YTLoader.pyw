@@ -75,7 +75,7 @@ from urllib.parse import urlparse
 # 1. RUTAS, CONSTANTES Y UTILIDADES DE ARRANQUE
 # ============================================================================
 NONBRE_DEL_CHUNCHE = "YTLoader: Fast, Portable & Seamless Downloader"
-APP_VERSION = "1.4.0"              # ← sube este número en cada versión nueva
+APP_VERSION = "1.4.1"              # ← sube este número en cada versión nueva
 GITHUB_REPO = "eltender1227/YTLoader"   # usuario/repositorio de GitHub
 
 
@@ -5849,7 +5849,8 @@ class MediaTab(ttk.Frame):
         self.entry.bind("<Return>", lambda _e: self.add_links())
         ttk.Button(top, text="📋 Pegar", command=self.paste_clipboard).grid(row=0, column=1, padx=(6, 0))
         ttk.Button(top, text="➕ Agregar", command=self.add_links).grid(row=0, column=2, padx=(6, 0))
-        ttk.Button(top, text="🌐 Navegador", command=self.app.open_browser).grid(row=0, column=3, padx=(6, 0))
+        ttk.Button(top, text="🔍 Buscar", command=self.search).grid(row=0, column=3, padx=(6, 0))
+        ttk.Button(top, text="🌐 Navegador", command=self.app.open_browser).grid(row=0, column=4, padx=(6, 0))
         top.columnconfigure(0, weight=1)
 
         middle = ttk.Frame(self)
@@ -6507,8 +6508,20 @@ class MediaTab(ttk.Frame):
         self.url_var.set(text.strip())
         self.add_links()
 
+    def search(self) -> None:
+        """Abre el buscador; si en la casilla hay palabras (no un enlace), las busca."""
+        texto = self.url_var.get().strip()
+        if URL_RE.search(texto):
+            texto = ""
+        elif texto:
+            self.url_var.set("")
+        self.app.open_search(self.kind, texto)
+
     def add_links(self) -> None:
         urls = URL_RE.findall(self.url_var.get())
+        if not urls and self.url_var.get().strip() and "://" not in self.url_var.get():
+            self.search()
+            return
         if not urls:
             messagebox.showwarning(NONBRE_DEL_CHUNCHE, "Ingresa un enlace válido que empiece con http:// o https://")
             return
@@ -7026,6 +7039,7 @@ class JDownloaderView(ttk.Frame):
         self.entry.bind("<Return>", lambda _e: self.add_links())
         ttk.Button(row1, text="📋 Pegar", command=self.paste_clipboard).pack(side="left", padx=(6, 0))
         ttk.Button(row1, text="➕ Añadir", command=self.add_links).pack(side="left", padx=(6, 0))
+        ttk.Button(row1, text="🔍 Buscar", command=self.search).pack(side="left", padx=(6, 0))
 
         row2 = ttk.Frame(panel)
         row2.pack(fill="x", pady=(8, 0))
@@ -7111,6 +7125,13 @@ class JDownloaderView(ttk.Frame):
 
     def paste_clipboard(self) -> None:
         self._tab().paste_clipboard()
+
+    def search(self) -> None:
+        tab = self._tab()
+        tab.url_var.set(self.url_var.get().strip())
+        tab.search()
+        self.url_var.set(tab.url_var.get())
+        tab.url_var.set("")
 
     def add_links(self) -> None:
         tab = self._tab()
@@ -7605,6 +7626,203 @@ class BrowserWindow:
             self.status_var.set(f"✅ Añadido a {'Música' if kind == 'music' else 'Video'}: {url[:70]}")
         else:
             self.status_var.set("No se añadió (¿ya estaba en la lista?)")
+
+
+class BuscadorWindow:
+    """Busca en YouTube por nombre y agrega lo elegido a Música o a Video, con el formato y destino de ese apartado."""
+    TANDA = 20
+
+    def __init__(self, app: "App", kind: str) -> None:
+        self.app, self.kind = app, kind
+        self.resultados: dict[str, str] = {}          # fila → enlace
+        self.fotos: dict[str, object] = {}            # enlace → miniatura
+        self.turno = 0                                # las respuestas de una búsqueda anterior se descartan
+        self.texto, self.cuantos = "", self.TANDA
+        self.top = top = tk.Toplevel(app.root)
+        top.title("Buscar en YouTube")
+        # a la izquierda: el compañero vive abajo a la derecha y taparía los botones
+        top.geometry(f"820x560+{max(app.root.winfo_rootx() + 20, 0)}+{max(app.root.winfo_rooty() + 70, 0)}")
+        top.minsize(560, 360)
+        top.transient(app.root)
+        marco = ttk.Frame(top, padding=10)
+        marco.pack(fill="both", expand=True)
+
+        fila = ttk.Frame(marco)
+        fila.pack(fill="x")
+        self.busca_var = tk.StringVar()
+        self.entry = ttk.Entry(fila, textvariable=self.busca_var, font=("Segoe UI", 11))
+        self.entry.pack(side="left", fill="x", expand=True)
+        self.entry.bind("<Return>", lambda _e: self.buscar())
+        self.buscar_btn = ttk.Button(fila, text="🔍 Buscar", command=self.buscar)
+        self.buscar_btn.pack(side="left", padx=(6, 0))
+
+        self.estado = ttk.Label(marco, text="Escribe el nombre de una canción, un video o un artista.")
+        self.estado.pack(fill="x", pady=(8, 4))
+
+        # abajo primero: así los botones no desaparecen al achicar la ventana
+        pie = ttk.Frame(marco)
+        pie.pack(side="bottom", fill="x", pady=(8, 0))
+        self.mas_btn = ttk.Button(pie, text="Más resultados", command=self.mas, state="disabled")
+        self.mas_btn.pack(side="left")
+        ttk.Button(pie, text="🎬 Agregar a Video", command=lambda: self.agregar("video")).pack(side="right")
+        ttk.Button(pie, text="🎵 Agregar a Música", command=lambda: self.agregar("music")).pack(side="right", padx=(0, 6))
+
+        caja = ttk.Frame(marco)
+        caja.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(caja, columns=("titulo", "canal", "duracion"), show="tree headings",
+                                 selectmode="extended", style="Media.Treeview")
+        self.tree.heading("#0", text="Miniatura")
+        self.tree.column("#0", width=THUMB_SIZE[0] + 16, minwidth=THUMB_SIZE[0] + 16, stretch=False, anchor="center")
+        for nombre, texto, ancho, crece in (("titulo", "Título", 400, True), ("canal", "Canal", 170, True),
+                                            ("duracion", "Duración", 80, False)):
+            self.tree.heading(nombre, text=texto)
+            self.tree.column(nombre, width=ancho, minwidth=60, stretch=crece, anchor="w" if crece else "center")
+        barra = ttk.Scrollbar(caja, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.bind("<Double-1>", self._doble_clic)
+        self.tree.bind("<Return>", lambda _e: self.agregar(self.kind))
+        top.bind("<Escape>", lambda _e: self.cerrar())
+        top.protocol("WM_DELETE_WINDOW", self.cerrar)
+
+    def mostrar(self, kind: str, texto: str = "") -> None:
+        self.kind = kind
+        self.top.deiconify()
+        self.top.lift()
+        self.entry.focus_set()
+        if texto:
+            self.busca_var.set(texto)
+            self.buscar()
+
+    def cerrar(self) -> None:
+        self.turno += 1
+        self.top.destroy()
+
+    # ---- búsqueda
+    def buscar(self) -> None:
+        texto = " ".join(self.busca_var.get().split())
+        if not texto:
+            return
+        if URL_RE.search(texto):                      # pegaron un enlace aquí: se agrega directo
+            self.busca_var.set("")
+            self._mandar(self.kind, URL_RE.findall(texto))
+            return
+        self.texto, self.cuantos = texto, self.TANDA
+        self.tree.delete(*self.tree.get_children())
+        self.resultados.clear()
+        self.fotos.clear()
+        self._pedir()
+
+    def mas(self) -> None:
+        self.cuantos += self.TANDA
+        self._pedir()
+
+    def _pedir(self) -> None:
+        self.turno += 1
+        turno, texto, cuantos = self.turno, self.texto, self.cuantos
+        self.mas_btn.configure(state="disabled")
+        self.estado.configure(text=f"Buscando «{texto}»…")
+
+        def hilo() -> None:
+            filas = self._consultar(texto, cuantos)
+            self._al_dibujo(turno, lambda: self._llenar(filas))
+        threading.Thread(target=hilo, daemon=True).start()
+
+    def _al_dibujo(self, turno: int, hacer) -> None:
+        def si_vale() -> None:
+            if turno == self.turno:
+                hacer()
+        try:
+            self.app.root.after(0, si_vale)
+        except (tk.TclError, RuntimeError):
+            pass                                      # YTLoader se está cerrando
+
+    @staticmethod
+    def _consultar(texto: str, cuantos: int) -> list[tuple[str, str, str, float]] | None:
+        """[(id, título, canal, segundos)], o None si no se pudo buscar."""
+        try:
+            res = subprocess.run([str(EL_CHALAM), "--no-warnings", "--flat-playlist", "--socket-timeout", "20",
+                                  "--encoding", "utf-8", *YOUTUBE_ARGS, *js_runtime_args(), *cookie_args(),
+                                  "--print", "%(.{id,title,channel,uploader,duration})j", f"ytsearch{cuantos}:{texto}"],
+                                 capture_output=True, stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+                                 errors="replace", timeout=90, cwd=str(LA_KASITA), creationflags=NO_WINDOW,
+                                 env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
+        except (OSError, subprocess.SubprocessError):
+            write_crash_log(traceback.format_exc())
+            return None
+        filas = []
+        for linea in res.stdout.splitlines():
+            try:
+                d = json.loads(linea)
+                if d.get("id"):
+                    filas.append((str(d["id"]), str(d.get("title") or d["id"]),
+                                  str(d.get("channel") or d.get("uploader") or ""), float(d.get("duration") or 0)))
+            except (ValueError, TypeError, AttributeError):
+                continue
+        return filas if filas or res.returncode == 0 else None
+
+    def _llenar(self, filas: list[tuple[str, str, str, float]] | None) -> None:
+        if filas is None:
+            self.estado.configure(text="No se pudo buscar. Revisa tu conexión a internet.")
+            self.mas_btn.configure(state="normal" if self.resultados else "disabled")
+            return
+        ya, nuevas = set(self.resultados.values()), []
+        for ident, titulo, canal, segundos in filas:
+            url = f"https://www.youtube.com/watch?v={ident}"
+            if url in ya:
+                continue
+            ya.add(url)
+            fila = self.tree.insert("", "end", values=(titulo, canal, duracion_texto(segundos) if segundos else ""))
+            self.resultados[fila] = url
+            nuevas.append((fila, ident))
+        n = len(self.resultados)
+        self.estado.configure(text=f"{n} resultado(s). Doble clic para agregar." if n
+                              else f"No encontré nada con «{self.texto}».")
+        self.mas_btn.configure(state="normal" if nuevas and self.cuantos < 100 else "disabled")
+        if nuevas and PIL_OK:
+            threading.Thread(target=self._bajar_fotos, args=(self.turno, nuevas), daemon=True).start()
+
+    def _bajar_fotos(self, turno: int, filas: list[tuple[str, str]]) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        def una(par: tuple[str, str]) -> None:
+            if turno != self.turno:
+                return
+            imagen = fetch_thumbnail(f"https://i.ytimg.com/vi/{par[1]}/mqdefault.jpg")
+            if imagen is not None:
+                self._al_dibujo(turno, lambda: self._poner_foto(par[0], imagen))
+        with ThreadPoolExecutor(6) as grupo:
+            list(grupo.map(una, filas))
+
+    def _poner_foto(self, fila: str, imagen) -> None:
+        if self.tree.exists(fila):
+            self.fotos[fila] = ImageTk.PhotoImage(imagen, master=self.top)
+            self.tree.item(fila, image=self.fotos[fila])
+
+    # ---- agregar
+    def _doble_clic(self, event) -> None:
+        if self.tree.identify_row(event.y):
+            self.agregar(self.kind)
+
+    def agregar(self, kind: str) -> None:
+        elegidas = [self.resultados[f] for f in self.tree.selection() if f in self.resultados]
+        if not elegidas:
+            self.estado.configure(text="Selecciona uno o más resultados.")
+            return
+        self._mandar(kind, elegidas)
+
+    def _mandar(self, kind: str, urls: list[str]) -> None:
+        tab = self.app.tabs[kind]
+        antes, escrito = len(self.app.jobs), tab.url_var.get()
+        tab.url_var.set(" ".join(urls))
+        tab.add_links()
+        tab.url_var.set(escrito)
+        n = len(self.app.jobs) - antes
+        donde = "Música" if kind == "music" else "Video"
+        self.estado.configure(text=f"✔ {n} agregado(s) a {donde}" if n else f"Ya estaba en {donde}")
+        self.top.lift()
+        self.entry.focus_set()
 
 
 class CookiesDialog:
@@ -11082,6 +11300,7 @@ class App:
         self.uid_counter = itertools.count(1)
         self._updating = False
         self.browser_win = None
+        self.search_win: BuscadorWindow | None = None
         self.monitor_win = None
         self.jd: JDownloaderView | None = None
         self.theme_mode = self.settings.get("theme") if self.settings.get("theme") in LA_KAJA_DE_KRAYOLAS else "light"
@@ -11266,6 +11485,7 @@ class App:
         file_menu.add_command(label="Importar lista de descargas (.ytl)…", command=self.importar_lista)
         file_menu.add_command(label="Exportar lista de descargas (.ytl)…", command=self.exportar_lista)
         file_menu.add_separator()
+        file_menu.add_command(label="🔍 Buscar en YouTube…", command=self.open_search)
         file_menu.add_command(label="Abrir navegador", command=self.open_browser)
         file_menu.add_command(label="Sesión / cookies…", command=self.open_cookies)
         engine_menu = make_menu(file_menu, tearoff=0)
@@ -13921,6 +14141,14 @@ class App:
         except tk.TclError:
             pass
         self.browser_win = BrowserWindow(self)
+
+    def open_search(self, kind: str = "music", texto: str = "") -> None:
+        try:
+            if self.search_win is None or not self.search_win.top.winfo_exists():
+                self.search_win = BuscadorWindow(self, kind)
+        except tk.TclError:
+            self.search_win = BuscadorWindow(self, kind)
+        self.search_win.mostrar(kind, texto)
 
     def open_cookies(self) -> None:
         CookiesDialog(self)

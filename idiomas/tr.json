@@ -1601,5 +1601,19 @@
 "¿Un virus? Ja. Ni me despeina.": "Virüs mü? Hah. Saçımı bile bozamaz.",
 "¿Video en HD? Qué tierno. Yo bajo en 8K.": "HD video mu? Ne tatlı. Ben 8K indiriyorum.",
 "😎 Paso de galán": "😎 Çapkın adımı",
-"🚶 Caminata cool": "🚶 Havalı yürüyüş"
+"🚶 Caminata cool": "🚶 Havalı yürüyüş",
+"🔍 Buscar": "🔍 Ara",
+"🔍 Buscar en YouTube…": "🔍 YouTube’da ara…",
+"Buscar en YouTube": "YouTube’da ara",
+"Escribe el nombre de una canción, un video o un artista.": "Bir şarkının, videonun veya sanatçının adını yaz.",
+"Buscando «{0}»…": "“{0}” aranıyor…",
+"{0} resultado(s). Doble clic para agregar.": "{0} sonuç. Eklemek için çift tıkla.",
+"No encontré nada con «{0}».": "“{0}” için bir şey bulunamadı.",
+"No se pudo buscar. Revisa tu conexión a internet.": "Arama yapılamadı. İnternet bağlantını kontrol et.",
+"🎵 Agregar a Música": "🎵 Müziğe ekle",
+"🎬 Agregar a Video": "🎬 Videoya ekle",
+"Más resultados": "Daha fazla sonuç",
+"Canal": "Kanal",
+"Selecciona uno o más resultados.": "Bir veya daha fazla sonuç seç.",
+"✔ {0} agregado(s) a {1}": "✔ {0} öğe eklendi: {1}"
 }

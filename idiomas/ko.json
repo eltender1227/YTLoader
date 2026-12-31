@@ -1659,5 +1659,19 @@
 "¿Un virus? Ja. Ni me despeina.": "바이러스? 하. 머리카락 하나 안 흐트러져.",
 "¿Video en HD? Qué tierno. Yo bajo en 8K.": "HD 영상? 귀엽네. 난 8K로 다운로드해.",
 "😎 Paso de galán": "😎 멋쟁이 스텝",
-"🚶 Caminata cool": "🚶 쿨한 워킹"
+"🚶 Caminata cool": "🚶 쿨한 워킹",
+"🔍 Buscar": "🔍 검색",
+"🔍 Buscar en YouTube…": "🔍 YouTube에서 검색…",
+"Buscar en YouTube": "YouTube에서 검색",
+"Escribe el nombre de una canción, un video o un artista.": "노래, 동영상 또는 아티스트 이름을 입력하세요.",
+"Buscando «{0}»…": "‘{0}’ 검색 중…",
+"{0} resultado(s). Doble clic para agregar.": "결과 {0}개. 두 번 클릭하면 추가됩니다.",
+"No encontré nada con «{0}».": "‘{0}’에 대한 결과가 없습니다.",
+"No se pudo buscar. Revisa tu conexión a internet.": "검색하지 못했습니다. 인터넷 연결을 확인하세요.",
+"🎵 Agregar a Música": "🎵 음악에 추가",
+"🎬 Agregar a Video": "🎬 동영상에 추가",
+"Más resultados": "결과 더 보기",
+"Canal": "채널",
+"Selecciona uno o más resultados.": "결과를 하나 이상 선택하세요.",
+"✔ {0} agregado(s) a {1}": "✔ {1}에 {0}개 추가됨"
 }

@@ -1657,5 +1657,19 @@
 "¿Un virus? Ja. Ni me despeina.": "Вірус? Ха. Навіть зачіски не зіпсує.",
 "¿Video en HD? Qué tierno. Yo bajo en 8K.": "Відео в HD? Як мило. Я завантажую в 8K.",
 "😎 Paso de galán": "😎 Крок серцеїда",
-"🚶 Caminata cool": "🚶 Крута хода"
+"🚶 Caminata cool": "🚶 Крута хода",
+"🔍 Buscar": "🔍 Шукати",
+"🔍 Buscar en YouTube…": "🔍 Пошук на YouTube…",
+"Buscar en YouTube": "Пошук на YouTube",
+"Escribe el nombre de una canción, un video o un artista.": "Введіть назву пісні, відео або ім’я виконавця.",
+"Buscando «{0}»…": "Пошук «{0}»…",
+"{0} resultado(s). Doble clic para agregar.": "Результатів: {0}. Двічі клацніть, щоб додати.",
+"No encontré nada con «{0}».": "Нічого не знайдено за запитом «{0}».",
+"No se pudo buscar. Revisa tu conexión a internet.": "Не вдалося виконати пошук. Перевірте підключення до інтернету.",
+"🎵 Agregar a Música": "🎵 Додати до Музики",
+"🎬 Agregar a Video": "🎬 Додати до Відео",
+"Más resultados": "Більше результатів",
+"Canal": "Канал",
+"Selecciona uno o más resultados.": "Виберіть один або кілька результатів.",
+"✔ {0} agregado(s) a {1}": "✔ Додано: {0} → {1}"
 }

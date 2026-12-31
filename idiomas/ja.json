@@ -1666,5 +1666,19 @@
 "¿Un virus? Ja. Ni me despeina.": "ウイルス？ふっ。髪型ひとつ乱れないぜ。",
 "¿Video en HD? Qué tierno. Yo bajo en 8K.": "HD動画？かわいいね。俺は8Kでダウンロードするぜ。",
 "😎 Paso de galán": "😎 色男ステップ",
-"🚶 Caminata cool": "🚶 クールウォーク"
+"🚶 Caminata cool": "🚶 クールウォーク",
+"🔍 Buscar": "🔍 検索",
+"🔍 Buscar en YouTube…": "🔍 YouTubeで検索…",
+"Buscar en YouTube": "YouTubeで検索",
+"Escribe el nombre de una canción, un video o un artista.": "曲、動画、アーティストの名前を入力してください。",
+"Buscando «{0}»…": "「{0}」を検索中…",
+"{0} resultado(s). Doble clic para agregar.": "{0} 件の結果。ダブルクリックで追加します。",
+"No encontré nada con «{0}».": "「{0}」は見つかりませんでした。",
+"No se pudo buscar. Revisa tu conexión a internet.": "検索できませんでした。インターネット接続を確認してください。",
+"🎵 Agregar a Música": "🎵 音楽に追加",
+"🎬 Agregar a Video": "🎬 動画に追加",
+"Más resultados": "さらに表示",
+"Canal": "チャンネル",
+"Selecciona uno o más resultados.": "結果を1つ以上選択してください。",
+"✔ {0} agregado(s) a {1}": "✔ {0} 件を{1}に追加しました"
 }

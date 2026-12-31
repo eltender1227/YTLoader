@@ -98,6 +98,10 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 > [!WARNING]
 > La versión de Linux es **nueva** y aún no se ha probado en distintas distribuciones: se compila automáticamente en GitHub Actions (`.github/workflows/linux.yml`). Si algo falla, abre un [issue](https://github.com/eltender1227/YTLoader/issues/new) con tu distribución y el contenido de `error_log.txt`. En Linux no hay escaneo con Windows Defender ni GetCompress; el bloqueo de contenido para adultos sí funciona.
 
+## Novedades en 1.4.1 (buscador)
+
+- **Buscador de YouTube**: pulsa **🔍 Buscar**, o escribe el nombre de una canción en la casilla de los enlaces y pulsa Enter. Verás la miniatura, el canal y la duración; doble clic lo agrega a la lista, y puedes elegir varios a la vez. Está en las dos vistas y en *Archivo → Buscar en YouTube*.
+
 ## Novedades en 1.4.0 (modo cool)
 
 - **YTLBOT COOL y YTLBETTY COOL**: al pasar al modo oscuro, tu compañero se cambia de ropa y de frases; en modo claro vuelve a la normalidad.
