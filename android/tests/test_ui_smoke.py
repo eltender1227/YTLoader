@@ -210,6 +210,20 @@ with tempfile.TemporaryDirectory() as td:
         main_app.tap_logo(logo_, toque)
     check("headcrab" in popup_text(last_popup()) + str(getattr(last_popup(), "title", "")), "siete toques al logo: huevo de pascua")
     check(main_app.tap_logo(N(collide_point=lambda *p: False), toque) is False, "tocar fuera del logo no cuenta")
+    grande = M.Package(pid=9000, name="Grande", kind="music", expanded=True)
+    for n in range(142):
+        grande.items.append(M.Job(uid=10000 + n, url=f"https://youtu.be/g{n:010d}", kind="music", title=f"c{n}", meta_state="ok", package=grande))
+    caja = main.PackageCard(main_app, grande)
+    check(len(caja.children_cards) == 10 and caja.more_btn.text == "Ver más (132)", "de 142 canciones solo se dibujan 10")
+    caja.show_more(); check(len(caja.children_cards) == 20 and caja.more_btn.text == "Ver más (122)", "«Ver más» suma 10")
+    caja.shown = 150; caja.update(force=True); check(len(caja.children_cards) == 142 and caja.more_btn is None, "al verlas todas se quita el botón")
+    caja._toggle(); caja._toggle(); check(len(caja.children_cards) == 10, "al cerrar y abrir vuelve a 10")
+    sueltas = {20000 + n: M.Job(uid=20000 + n, url=f"https://youtu.be/s{n:010d}", kind="music", meta_state="ok") for n in range(25)}
+    ctl.jobs.update(sueltas); main_app._refresh_list(); antes = len(main_app.cards)
+    main_app.show_more(); check(antes == 10 and len(main_app.cards) == 20, "las sueltas también van de 10 en 10")
+    for uid in sueltas:
+        del ctl.jobs[uid]
+    main_app.shown = 10; main_app._refresh_list()
     leyendo = M.Job(uid=9999, url="https://youtu.be/leyendo0001", kind="video", quality="max")
     leyendo.meta_state = "loading"; ctl.jobs[9999] = leyendo
     main_app._tick(0); empezo = []; _start, ctl.start = ctl.start, lambda *a: empezo.append(1) or True

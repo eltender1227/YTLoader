@@ -372,6 +372,9 @@ class Card(BoxLayout):
         self._rect.pos, self._rect.size = self.pos, self.size
 
 
+PAGINA = 10  # descargas que se dibujan de una vez: con cientos, el celular se pegaba
+
+
 class JobCard(Card):
     def __init__(self, app, job):
         super().__init__(app.t)
@@ -446,10 +449,16 @@ class PackageCard(Card):
         self.info = Line(color=app.t["letrita_timida"], font_size=dp(12))
         self.add_widget(self.info)
         self.children_cards = []
+        self.shown, self.more_btn = PAGINA, None
         self.update()
+
+    def show_more(self):
+        self.shown += PAGINA
+        self.update(force=True)
 
     def _toggle(self, *_):
         self.package.expanded = not self.package.expanded
+        self.shown = PAGINA
         self.update(force=True)
 
     def update(self, force=False):
@@ -457,15 +466,23 @@ class PackageCard(Card):
         done = sum(1 for j in p.items if j.status == M.DONE)
         self.head.text = ("v " if p.expanded else "> ") + f"{p.name}  [{len(p.items)}]"
         self.info.text = f"{done}/{len(p.items)} completados · se guarda en Música o Videos / {p.name}"
-        want = [j.uid for j in p.items] if p.expanded else []
+        visible = p.items[:self.shown] if p.expanded else []
+        hidden = len(p.items) - len(visible) if p.expanded else 0
+        want = [j.uid for j in visible]
         if force or want != [c.job.uid for c in self.children_cards]:
             for card in self.children_cards:
                 self.remove_widget(card)
             self.children_cards = []
-            for job in (p.items if p.expanded else []):
+            if self.more_btn:
+                self.remove_widget(self.more_btn)
+                self.more_btn = None
+            for job in visible:
                 card = JobCard(self.app, job)
                 self.children_cards.append(card)
                 self.add_widget(card)
+            if hidden:
+                self.more_btn = self.app._button(f"Ver más ({hidden})", self.show_more, size_hint_y=None, height=dp(44))
+                self.add_widget(self.more_btn)
         for card in self.children_cards:
             card.update()
 
@@ -495,6 +512,7 @@ class YTLoaderApp(App):
         self._background = False
         self._completed = []  # tandas completas aún sin anunciar: se anuncian juntas cuando no queda nada
         self.cards, self._order, self._seen, self._dialogs, self._popup = {}, None, -1, [], None
+        self.shown = PAGINA  # cuántas tarjetas sueltas se ven
         self.container = FloatLayout()
         self.wall = None  # la foto de detrás, solo en cristal
         self._load_theme()
@@ -1684,11 +1702,17 @@ class YTLoaderApp(App):
         if self._completed and not ctl.running:
             self._announce_completed()
 
+    def show_more(self):
+        self.shown += PAGINA
+        self._refresh_list()
+
     def _refresh_list(self):
         ctl = self.ctl
         order = [("pkg", p.pid) for p in ctl.packages.values()] + \
                 [("job", j.uid) for j in ctl.jobs.values() if j.package is None]
-        if order != self._order:
+        hidden = max(len(order) - self.shown, 0)
+        order = order[:self.shown]
+        if (order, hidden) != self._order:
             self.list_box.clear_widgets()
             for kind, ident in order:
                 card = self.cards.get((kind, ident))
@@ -1698,7 +1722,9 @@ class YTLoaderApp(App):
                 self.list_box.add_widget(card)
             for key in [k for k in self.cards if k not in order]:
                 del self.cards[key]
-            self._order = order
+            if hidden:
+                self.list_box.add_widget(self._button(f"Ver más ({hidden})", self.show_more, size_hint_y=None, height=dp(44)))
+            self._order = (order, hidden)
         for card in self.cards.values():
             card.update()
 
