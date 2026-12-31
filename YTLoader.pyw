@@ -7673,8 +7673,8 @@ class BuscadorWindow:
                                  selectmode="extended", style="Media.Treeview")
         self.tree.heading("#0", text="Miniatura")
         self.tree.column("#0", width=THUMB_SIZE[0] + 16, minwidth=THUMB_SIZE[0] + 16, stretch=False, anchor="center")
-        for nombre, texto, ancho, crece in (("titulo", "Título", 400, True), ("canal", "Canal", 170, True),
-                                            ("duracion", "Duración", 80, False)):
+        for nombre, texto, ancho, crece in (("titulo", "Título", 380, True), ("canal", "Canal", 170, True),
+                                            ("duracion", "Duración", 110, False)):
             self.tree.heading(nombre, text=texto)
             self.tree.column(nombre, width=ancho, minwidth=60, stretch=crece, anchor="w" if crece else "center")
         barra = ttk.Scrollbar(caja, orient="vertical", command=self.tree.yview)
