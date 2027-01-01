@@ -1634,5 +1634,6 @@
 "Carátula": "Okładka",
 "¡Un headcrab! Menos mal que traías la palanca.": "Headcrab! Dobrze, że masz łom.",
 "🖼 Editar carátula…": "🖼 Edytuj okładkę…",
-"Sin carátula": "Brak okładki"
+"Sin carátula": "Brak okładki",
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "W folderze nie ma yt-dlp.\nProgram i tak otworzy się za {0}…"
 }

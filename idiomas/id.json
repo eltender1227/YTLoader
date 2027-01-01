@@ -1633,5 +1633,6 @@
 "Carátula": "Sampul",
 "¡Un headcrab! Menos mal que traías la palanca.": "Headcrab! Untung kamu bawa linggis.",
 "🖼 Editar carátula…": "🖼 Edit sampul…",
-"Sin carátula": "Tanpa sampul"
+"Sin carátula": "Tanpa sampul",
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp tidak ada di folder.\nProgram tetap akan terbuka dalam {0}…"
 }

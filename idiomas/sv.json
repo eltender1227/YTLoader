@@ -1610,5 +1610,6 @@
 "Carátula": "Omslag",
 "¡Un headcrab! Menos mal que traías la palanca.": "En headcrab! Tur att du tog med kofoten.",
 "🖼 Editar carátula…": "🖼 Redigera omslag…",
-"Sin carátula": "Inget omslag"
+"Sin carátula": "Inget omslag",
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp finns inte i mappen.\nProgrammet öppnas ändå om {0}…"
 }

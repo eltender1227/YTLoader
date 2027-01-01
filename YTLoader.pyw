@@ -5589,50 +5589,68 @@ def cuadros_splash(s: dict, icono_cfg: object = None) -> tuple[list, int]:
     return cuadros, max(espera, 20)
 
 
-def show_splash_screen(root: tk.Tk, cfg: dict | None = None) -> None:
-    """Pantalla de carga al iniciar: la original, una imagen propia (también GIF animado) o una diseñada."""
+def show_splash_screen(root: tk.Tk, cfg: dict | None = None, cargar=None) -> None:
+    """Pantalla de carga al iniciar: la original, una imagen propia (también GIF animado) o una diseñada.
+    «cargar(paso)» arma el programa mientras la pantalla se ve; al terminar (y pasada la duración) se cierra.
+    «paso()» la repinta entre parte y parte: mueve la barra y el GIF."""
+    splash = None
+    paso = lambda: None
     try:
         ajustes = load_config() if cfg is None else cfg
         s = splash_cfg(ajustes.get("splash"))
         cuadros, espera = cuadros_splash(s, ajustes.get("icon"))
+        if cuadros:
+            splash = tk.Toplevel(root)
+            splash.overrideredirect(True)
+            splash.configure(bg="#181818")
+            fotos = [ImageTk.PhotoImage(c) for c in cuadros]
+            w, h = fotos[0].width(), fotos[0].height()
+            alto_barra = 6 if s["barra"] else 0
+            lienzo = tk.Canvas(splash, width=w, height=h + alto_barra, bg="#181818", bd=0, highlightthickness=0)
+            lienzo.pack()
+            imagen = lienzo.create_image(0, 0, image=fotos[0], anchor="nw")
+            barra = lienzo.create_rectangle(0, h, 0, h + alto_barra, fill=s["texto"], width=0) if alto_barra else None
+            x = (splash.winfo_screenwidth() - w) // 2
+            y = (splash.winfo_screenheight() - h) // 2
+            splash.geometry(f"{w}x{h + alto_barra}+{max(x, 0)}+{max(y, 0)}")
+            splash.attributes("-topmost", True)
+            inicio, lleno, pasos = time.monotonic(), 0.0, 0
+
+            def pintar(parte: float) -> None:
+                nonlocal lleno
+                lleno = max(lleno, min(parte, 1.0))          # la barra nunca retrocede
+                if len(fotos) > 1:
+                    pasado = time.monotonic() - inicio
+                    lienzo.itemconfigure(imagen, image=fotos[int(pasado * 1000 / espera) % len(fotos)])
+                if barra is not None:
+                    lienzo.coords(barra, 0, h, w * lleno, h + alto_barra)
+
+            def paso() -> None:
+                nonlocal pasos
+                pasos += 1
+                pintar(pasos / (pasos + 2))
+                splash.update_idletasks()        # solo repinta: no atiende eventos con el programa a medio armar
+
+            splash.update()
     except Exception:
         write_crash_log(traceback.format_exc())
-        return
-    if not cuadros:
-        return
-    splash = tk.Toplevel(root)
-    splash.overrideredirect(True)
-    splash.configure(bg="#181818")
+        paso = lambda: None
     try:
-        fotos = [ImageTk.PhotoImage(c) for c in cuadros]
-        w, h = fotos[0].width(), fotos[0].height()
-        alto_barra = 6 if s["barra"] else 0
-        lienzo = tk.Canvas(splash, width=w, height=h + alto_barra, bg="#181818", bd=0, highlightthickness=0)
-        lienzo.pack()
-        imagen = lienzo.create_image(0, 0, image=fotos[0], anchor="nw")
-        barra = lienzo.create_rectangle(0, h, 0, h + alto_barra, fill=s["texto"], width=0) if alto_barra else None
-        x = (splash.winfo_screenwidth() - w) // 2
-        y = (splash.winfo_screenheight() - h) // 2
-        splash.geometry(f"{w}x{h + alto_barra}+{max(x, 0)}+{max(y, 0)}")
-        splash.attributes("-topmost", True)
-        inicio = time.monotonic()
-        while True:
+        if cargar is not None:
+            cargar(paso)                          # un error al armar el programa sale de aquí tal cual
+        while splash is not None:
             pasado = time.monotonic() - inicio
             if pasado >= s["duracion"]:
                 break
-            if len(fotos) > 1:
-                lienzo.itemconfigure(imagen, image=fotos[int(pasado * 1000 / espera) % len(fotos)])
-            if barra is not None:
-                lienzo.coords(barra, 0, h, w * pasado / s["duracion"], h + alto_barra)
+            pintar(pasado / s["duracion"])
             splash.update()
             time.sleep(0.015)
-    except Exception:
-        write_crash_log(traceback.format_exc())
     finally:
-        try:
-            splash.destroy()
-        except tk.TclError:
-            pass
+        if splash is not None:
+            try:
+                splash.destroy()
+            except tk.TclError:
+                pass
 
 
 _TK_FUENTES = ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont",
@@ -8158,6 +8176,29 @@ def ask_missing_binary(root: tk.Tk) -> str:
     win.grab_set()
     win.wait_window()
     return result["value"]
+
+
+def avisar_sin_ytdlp(root: tk.Tk, segundos: int = 3) -> None:
+    """yt-dlp es opcional para arrancar: se avisa con una cuenta atrás y el programa se abre igual."""
+    win = tk.Toplevel(root)
+    win.title(f"Falta {EL_CHALAM.name}")
+    win.resizable(False, False)
+    texto = ttk.Label(win, padding=24, justify="center")
+    texto.pack()
+    win.attributes("-topmost", True)
+    for quedan in range(segundos, 0, -1):
+        if not win.winfo_exists():            # cerrado con la X: se abre ya
+            return
+        texto.configure(text=tr("yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…").format(quedan)
+                        + SIN_TRADUCIR)
+        win.geometry(f"+{(win.winfo_screenwidth() - win.winfo_reqwidth()) // 2}"
+                     f"+{(win.winfo_screenheight() - win.winfo_reqheight()) // 2}")
+        fin = time.monotonic() + 1
+        while time.monotonic() < fin and win.winfo_exists():
+            win.update()
+            time.sleep(0.02)
+    if win.winfo_exists():
+        win.destroy()
 
 
 def ensure_ytdlp(root: tk.Tk) -> bool:
@@ -11514,12 +11555,13 @@ class AsistenteBienvenida:
 
 
 class App:
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: tk.Tk, paso=lambda: None) -> None:
         self.root = root
         self.settings = load_config()
         set_cookies(self.settings.get("cookies"))
         set_ffmpeg_custom(self.settings.get("ffmpeg_custom"))
         cargar_temas(set(tkfont.families(root)))  # temas de la comunidad (carpeta «temas»); antes de leer el tema guardado
+        paso()
         self.events: "queue.Queue[tuple]" = queue.Queue()
         # Motor de descarga (Archivo → Motor de descarga). Si ytl-mds no está disponible, se usa el clásico.
         self.engine = self.settings.get("engine") if self.settings.get("engine") in ENGINES else "classic"
@@ -11606,18 +11648,24 @@ class App:
         self._global_peak = 0.0
         self._last_global = 0.0
 
+        paso()
         root.report_callback_exception = self._on_callback_error
         self._setup_window()
         self._build_menu()
         self.log_window = LogWindow(root, self._on_log_visibility)
         self.log_window.al_mostrar = self._cabecera_registro
+        paso()
         self._build_bottom_bar()
+        paso()
         self._build_main_area()
+        paso()
         self.theme = ThemeManager(root, self.theme_mode, self._on_palette)
+        paso()
         self.theme.aplicar()
         self.avisos = AvisosYTL(self)   # los avisos emergentes pasan a ser ventanas propias, con el tema y su sonido
         for error in TEMAS_ERRORES:
             self.log(f"⚠ Tema ignorado: {error}", "warn")
+        paso()
         self._apply_ui_style(self.ui_style)
         self.update_counts()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -13020,7 +13068,10 @@ class App:
 
     def _startup_checks(self) -> None:
         self.log(f"Carpeta de la aplicación: {LA_KASITA}", "dim")
-        self.log(f"{EL_CHALAM.name} localizado ✔", "ok")
+        if EL_CHALAM.is_file():
+            self.log(f"{EL_CHALAM.name} localizado ✔", "ok")
+        else:
+            self.log(f"⚠ Falta {EL_CHALAM.name}: ponlo en la carpeta del programa para descargar.", "warn")
         self.log(f"Motor de descarga: {ENGINES[self.engine]}", "info")
         if FFMPEG_OVERRIDE:
             self.log(f"ffmpeg alternativo: {FFMPEG_OVERRIDE}", "info")
@@ -14662,6 +14713,9 @@ class App:
     # --------------------------------------------------------------- descargas
     def start_downloads(self, jobs: list[Job] | None = None) -> None:
         """jobs=None → todos los pendientes de ambas pestañas; si no, solo esos."""
+        # sin yt-dlp el programa abre igual; al descargar con el motor clásico se pide
+        if self.engine == "classic" and not EL_CHALAM.is_file() and not ensure_ytdlp(self.root):
+            return
         if self.manager.running:
             messagebox.showinfo(NONBRE_DEL_CHUNCHE, "Ya hay una descarga en curso. Espera a que termine o pulsa «Detener».")
             return
@@ -15993,18 +16047,20 @@ def main() -> None:
             return
         SECUNDARIA.update(activa=True, principal=principal)
 
-    if not ensure_ytdlp(root):
-        root.destroy()
-        return
+    if not EL_CHALAM.is_file() and not INICIO_OCULTO:
+        avisar_sin_ytdlp(root)
 
     # yt-dlp (motor ytl-mds) se va cargando mientras se ve la pantalla de carga; App espera a que termine si hace falta
     if load_config().get("engine") == "ytl-mds":
         threading.Thread(target=mds_available, daemon=True).start()
 
-    if not INICIO_OCULTO:
-        show_splash_screen(root)
-        root.deiconify()
-    app = App(root)
+    if INICIO_OCULTO:
+        app = App(root)
+    else:
+        armada: list = []
+        show_splash_screen(root, cargar=lambda paso: armada.append(App(root, paso)))
+        app = armada[0]
+        root.deiconify()             # la ventana aparece ya armada
     if SECUNDARIA["activa"]:
         root.title(NONBRE_DEL_CHUNCHE + "  ·  segunda ventana (comparte el servicio)")
         app.log("🪟 Segunda ventana de YTLoader: la bandeja y los mensajes son los del YTLoader que ya estaba abierto.",

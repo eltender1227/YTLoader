@@ -1623,5 +1623,6 @@
 "Carátula": "Copertina",
 "¡Un headcrab! Menos mal que traías la palanca.": "Un headcrab! Meno male che avevi il piede di porco.",
 "🖼 Editar carátula…": "🖼 Modifica copertina…",
-"Sin carátula": "Senza copertina"
+"Sin carátula": "Senza copertina",
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp non è nella cartella.\nIl programma si aprirà comunque tra {0}…"
 }

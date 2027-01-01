@@ -1661,5 +1661,6 @@
 "Carátula": "Обложка",
 "¡Un headcrab! Menos mal que traías la palanca.": "Хедкраб! Хорошо, что ты взял монтировку.",
 "🖼 Editar carátula…": "🖼 Изменить обложку…",
-"Sin carátula": "Нет обложки"
+"Sin carátula": "Нет обложки",
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp нет в папке.\nПрограмма всё равно откроется через {0}…"
 }

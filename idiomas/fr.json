@@ -1642,5 +1642,6 @@
 "Carátula": "Pochette",
 "¡Un headcrab! Menos mal que traías la palanca.": "Un headcrab ! Heureusement que tu as le pied-de-biche.",
 "🖼 Editar carátula…": "🖼 Modifier la pochette…",
-"Sin carátula": "Sans pochette"
+"Sin carátula": "Sans pochette",
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp n’est pas dans le dossier.\nLe programme s’ouvrira quand même dans {0}…"
 }
