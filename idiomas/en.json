@@ -1549,5 +1549,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "A headcrab! Good thing you brought the crowbar.",
 "🖼 Editar carátula…": "🖼 Edit cover…",
 "Sin carátula": "No cover",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp is not in the folder.\nThe program will open anyway in {0}…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp is not in the folder.\nThe program will open anyway in {0}…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "yt-dlp is not in the folder.\nIt will try with ytl-mds in {0}…"
 }

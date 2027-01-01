@@ -1692,5 +1692,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "是猎头蟹！还好你带了撬棍。",
 "🖼 Editar carátula…": "🖼 编辑封面…",
 "Sin carátula": "无封面",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "文件夹中没有 yt-dlp。\n{0} 秒后仍将打开程序…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "文件夹中没有 yt-dlp。\n{0} 秒后仍将打开程序…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "文件夹中没有 yt-dlp。\n{0} 秒后尝试使用 ytl-mds…"
 }

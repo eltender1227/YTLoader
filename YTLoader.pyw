@@ -2429,6 +2429,8 @@ class MetadataFetcher:
             cmd.append("--no-playlist")
         cmd.append(job.url)
         env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        if not EL_CHALAM.is_file() and MDS_OK:
+            return self._leer_con_modulo(job)
         try:
             proc = subprocess.Popen(
                 cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -2461,6 +2463,26 @@ class MetadataFetcher:
                 info = json.loads(out)
             except ValueError:
                 info = None
+        self._entregar(job, info, err)
+
+    def _leer_con_modulo(self, job: Job) -> None:
+        """Lo mismo sin yt-dlp.exe: con yt-dlp como biblioteca (la de ytl-mds)."""
+        info, err = None, ""
+        try:
+            yt_dlp = mds_importar_yt_dlp()
+            _export_js_runtime()
+            from ytl_mds.motor import _runtimes_js
+            opciones = {"quiet": True, "no_warnings": True, "skip_download": True, "extract_flat": "in_playlist",
+                        "noplaylist": not is_playlist_url(job.url), "ignore_no_formats_error": True,
+                        "socket_timeout": 20, **_runtimes_js()}
+            with yt_dlp.YoutubeDL(opciones) as ydl:
+                info = ydl.sanitize_info(ydl.extract_info(job.url, download=False))
+        except Exception as exc:
+            err = f"ERROR: {exc}"
+        if not (job.removed or self._closing):
+            self._entregar(job, info, err)
+
+    def _entregar(self, job: Job, info: object, err: str) -> None:
         if not isinstance(info, dict):
             lines = [ln.strip() for ln in (err or "").splitlines() if ln.strip()]
             detail = next((ln for ln in lines if ln.startswith("ERROR")), lines[-1] if lines else "sin detalles")
@@ -3774,6 +3796,10 @@ class YtlMdsManager(DownloadManager):
             self.log(f"🚫 Enlace rechazado: {motivo}. YTLoader no descarga contenido para adultos.", "error")
             return "error", []
         razon = mds_check(job)
+        if razon and not EL_CHALAM.is_file():
+            self._last_error = f"ERROR: falta {EL_CHALAM.name}"
+            self.log(f"⚠ Esta descarga ({razon}) necesita {EL_CHALAM.name}: ytl-mds no la cubre.", "error")
+            return "error", []
         if razon:
             self.log(f"↪ ytl-mds no cubre esta descarga ({razon}): se usa el motor clásico.", "warn")
             return super()._download(job)
@@ -8178,7 +8204,7 @@ def ask_missing_binary(root: tk.Tk) -> str:
     return result["value"]
 
 
-def avisar_sin_ytdlp(root: tk.Tk, segundos: int = 3) -> None:
+def avisar_sin_ytdlp(root: tk.Tk, segundos: int = 3, con_mds: bool = False) -> None:
     """yt-dlp es opcional para arrancar: se avisa con una cuenta atrás y el programa se abre igual."""
     win = tk.Toplevel(root)
     win.title(f"Falta {EL_CHALAM.name}")
@@ -8189,7 +8215,9 @@ def avisar_sin_ytdlp(root: tk.Tk, segundos: int = 3) -> None:
     for quedan in range(segundos, 0, -1):
         if not win.winfo_exists():            # cerrado con la X: se abre ya
             return
-        texto.configure(text=tr("yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…").format(quedan)
+        frase = ("yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…" if con_mds
+                 else "yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…")
+        texto.configure(text=tr(frase).format(quedan)
                         + SIN_TRADUCIR)
         win.geometry(f"+{(win.winfo_screenwidth() - win.winfo_reqwidth()) // 2}"
                      f"+{(win.winfo_screenheight() - win.winfo_reqheight()) // 2}")
@@ -11570,6 +11598,9 @@ class App:
             ok, why = mds_available()
             if not ok:
                 self.engine, self._engine_warning = "classic", why
+        self._motor_prestado = self.engine == "classic" and not EL_CHALAM.is_file() and mds_available()[0]
+        if self._motor_prestado:
+            self.engine = "ytl-mds"
         self.engine_var = tk.StringVar(value=self.engine)
         self.manager = self.make_manager(self.engine)
         self.fetcher = MetadataFetcher(self.events)
@@ -12118,7 +12149,7 @@ class App:
             "formas_avisos": self.settings.get("formas_avisos", {}),
             "avisos_estilo": self.settings.get("avisos_estilo", {}),
             "perfil_sonido": self.settings.get("perfil_sonido", ""),
-            "engine": self.engine,
+            "engine": "classic" if self._motor_prestado else self.engine,
             "ffmpeg_custom": FFMPEG_OVERRIDE,
             "juego_lento": self.settings.get("juego_lento", True),
             "companero": self.companero_var.get() if hasattr(self, "companero_var") else "ytlbot",
@@ -13046,6 +13077,7 @@ class App:
                 messagebox.showerror(NONBRE_DEL_CHUNCHE, f"No se puede usar ytl-mds:\n{why}\n\nSe sigue con el motor clásico.")
                 return
         self.engine = engine
+        self._motor_prestado = False
         self.manager = self.make_manager(engine)
         self.save_settings()
         self.log(f"⚙ Motor de descarga: {ENGINES[engine]}", "info")
@@ -16048,7 +16080,7 @@ def main() -> None:
         SECUNDARIA.update(activa=True, principal=principal)
 
     if not EL_CHALAM.is_file() and not INICIO_OCULTO:
-        avisar_sin_ytdlp(root)
+        avisar_sin_ytdlp(root, con_mds=mds_available()[0])
 
     # yt-dlp (motor ytl-mds) se va cargando mientras se ve la pantalla de carga; App espera a que termine si hace falta
     if load_config().get("engine") == "ytl-mds":

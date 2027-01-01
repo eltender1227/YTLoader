@@ -1629,5 +1629,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "Bir headcrab! İyi ki levyeyi getirmişsin.",
 "🖼 Editar carátula…": "🖼 Kapağı düzenle…",
 "Sin carátula": "Kapak yok",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp klasörde yok.\nProgram yine de {0} içinde açılacak…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp klasörde yok.\nProgram yine de {0} içinde açılacak…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "yt-dlp klasörde yok.\n{0} içinde ytl-mds ile denenecek…"
 }

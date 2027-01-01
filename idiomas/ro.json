@@ -1627,5 +1627,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "Un headcrab! Bine că aveai ranga.",
 "🖼 Editar carátula…": "🖼 Editează coperta…",
 "Sin carátula": "Fără copertă",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp nu este în dosar.\nProgramul se va deschide oricum în {0}…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp nu este în dosar.\nProgramul se va deschide oricum în {0}…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "yt-dlp nu este în dosar.\nSe va încerca cu ytl-mds în {0}…"
 }

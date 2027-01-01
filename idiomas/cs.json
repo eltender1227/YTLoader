@@ -1622,5 +1622,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "Headcrab! Ještě že máš páčidlo.",
 "🖼 Editar carátula…": "🖼 Upravit obal…",
 "Sin carátula": "Bez obalu",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp není ve složce.\nProgram se přesto otevře za {0}…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp není ve složce.\nProgram se přesto otevře za {0}…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "yt-dlp není ve složce.\nZa {0} se zkusí ytl-mds…"
 }

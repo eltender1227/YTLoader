@@ -1612,5 +1612,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "Eine Headcrab! Zum Glück hattest du die Brechstange dabei.",
 "🖼 Editar carátula…": "🖼 Cover bearbeiten…",
 "Sin carátula": "Kein Cover",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp ist nicht im Ordner.\nDas Programm öffnet sich trotzdem in {0}…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp ist nicht im Ordner.\nDas Programm öffnet sich trotzdem in {0}…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "yt-dlp ist nicht im Ordner.\nVersuch mit ytl-mds in {0}…"
 }

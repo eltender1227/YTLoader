@@ -1629,5 +1629,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "Un headcrab! Sort que portaves la palanca.",
 "🖼 Editar carátula…": "🖼 Editar la caràtula…",
 "Sin carátula": "Sense caràtula",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp no és a la carpeta.\nEl programa s’obrirà igualment en {0}…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp no és a la carpeta.\nEl programa s’obrirà igualment en {0}…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "yt-dlp no és a la carpeta.\nS’intentarà amb ytl-mds en {0}…"
 }

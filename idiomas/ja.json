@@ -1694,5 +1694,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "ヘッドクラブだ！バールを持っていてよかった。",
 "🖼 Editar carátula…": "🖼 ジャケットを編集…",
 "Sin carátula": "ジャケットなし",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "フォルダーに yt-dlp がありません。\n{0} 秒後にそのままプログラムを開きます…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "フォルダーに yt-dlp がありません。\n{0} 秒後にそのままプログラムを開きます…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "フォルダーに yt-dlp がありません。\n{0} 秒後に ytl-mds で試します…"
 }

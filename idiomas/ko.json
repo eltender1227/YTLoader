@@ -1687,5 +1687,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "헤드크랩! 빠루를 챙겨 와서 다행이야.",
 "🖼 Editar carátula…": "🖼 커버 편집…",
 "Sin carátula": "커버 없음",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "폴더에 yt-dlp가 없습니다.\n{0}초 후에 그대로 프로그램을 엽니다…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "폴더에 yt-dlp가 없습니다.\n{0}초 후에 그대로 프로그램을 엽니다…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "폴더에 yt-dlp가 없습니다.\n{0}초 후에 ytl-mds로 시도합니다…"
 }

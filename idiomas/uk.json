@@ -1685,5 +1685,6 @@
 "¡Un headcrab! Menos mal que traías la palanca.": "Хедкраб! Добре, що в тебе є монтування.",
 "🖼 Editar carátula…": "🖼 Змінити обкладинку…",
 "Sin carátula": "Немає обкладинки",
-"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp немає в папці.\nПрограма все одно відкриється через {0}…"
+"yt-dlp no está en la carpeta.\nEl programa se abrirá igual en {0}…": "yt-dlp немає в папці.\nПрограма все одно відкриється через {0}…",
+"yt-dlp no está en la carpeta.\nSe intentará con ytl-mds en {0}…": "yt-dlp немає в папці.\nСпроба через ytl-mds за {0}…"
 }
