@@ -5,12 +5,10 @@
 ; Se instala por usuario (sin administrador) porque YTLoader escribe config.json y temp junto al ejecutable.
 ;
 ; Dependencias (carpeta ..\deps, la llena construir_parche.ps1):
-;   deps\x64: yt-dlp.exe, ffmpeg.exe, ffprobe.exe (ffmpeg 9.1), deno.exe, HandBrake\ (GUI + CLI)
+;   deps\x64: yt-dlp.exe, ffmpeg.exe, ffprobe.exe (ffmpeg 9.1), deno.exe
 ;   deps\x86: yt-dlp.exe (yt-dlp_x86), ffmpeg.exe, ffprobe.exe (build win32), node.exe (node 22 x86)
 ;   deps\<arch>\whisper: whisper-cli.exe + whisper.dll + ggml*.dll (whisper.cpp, github.com/ggml-org/whisper.cpp) y ggml-small-q5_1.bin
-; HandBrake y deno solo existen para 64 bits. En 32 bits YouTube usa node.exe como runtime de JavaScript.
-; GetCompress es de pago y su licencia prohíbe redistribuirlo: el instalador solo ofrece descargarlo
-; de getcompress.com (casilla opcional, desmarcada).
+; deno solo existe para 64 bits. En 32 bits YouTube usa node.exe como runtime de JavaScript.
 
 #ifndef Arch
   #define Arch "x64"
@@ -77,8 +75,6 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "ia"; Description: "Chat con IA (Gemma 3, se descarga al usarlo). Sin marcar, YTLBOT y YTLBETTY solo dan consejos"; GroupDescription: "Compañero:"
 Name: "subsia"; Description: "Subtítulos con IA (Whisper): escribe los subtítulos cuando el video no trae"; GroupDescription: "Subtítulos:"
-Name: "handbrakeicon"; Description: "Acceso directo a HandBrake en el menú Inicio"; GroupDescription: "{cm:AdditionalIcons}"; Check: IsWin64
-Name: "getcompress"; Description: "Descargar e instalar GetCompress desde getcompress.com (aplicación de pago, requiere licencia propia)"; GroupDescription: "Herramientas opcionales:"; Flags: unchecked; Check: PuedeGetCompress
 
 [Files]
 Source: "{#ExeDir}\YTLoader.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -98,7 +94,6 @@ Source: "{#Deps64}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Deps64}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Deps64}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Deps64}\deno.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Deps64}\HandBrake\*"; DestDir: "{app}\HandBrake"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Subtítulos con IA: whisper.cpp (sin internet) y su modelo «small»
 Source: "{#Deps64}\whisper\*"; DestDir: "{app}\whisper"; Flags: ignoreversion; Tasks: subsia
 #else
@@ -112,8 +107,6 @@ Source: "{#Deps64}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: I
 Source: "{#Deps64}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsWin64
 Source: "{#Deps86}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsWin64
 Source: "{#Deps86}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsWin64
-; HandBrake solo existe para 64 bits
-Source: "{#Deps64}\HandBrake\*"; DestDir: "{app}\HandBrake"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsWin64
 #endif
 
 [InstallDelete]
@@ -123,7 +116,6 @@ Type: filesandordirs; Name: "{app}\whisper"; Check: not WizardIsTaskSelected('su
 [Icons]
 Name: "{autoprograms}\YTLoader"; Filename: "{app}\YTLoader.exe"
 Name: "{autodesktop}\YTLoader"; Filename: "{app}\YTLoader.exe"; Tasks: desktopicon
-Name: "{autoprograms}\HandBrake (YTLoader)"; Filename: "{app}\HandBrake\HandBrake.exe"; Tasks: handbrakeicon
 
 [UninstallDelete]
 ; icono elegido en «Ver → Icono de la aplicación…» (lo crea el programa, no el instalador)
@@ -157,23 +149,14 @@ Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_DescargaError"; Flags: unins
 Root: HKCU; Subkey: "AppEvents\EventLabels\YTLoader_Cancelar"; Flags: uninsdeletekey dontcreatekey
 
 [Run]
-Filename: "{tmp}\GetCompress-setup.exe"; StatusMsg: "Instalando GetCompress…"; Tasks: getcompress; Flags: skipifdoesntexist waituntilterminated
 Filename: "{app}\YTLoader.exe"; Description: "{cm:LaunchProgram,YTLoader}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 var
-  DownloadPage: TDownloadWizardPage;
   CasillasIA: Boolean;
-
-function PuedeGetCompress: Boolean;
-begin
-  { GetCompress solo publica instaladores para Windows 10+ x64/ARM }
-  Result := IsWin64 and (GetWindowsVersion >= $0A000000);
-end;
 
 procedure InitializeWizard;
 begin
-  DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -210,25 +193,3 @@ begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'YTLoader');
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
-begin
-  Result := True;
-  if (CurPageID = wpReady) and WizardIsTaskSelected('getcompress') then
-  begin
-    DownloadPage.Clear;
-    DownloadPage.Add('https://getcompress.com/download/windows-x64', 'GetCompress-setup.exe', '');
-    DownloadPage.Show;
-    try
-      try
-        DownloadPage.Download;
-      except
-        if not DownloadPage.AbortedByUser then
-          SuppressibleMsgBox('No se pudo descargar GetCompress: ' + AddPeriod(GetExceptionMessage) + #13#10 +
-            'YTLoader se instalará igual; puedes bajarlo después desde Herramientas > Comprimir con GetCompress.',
-            mbError, MB_OK, IDOK);
-      end;
-    finally
-      DownloadPage.Hide;
-    end;
-  end;
-end;

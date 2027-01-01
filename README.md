@@ -189,7 +189,6 @@ Necesita un entorno gráfico (X11 o Wayland con XWayland). Cada archivo trae su 
 - **YouTube en Windows de 32 bits**: se usa node.exe (Node 22) como runtime de JavaScript; bun también sirve si está instalado.
 - **Usar otro ffmpeg**: en *Archivo → Usar otro ffmpeg…* puedes elegir otro ejecutable de ffmpeg (una versión anterior o una nightly). YTLoader lo comprueba con `-version` antes de usarlo. *Archivo → Volver al ffmpeg incluido* deshace el cambio.
 - **Motor ytl-mds**: si no se indica la carpeta de ffmpeg, se busca primero junto al programa y el PATH va al final. Así no se usa por error un ffmpeg antiguo que no une pistas.
-- **Herramientas → Comprimir / convertir con HandBrake…** (HandBrake 1.11.2, solo 64 bits) y **Comprimir con GetCompress…** (opcional; GetCompress es de pago y no se redistribuye).
 
 ## Requisitos
 

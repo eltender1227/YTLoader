@@ -8933,7 +8933,6 @@ TIPS_YTL = (
     "con «Multiaudio» te llevas todas las pistas de doblaje de un video.",
     "YTLoader puede grabar directos: cuando acaban, te pregunta si quieres conservarlos.",
     "si pausas las descargas, los trozos ya bajados se guardan y luego sigue donde iba.",
-    "con Herramientas > HandBrake o GetCompress puedes hacer más pequeños tus videos.",
     "puedes crear tu propio tema de colores en Ver > Tema > Crear tema.",
     "en Ver > Numerar canciones de playlists, cada canción lleva su número (001, 002…).",
     "puedes mover y agrandar cada parte de este mensaje en Personalizar > Mensajes.",
@@ -11847,8 +11846,6 @@ class App:
         tools_menu = make_menu(bar, tearoff=0)
         if PIL_OK:
             tools_menu.add_command(label="🖼 Editor de carátulas…", command=lambda: EditorCaratula(self))
-        tools_menu.add_command(label="Comprimir / convertir con HandBrake…", command=self.open_handbrake)
-        tools_menu.add_command(label="Comprimir con GetCompress…", command=self.open_getcompress)
         if ES_BENTANITAS:                       # los enlaces ytloader:// que usa la extensión solo se registran en Windows
             tools_menu.add_separator()
             tools_menu.add_command(label="🧩 Instalar extensión del navegador…", command=lambda: InstalarExtension(self))
@@ -13020,65 +13017,6 @@ class App:
         text = "".join(traceback.format_exception(exc, val, tb))
         write_crash_log(text)
         self.log("Error interno (guardado en error_log.txt):\n" + text, "error")
-
-    def open_handbrake(self) -> None:
-        """HandBrake (GPL) va incluido en la carpeta del programa; solo existe para Windows de 64 bits."""
-        if not ES_BENTANITAS:  # en Linux HandBrake se instala con el gestor de paquetes (ghb = interfaz gráfica)
-            ghb = shutil.which("ghb") or shutil.which("handbrake") or shutil.which("HandBrake")
-            if ghb:
-                subprocess.Popen([ghb], stdin=subprocess.DEVNULL, start_new_session=True)
-                self.log("HandBrake abierto.", "info")
-            elif messagebox.askyesno(NONBRE_DEL_CHUNCHE, "HandBrake no está instalado.\nInstálalo con el gestor de paquetes "
-                                                "(por ejemplo «sudo pacman -S handbrake» o «sudo apt install handbrake»).\n\n"
-                                                "¿Abrir la página de descarga?"):
-                webbrowser.open("https://handbrake.fr/downloads.php")
-            return
-        exe = LA_KASITA / "HandBrake" / "HandBrake.exe"
-        if not exe.is_file():
-            exe = next((Path(p) / "HandBrake" / "HandBrake.exe" for p in
-                        (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramW6432", ""))
-                        if p and (Path(p) / "HandBrake" / "HandBrake.exe").is_file()), None)
-        if exe is None:
-            if messagebox.askyesno(NONBRE_DEL_CHUNCHE, "HandBrake no está instalado (solo existe para Windows de 64 bits "
-                                              "y necesita .NET Desktop Runtime).\n\n¿Abrir la página de descarga?"):
-                webbrowser.open("https://handbrake.fr/downloads.php")
-            return
-        try:
-            os.startfile(str(exe))
-            self.log("HandBrake abierto.", "info")
-        except OSError as exc:
-            messagebox.showerror(NONBRE_DEL_CHUNCHE, f"No se pudo abrir HandBrake:\n{exc}")
-
-    def open_getcompress(self) -> None:
-        """GetCompress es de pago y su licencia no permite redistribuirlo: se abre si está instalado."""
-        if not ES_BENTANITAS:
-            messagebox.showinfo(NONBRE_DEL_CHUNCHE, "GetCompress solo existe para Windows 10+ de 64 bits.\n"
-                                           "En Linux puedes comprimir con HandBrake (Herramientas → HandBrake).")
-            return
-        bases = [os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", ""),
-                 os.environ.get("ProgramW6432", "")]
-        exe = None
-        for base in filter(None, bases):
-            for sub in ("Programs\\GetCompress", "GetCompress"):
-                folder = Path(base) / sub
-                if folder.is_dir():
-                    exe = next(folder.glob("GetCompress*.exe"), None) or next(folder.glob("*.exe"), None)
-                    if exe and "unins" not in exe.name.lower():
-                        break
-                    exe = None
-            if exe:
-                break
-        if exe is None:
-            if messagebox.askyesno(NONBRE_DEL_CHUNCHE, "GetCompress no está instalado (es una aplicación de pago, "
-                                              "solo para Windows 10+ de 64 bits).\n\n¿Abrir su página oficial "
-                                              "de descarga?"):
-                webbrowser.open("https://getcompress.com/downloads/")
-            return
-        try:
-            os.startfile(str(exe))
-            self.log("GetCompress abierto.", "info")
-        except OSError as exc:
-            messagebox.showerror(NONBRE_DEL_CHUNCHE, f"No se pudo abrir GetCompress:\n{exc}")
 
     def _startup_checks(self) -> None:
         self.log(f"Carpeta de la aplicación: {LA_KASITA}", "dim")

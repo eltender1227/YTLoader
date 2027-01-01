@@ -1,6 +1,6 @@
 ﻿# Compila YTLoader de 64 y 32 bits con PyInstaller y crea los dos instaladores con Inno Setup.
 # Uso:  powershell -ExecutionPolicy Bypass -File construir_parche.ps1 [-Solo x64|x86] [-SinInstalador]
-# Requiere que deps\x64 y deps\x86 ya tengan yt-dlp, ffmpeg, deno/node y HandBrake (ver instalador\YTLoader.iss).
+# Requiere que deps\x64 y deps\x86 ya tengan yt-dlp, ffmpeg y deno/node (ver instalador\YTLoader.iss).
 param(
     [ValidateSet("x64", "x86", "")] [string] $Solo = "",
     [switch] $SinInstalador
@@ -51,7 +51,6 @@ foreach ($arch in $archs) {
 
     # Copia portable: el .exe busca yt-dlp, ffmpeg, deno/node junto a sí mismo
     Copy-Item "$Raiz\deps\$arch\*.exe" $app -Force
-    if ($arch -eq "x64") { Copy-Item "$Raiz\deps\x64\HandBrake" $app -Recurse -Force }
     Copy-Item "$Raiz\deps\$arch\whisper" $app -Recurse -Force    # subtítulos con IA (whisper.cpp + modelo)
     Copy-Item "$Raiz\juego" $app -Recurse -Force               # juego, animaciones y voces del compañero
 
