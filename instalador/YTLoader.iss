@@ -78,6 +78,7 @@ Name: "subsia"; Description: "Subtítulos con IA (Whisper): escribe los subtítu
 
 [Files]
 Source: "{#ExeDir}\YTLoader.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ExeDir}\YTLOADER MEMORYDUMP INFORMER.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; Desde la 1.3.6.1 YTLoader va en carpeta: sus bibliotecas en _internal (ya no se desempaqueta en Temp)
 Source: "{#ExeDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Raiz}\icon.ico"; DestDir: "{app}"; Flags: ignoreversion

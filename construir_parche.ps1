@@ -54,6 +54,12 @@ foreach ($arch in $archs) {
     Copy-Item "$Raiz\deps\$arch\whisper" $app -Recurse -Force    # subtítulos con IA (whisper.cpp + modelo)
     Copy-Item "$Raiz\juego" $app -Recurse -Force               # juego, animaciones y voces del compañero
 
+    # Programa aparte que enseña qué falló si YTLoader se cae
+    & $py -m PyInstaller --noconfirm --clean --onefile --windowed --name "YTLOADER MEMORYDUMP INFORMER" `
+        --distpath $app --workpath "$work\informer" --specpath "$work\informer" `
+        --icon "$Raiz\icon.ico" "$Raiz\memorydump_informer.pyw"
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló con el informador en $arch" }
+
     if (-not $SinInstalador) {
         Write-Host "`n=== Inno Setup $arch ===" -ForegroundColor Cyan
         & $Iscc "/DArch=$arch" "/DAppVersion=$Version" "/DExeDir=$app" "$Raiz\instalador\YTLoader.iss"

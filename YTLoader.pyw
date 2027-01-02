@@ -47,6 +47,7 @@ Estructura del código:
 from __future__ import annotations
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+import faulthandler
 import io
 import itertools
 import json
@@ -201,6 +202,57 @@ def write_crash_log(text: str) -> None:
             fh.write(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} =====\n{text}\n")
     except Exception:
         pass
+
+
+_INFORMADO: list = []      # el informador se abre una sola vez por sesión, para no llenar la pantalla de ventanas
+_CAIDA: list = []          # el archivo donde Python apunta una caída de golpe (debe seguir abierto)
+
+
+def abrir_informador(texto: str) -> bool:
+    """Abre «YTLOADER MEMORYDUMP INFORMER», un programa aparte que enseña qué falló."""
+    if _INFORMADO:
+        return True
+    try:
+        exe = LA_KASITA / "YTLOADER MEMORYDUMP INFORMER.exe"
+        script = LA_KASITA / "memorydump_informer.pyw"
+        if getattr(sys, "frozen", False):
+            if not exe.is_file():
+                return False
+            orden = [str(exe)]
+        elif script.is_file():
+            orden = [sys.executable, str(script)]
+        else:
+            return False
+        informe = LA_KASITA / "memorydump.txt"
+        sistema = f"{sys.platform} · Python {sys.version.split()[0]}"
+        informe.write_text(f"YTLoader {APP_VERSION} · {sistema}\n{datetime.now():%Y-%m-%d %H:%M:%S}\n\n{texto}",
+                           encoding="utf-8")
+        subprocess.Popen([*orden, str(informe)])
+        _INFORMADO.append(True)
+        return True
+    except Exception:
+        return False
+
+
+def vigilar_caidas() -> None:
+    """Los errores que nadie atrapa abren el informador. Una caída de golpe (sin tiempo de avisar) la apunta
+    faulthandler y se enseña al volver a abrir."""
+    def en_hilo(args) -> None:
+        texto = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+        write_crash_log(texto)
+        abrir_informador(texto)
+
+    threading.excepthook = en_hilo
+    try:
+        duro = LA_KASITA / "caida.txt"
+        anterior = duro.read_text(encoding="utf-8", errors="replace").strip() if duro.is_file() else ""
+        if anterior:
+            write_crash_log(anterior)
+            abrir_informador("La vez anterior YTLoader se cerró de golpe:\n\n" + anterior)
+        _CAIDA[:] = [duro.open("w", encoding="utf-8")]
+        faulthandler.enable(file=_CAIDA[0])
+    except Exception:
+        pass               # otra ventana de YTLoader tiene el archivo, o la carpeta no deja escribir
 
 
 def fatal_error(message: str) -> None:
@@ -13097,6 +13149,7 @@ class App:
         text = "".join(traceback.format_exception(exc, val, tb))
         write_crash_log(text)
         self.log("Error interno (guardado en error_log.txt):\n" + text, "error")
+        abrir_informador(text)
 
     def _startup_checks(self) -> None:
         self.log(f"Carpeta de la aplicación: {LA_KASITA}", "dim")
@@ -16133,6 +16186,7 @@ def main() -> None:
 if __name__ == "__main__":
     if ES_BENTANITAS:   # restos de arranques que fallaron o se cerraron mal: en segundo plano, sin frenar el arranque
         threading.Thread(target=limpiar_temporales_viejos, daemon=True).start()
+    vigilar_caidas()
     try:
         main()
     except Exception:
@@ -16140,5 +16194,6 @@ if __name__ == "__main__":
         write_crash_log(details)
         if ES_BENTANITAS:
             limpiar_temporales_viejos()
-        fatal_error(f"Error al iniciar la aplicación.\n\nDetalles guardados en:\n{EL_MURO_DE_LOZ_LAMENTOZ}\n\n{details[-600:]}")
+        if not abrir_informador(details):        # sin informador, el aviso de siempre
+            fatal_error(f"Error al iniciar la aplicación.\n\nDetalles guardados en:\n{EL_MURO_DE_LOZ_LAMENTOZ}\n\n{details[-600:]}")
         sys.exit(1)

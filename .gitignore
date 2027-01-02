@@ -15,4 +15,5 @@ vendor/yt-dlp/
 # Datos locales del usuario
 config.json
 error_log.txt
-temp/
+temp/caida.txt
+memorydump.txt
