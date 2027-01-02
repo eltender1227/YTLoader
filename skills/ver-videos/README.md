@@ -22,6 +22,20 @@ python skills/ver-videos/scripts/ver_video.py "https://www.youtube.com/watch?v=.
 ```
 Crea `video/resumen.md`, `video/fotogramas/*.jpg` y `video/resultado.json`. Opciones: `--fotogramas N`, `--idiomas es,en`, `--solo-texto`, `--calidad 360`, `--ytloader RUTA`.
 
+## Conectarla a Claude como MCP
+`scripts/servidor_mcp.py` expone la skill como la herramienta `ver_video` (devuelve el texto y las imágenes directamente a Claude).
+
+```bash
+pip install -r skills/ver-videos/requisitos-mcp.txt      # y tener ffmpeg
+```
+- **Claude Code:** el `.mcp.json` de la raíz ya lo declara; abre Claude Code en la carpeta de YTLoader y acepta el servidor `ver-videos` (o: `claude mcp add ver-videos -- python3 /RUTA/YTLoader/skills/ver-videos/scripts/servidor_mcp.py`).
+- **Claude Desktop:** en *Ajustes → Desarrollador → Editar configuración* añade a `claude_desktop_config.json`:
+  ```json
+  {"mcpServers": {"ver-videos": {"command": "python3", "args": ["/RUTA/YTLoader/skills/ver-videos/scripts/servidor_mcp.py"]}}}
+  ```
+  (en Windows usa `python` y rutas con `\\`). Reinicia Claude Desktop.
+- **App del celular:** un servidor local (stdio) no se puede usar desde el teléfono; haría falta alojarlo en internet como conector remoto, lo que este servidor no hace.
+
 ## Límites
 - Sin subtítulos no hay transcripción (no incluye Whisper; YTLoader sí lo usa en su interfaz).
 - Los fotogramas son muestras, no el video completo; el audio no se analiza más que por sus subtítulos.

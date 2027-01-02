@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ver-videos": {
+      "command": "python3",
+      "args": ["skills/ver-videos/scripts/servidor_mcp.py"]
+    }
+  }
+}
